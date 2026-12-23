@@ -16,6 +16,7 @@ import httpx
 from pydantic import Field, field_validator
 
 from .domain import Label, Record, Value, digest, safe_alias
+from .transport import transport
 
 CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", "sampling")
 
@@ -78,7 +79,10 @@ def load_profile(
 def client(timeout: float) -> httpx.AsyncClient:
     key = os.environ.get("SPARK_EVAL_API_KEY")
     return httpx.AsyncClient(
-        timeout=timeout, trust_env=False, headers={"Authorization": "Bearer " + key} if key else {}
+        timeout=timeout,
+        transport=transport(),
+        trust_env=False,
+        headers={"Authorization": "Bearer " + key} if key else {},
     )
 
 
