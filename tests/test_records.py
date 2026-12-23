@@ -334,6 +334,11 @@ async def test_real_runtime_shapes(engine):
                 "speculative.draft_tokens": 5,
                 "speculative.proposal_head": "full",
                 "context_cache.prefix_reuse": False,
+                "generation.sampling.top_k": 20,
+                "generation.sampling.temperature": 0.6,
+                "generation.sampling.presence_penalty": -1,
+                "generation.sampling.min_p": False,
+                "generation.sampling.frequency_penalty": "model",
                 "key": "/private",
             },
         },
@@ -358,6 +363,11 @@ async def test_real_runtime_shapes(engine):
         assert obs["runtime_w3_decode"] is False and len(obs["runtime_w3_digest"]) == 64
     else:
         assert obs["runtime_context_cache_prefix_reuse"] is False
+        assert obs["runtime_generation_sampling_top_k"] == 20
+        assert obs["runtime_generation_sampling_temperature"] == 0.6
+        assert obs["runtime_generation_sampling_presence_penalty"] == -1
+        assert "runtime_generation_sampling_min_p" not in obs
+        assert "runtime_generation_sampling_frequency_penalty" not in obs
         assert obs["runtime_speculative_draft_tokens"] == 5 and obs["runtime_max_concurrency"] == 4
     disabled = {"speculative": None, "configuration": {"speculative.backend": "none"}}
     assert config.runtime_fields(engine, disabled)["speculation"] == "off"

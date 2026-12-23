@@ -1,4 +1,4 @@
-"""Client-only commands. Only inspect, record, sweep and run contact an endpoint."""
+"""Client-only evaluation. No command starts or reconfigures an inference server."""
 
 import asyncio
 import json
@@ -11,12 +11,27 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 
-from . import config, history, inventory, parallel, sessions, single, tasks, workloads
+from . import (
+    capture,
+    config,
+    history,
+    inventory,
+    judge,
+    parallel,
+    sessions,
+    single,
+    tasks,
+    upstream,
+    workloads,
+)
 from .domain import Run, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
+judge.register(app)
+capture.register(app)
+upstream.register(app)
 console = Console(markup=False, highlight=False)
 ProfileArg = Annotated[str | None, typer.Option("--profile", "-p")]
 URL = Annotated[str | None, typer.Option("--url")]

@@ -1,14 +1,18 @@
 """Fresh Pi tasks with restricted file transfer into a separate grader."""
 
 import difflib
+import hashlib
+import ipaddress
 import json
 import os
+import re
 import shutil
 import stat
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
+from urllib.parse import urlsplit
 
 from . import sandbox, verification
 from .config import Profile
@@ -50,12 +54,17 @@ SUITES = {
 
 
 def fixtures(root: Path) -> dict[str, Path]:
-    return {
+    available = {
         d.name: d
         for group in ("repairs", "analysis")
         for d in sorted((root / "fixtures" / group).glob("*"))
         if (d / "task.json").is_file()
     }
+
+    for d in sorted((root / ".local" / "captures").glob("private-*")):
+        if re.fullmatch("private-[a-f0-9]{64}", d.name) and not d.is_symlink() and d.is_dir():
+            available[d.name] = d
+    return available
 
 
 def select(root: Path, suite: str, task: str | None, trials: int | None) -> list[Attempt]:
@@ -75,16 +84,31 @@ def select(root: Path, suite: str, task: str | None, trials: int | None) -> list
     return result
 
 
-def plan(task: Path) -> Attempt:
+def fingerprint(task: Path) -> str:
     files = [task / "task.json", task / "prompt.txt", *sorted((task / "workspace").iterdir())]
     if task.parent.name == "analysis":
         files.append(Path(__file__).with_name("analysis_tasks.py"))
     else:
         files.extend([Path(__file__).with_name("_grader.py"), task / "verify.py"])
-    return Attempt(
-        case=valid_id(task.name),
-        fixture=digest([(f.name, f.read_bytes().decode("utf-8")) for f in files]),
-    )
+    if (task / "workspace").is_symlink() or any(f.is_symlink() or not f.is_file() for f in files):
+        raise ValueError("unsafe fixture")
+    return digest([(f.name, f.read_bytes().decode("utf-8")) for f in files])
+
+
+def plan(task: Path) -> Attempt:
+    fixture = fingerprint(task)
+    if task.parent.name == "captures" and task.name != "private-" + fixture:
+        raise ValueError("changed private fixture")
+    return Attempt(case=valid_id(task.name), fixture=fixture)
+
+
+def _private_endpoint(url: str) -> bool:
+    if os.getenv("SPARK_EVAL_PRIVATE_ENDPOINT") == url:
+        return True
+    try:
+        return ipaddress.ip_address(urlsplit(url).hostname or "").is_loopback
+    except ValueError:
+        return False
 
 
 def collect(src: Path, workspace: Path, allowed: list[str]) -> tuple[dict[str, str], bool]:
@@ -183,6 +207,12 @@ async def agent(
         a.status = "running"
         save()
         task = tasks[a.case]
+        private = task.parent.name == "captures"
+        if private and not _private_endpoint(p.url):
+            a.status, a.error = "error", "private_endpoint_denied"
+            continue
+        if private and plan(task).fixture != a.fixture:
+            raise ValueError("private fixture changed")
         meta = json.loads((task / "task.json").read_text())
         folder = parent / a.key
         folder.mkdir(mode=0o700)
@@ -228,13 +258,17 @@ async def agent(
             if "reasoning" not in r.conflicts:
                 r.conflicts.append("reasoning")
         (folder / "trace.bin").write_bytes(result.trace)
-        (folder / "answer.txt").write_text(result.text)
+        answer = result.text.encode()
+        (folder / "answer.txt").write_bytes(answer)
+        a.answer_hash = hashlib.sha256(answer).hexdigest()
         if result.error:
             record_error(r, a, result.error)
         else:
             files, ok = collect(src, workspace, meta["editable"])
             a.checks["edit_scope"] = ok
-            save_patch(src, files, folder / "changes.patch")
+            patch = folder / "changes.patch"
+            save_patch(src, files, patch)
+            a.outcomes["patch_hash"] = hashlib.sha256(patch.read_bytes()).hexdigest()
             if task.parent.name == "analysis":
                 from .analysis_tasks import score
 
@@ -251,6 +285,15 @@ async def agent(
                     a.status = "pass"
             elif ok:
                 await grade(task, files, a, folder)
+                if private:
+                    a.checks = {
+                        "edit_scope": ok,
+                        **{
+                            f"requirement_{i}": a.checks[k]
+                            for i, k in enumerate(meta["checks"], 1)
+                            if k in a.checks
+                        },
+                    }
             else:
                 a.status = "fail"
                 a.error = "edit_scope"

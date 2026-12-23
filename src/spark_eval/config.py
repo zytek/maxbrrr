@@ -118,6 +118,12 @@ def runtime_fields(engine: str, info: dict) -> dict[str, Value]:
         if type(limit) is int and limit > 0:
             out["runtime_context"] = limit
         config = child(info, "configuration")
+        # These are server defaults. A client may supply per-request overrides.
+        copy(config, "generation.sampling.top_k", "generation.sampling.seed", kind=int)
+        for key in ("temperature", "top_p", "min_p", "presence_penalty", "frequency_penalty"):
+            value = config.get("generation.sampling." + key)
+            if type(value) in (float, int) and -1e9 < value < 1e9:
+                out["runtime_generation_sampling_" + key] = value
         copy(config, "speculative.backend", "speculative.proposal_head")
         copy(config, "speculative.draft_tokens", kind=int)
         copy(config, "context_cache.prefix_reuse", kind=bool)

@@ -57,3 +57,32 @@ Our probe checks that the result changes the next action. Our curve measures str
 | Terminal-Bench through Harbor | Reference for realistic task design | Image builds and many hours of runtime exceed the routine budget. Prefer small local Pi tasks initially. |
 
 For every import record upstream revision, task IDs, actual request parameters, scoring version, deviations and omissions. Keep a distinct label for official reproductions, adapted subsets and original tasks.
+
+## Run the pinned HTTP subset
+
+Use this optional cross-check for the NInfer JSONL workload on a separately operated, warmed NInfer endpoint. Agree on exclusive use and verify the intended server sampling and disabled prefix reuse first. The client never invokes the upstream launcher.
+
+```sh
+uv run spark-eval upstream run --source ../ninfer --profile ninfer-qwen4
+```
+
+The client reads only the two pinned message files under `examples/cli/messages/`. Their raw SHA-256 digests must match NInfer `06013e64`. The client sends the upstream non-streaming warmup `text_smoke_zh` with an eight-token cap, then one `scenario_structured_jsonl` request with an 8,192-token cap. Both use seed `7632647173703958409` and `enable_thinking=false`. Sampling comes from server defaults. The profile's Pi sampling controls are omitted. The upstream stochastic launcher targets temperature 0.6, top-p 0.95, top-k 20, min-p 0, presence penalty 1 and frequency penalty 0. Each `target_*` value is compared with the corresponding numeric `runtime_generation_sampling_*` observation when available. Missing or unresolved model defaults remain unverified. Known contradictions flag conflicts. These targets are never injected into the request. Use `--timeout` for the individual HTTP limit in seconds, default 600, and `--server-spec` for a [server snapshot](systems.md).
+
+The `ninfer-jsonl-c1-v1` record identifies an **adapted subset**. HTTP time includes receipt of the full response and excludes warmup. NInfer's optional `predicted_per_second` measures server decode intervals for that response. The published saturation rate instead uses full-batch steady intervals from server logs. This check omits server lifecycle, idle barriers, in-process measurements and log analysis. The profile and discovery evidence describe the endpoint. The fixture pin alone cannot establish the running build.
+
+A pass checks the response envelope, visible output, counters, disabled reasoning and full JSONL budget. It says nothing about the correctness of individual records. A repeated suffix is flagged using NInfer's four-repetition tail check. Reported cache hits conflict with the disabled-reuse target. If both `usage.prompt_tokens_details.cached_tokens` and `timings.cache_n` are present, they must agree. Missing timing or cache evidence remains unavailable. A failed warmup leaves the sample pending. An unsuccessful attempt or configuration conflict yields exit 1. Invalid setup yields exit 2.
+
+## Import native evidence offline
+
+Preserve the original report privately. Point the importer at one existing file from the pinned upstream run.
+
+```sh
+uv run spark-eval upstream import ninfer /path/to/points/POINT.json \
+  --revision 06013e643f84b02ed73b3b01a21ff26dfb3aa224
+uv run spark-eval upstream import hibana /path/to/scorecard.json
+```
+
+- **NInfer** accepts a v5 `run_serve_concurrency.py` point. The artifact lacks an upstream source revision so supply the exact revision only after checking how the artifact was created. It is an operator declaration. The summary retains fixture names, request seeds, limits, usage, stop and elapsed time with separate steady-state or workload rates. An empty steady interval sample has no rate.
+- **Hibana** accepts a `tools/lossy_gate.py` scorecard with clean tool source at `bf8805dd` and the matching `lossy_v1` workload digest. Retained fields include arm profiles and configuration digests, available KL and top-token agreement, paired in-process decode ratio and confidence interval, served task names and pooled wins, losses, change in percentage points and p-value. Read the upstream verdict together with its stage. The projection omits individual task statistics, optional batteries and free-form reasons. Consult the private original when those matter.
+
+Both commands create unique records in `upstream/RUN_ID.json` outside local rankings, references and ordinary run history. The native importer records the original file digest and keeps its path under `.local/upstream/`. Keep missing original parameters and machine evidence unknown. The importing host is unrelated to the native measurement. Import performs schema and consistency checks and does not independently verify the upstream verdict. Review names and machine labels before sharing. Neither command starts an engine, installs tools or runs generated code.
