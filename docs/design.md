@@ -14,18 +14,18 @@ One DGX Spark, multiple inference engines, Pi as the real coding harness. Compar
 
 Example question for the first iteration — can a faster profile keep the same review findings and repair success while cutting end-to-end time? A raw serving run can explain a change, but cannot settle that question by itself.
 
-## Round 1
+## Round 1 decisions
 
-Each row is an independent choice. Recommendations are proposals awaiting the user's answers.
+All six decisions were accepted on 23 December 2026. Detailed protocols remain open.
 
-| ID | Choice | Recommended starting point | What it decides next |
+| ID | Choice | Agreed direction | What it decides next |
 |---|---|---|---|
 | Q1 | What wins? | Require preserved correctness and reliability, then prefer lower single-session time. Rank C2/C4 separately by successful work per hour. | Failure policy, tie breakers, comparison thresholds |
-| Q2 | What is quick? | Aim for 3 minutes for speed, 10 for quality and 30 for a focused Pi comparison, per profile on a warm server. Longer runs are opt-in. | Item counts, repetitions, token and time caps |
-| Q3 | Where do tasks come from? | Start with small frozen examples derived from real development patterns, plus optional pinned real-repository cases. | Languages, project selection, test oracles, licensing and privacy |
-| Q4 | What should Pi reproduce? | A controlled Pi profile with the user's usual coding tools and explicit settings. A separate personal-profile run can check everyday behavior. | Tools, instructions, extensions, sampling, context and sandbox |
-| Q5 | Who owns the server? | Start by connecting to an already-running local endpoint. Never stop someone else's server. | Launch adapters, GPU coordination, config discovery and warmup |
-| Q6 | What should Git remember? | Version compact, sanitized per-case records and approved references. Keep raw Pi streams, diffs and model answers local by default. | Retention, replay, redaction and storage layout |
+| Q2 | What is quick? | Per warm profile, target 2–3 min for speed, 5–10 for quality, 20–30 for agent, 30–45 for parallel and 1–2 hours for extended. | Item counts, repetitions, token and time caps |
+| Q3 | Where do tasks come from? | Mix deterministic fixtures, selected real project tasks and lightweight open-source subsets. Private material stays local. | Languages, project selection, test oracles, licensing and privacy |
+| Q4 | What should Pi reproduce? | Use a frozen controlled profile for regression history and a separate personal profile to validate everyday use. | Tools, instructions, extensions, sampling, context and sandbox |
+| Q5 | Who owns the server? | Connect to an existing local endpoint in v1. Keep future lifecycle automation separate. | Launch adapters, GPU coordination, config discovery and warmup |
+| Q6 | What should Git remember? | Version compact sanitized JSON, Markdown reports and baseline references in Git. Ignore raw traces, diffs and large telemetry. No database initially. | Retention, replay, redaction and storage layout |
 
 ## Later rounds
 

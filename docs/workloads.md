@@ -1,14 +1,14 @@
 # Workloads and scoring proposals
 
-All budgets below are proposals per already-warm profile, excluding engine startup. A pilot determines what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
+The first five time targets are agreed per already-warm profile, excluding engine startup. Case selection and scoring are proposals. A pilot determines what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
 
-| Proposed check | Time target | What it answers | First candidate cases |
+| Check | Time target | What it answers | First candidate cases |
 |---|---:|---|---|
-| Speed | 3 min | Did this parameter affect serving? | One warmup, repeated short code generation and an 8K prefix with a changed suffix. Start at C1. |
-| Quality | 10 min | Did easy-to-score behavior break? | A few short repairs, one exact tool-call test, one constrained edit and one clean review control. |
-| Pi | 30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
-| Parallel | Explicit run | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
-| Long | Explicit run | Can the agent retain constraints and recover after compaction? | Multi-file change with a failing test, intermediate evidence and a final integration check. |
+| Speed | 2–3 min | Did this parameter affect serving? | One warmup, repeated short code generation and an 8K prefix with a changed suffix. Start at C1. |
+| Quality | 5–10 min | Did easy-to-score behavior break? | A few short repairs, one exact tool-call test, one constrained edit and one clean review control. |
+| Agent (Pi) | 20–30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
+| Parallel | 30–45 min | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
+| Extended | 1–2 hours | Can the agent retain constraints and recover after compaction? | Multi-file change with a failing test, intermediate evidence and a final integration check. |
 | Upstream | Explicit run | Can a published effect be reproduced? | One pinned subset from [the authors' methods](upstream.md). Keep its original timing and scoring. |
 
 Keep a short fixed-output performance probe separate from naturally stopping coding tasks. Forcing a minimum output or ignoring end tokens is engine-specific. If only one engine supports it, switch both to a shared protocol or label the measurements incompatible.

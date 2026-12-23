@@ -1,6 +1,6 @@
 # History, baselines and regression review
 
-**Proposal.** Keep enough information to compare individual tasks months later without committing credentials, private code, raw prompts from personal sessions or full model transcripts.
+**Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in Git. Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. The fields and comparison rules below are proposals.
 
 ## What a run would remember
 
