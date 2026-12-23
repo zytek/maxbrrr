@@ -1,0 +1,100 @@
+# Running spark-eval
+
+Run commands from the main checkout. With `uv run spark-eval --root DIR …` the selected directory supplies profiles and fixtures and receives all results. Use the same checkout to keep grading code pinned. The examples below use the console script from `uv sync --frozen` via `uv run`.
+
+## Environment and isolation
+
+Python 3.12+ and uv run the client. Speed and scripted tool tests need no local GPU runtime. Use Linux for the full evaluator. Pi tasks were exercised here with Pi 1.11.0 at `/usr/bin/pi`, Python 3, Bash, Node 26 with native TypeScript support and Go 1.26.11. The sandbox uses Go from `~/.local/share/mise/installs/go/1.26.11` when present, otherwise the system path.
+
+The Pi and grading paths require unprivileged user and mount namespaces, Bubblewrap, a systemd user manager with delegated cgroup v2 controllers, util-linux and GNU mv with atomic exchange support. A failed isolation check stops that task. There is no host fallback. The tested limits are two CPUs, 2 GiB RAM, zero swap and 128 tasks per scope. The private work tree has 64 MiB and 4,096 inodes. Temporary storage has 512 MiB. Transfers accept plain files and directories up to depth 32. Unsafe transfers keep the original workspace. Set up dependencies before the campaign. Sandbox commands have no network for package installation.
+
+A controlled Pi process uses fresh settings, four tools and a private loopback relay. The host supplies the chosen endpoint, model, credentials and sampling policy. The sandbox can reach its own relay. It can submit bounded text chat requests to this model, so treat an endpoint with metered usage accordingly. The bridge checks request counts against Pi events and caps calls at 64. The user API key stays outside the sandbox. Never put secrets into prompts or fixtures.
+
+Each repair transfers an allowlisted snapshot to a separate verifier. Each candidate command runs in another disposable namespace with only that check's inputs. The verifier retains the expected outcomes. Tests check functional behavior. A candidate can see the individual test driver it executes. Avoid treating this as proof against intentionally deceptive submissions. The TypeScript grader checks behavior and exported names without a full static type checker.
+
+## Select an endpoint
+
+| Profile | API base | Intended model | Context declaration |
+|---|---|---|---:|
+| vllm-qwen4 | 127.0.0.1:8000/v1 | qwen4 | 262,144 |
+| vllm-ornith | 127.0.0.1:8000/v1 | ornith | 262,144 |
+| ninfer-qwen4 | 127.0.0.1:8080/v1 | qwen4-35b-a3b | 131,072 |
+| hibana-qwen4 | 127.0.0.1:30008/v1 | auto, requires one advertised model | 131,072 |
+
+These are intended settings from the local launch plans. Inspect before use, particularly the auto-selected Hibana ID. Override the alias with `--model` or copy the TOML to a new profile for a different build, quantization or context. Keep credentials out of profiles. `SPARK_EVAL_API_KEY` is optional and is sent to the selected endpoint. Use trusted loopback or HTTPS endpoints.
+
+```bash
+uv run spark-eval inspect --profile ninfer-qwen4
+uv run spark-eval inspect --url http://127.0.0.1:8000/v1 --model qwen4
+uv run spark-eval run speed --profile ninfer-qwen4 --change draft-on
+```
+
+Discovery uses the model listing and optional per-engine runtime metadata. Aliases alone cannot verify weights. Profile conflicts are visible in saved reports and block trusted promotion. For ad hoc Pi runs, a context window must be available from discovery or a profile. No automatic retry changes context, tools, sampling or the workload. Launch any deliberate fallback as a separate run with `--parent RUN_ID` and a short `--change` label.
+
+Speed and stability request temperature zero and disabled thinking. Qwen4 profiles request high effort for other suites and use thinking parameters from the pinned [RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) and [NInfer](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer/tree/c2c71ee14785204f649d88cf44e292bbbc1ed898) cards. NInfer maps Qwen4 medium to high. Check the effective effort on each engine. For custom experiments set `policy = "custom"` and edit the sampling table. A profile without sampling fields leaves those settings to the provider. The Pi output cap and compaction reserve use the smaller of 16,384 tokens or one quarter of the effective window.
+
+## Choose a run
+
+Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [workloads](workloads.md) await a live pilot.
+
+| Suite | Coverage |
+|---|---|
+| `speed` | One unscored warmup, ten C1 requests. A failed warmup leaves the queue unstarted. |
+| `agent-probe` | Six scripted API turns. A and B request data, propose edits and recall their own values. Tool execution is simulated. |
+| `sessions` | Five real Pi invocations. Two sessions read different files, B does unrelated work and both resume from isolated session histories. |
+| `task TASK_ID` | One selected task. List IDs with `uv run spark-eval tasks`. |
+| `quality` | Two repairs and a clean Go review. Run agent-probe alongside it for exact tool checks. |
+| `agent` | Python defect review, Bash investigation and TypeScript repair. |
+| `repairs` | Four original executable repairs, one per language. |
+| `full` | All 16 core cases once. |
+| `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-spark-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
+| `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Set `--seconds` to adjust. |
+
+Use `--trials N` for repeated Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
+
+## Interpret results
+
+```bash
+uv run spark-eval history --profile vllm-qwen4
+uv run spark-eval compare A B --save
+uv run spark-eval recheck A B --side candidate
+uv run spark-eval recheck A B --side reference
+```
+
+A and B stand for immutable run IDs. Run each recheck only when that side is served. Supply the original URL and model again for ad hoc runs. Diagnostic trials run twice for every matched loss, link to the original and never overwrite confirmation. Compare both diagnostic IDs separately. The command checks recorded configuration and available identity evidence before proceeding. Inspect unverified settings yourself.
+
+- **Speed.** Input targets are approximate. Record actual templated counts. Prefix markers vary across runs. A flag distinguishes follow-ups with under 80% reported prefix reuse from full reuse. Unknown cache counters permit descriptive results only for cache claims. The client times reads before HTTP chunk decoding. Use separate server, client, descriptive and end-to-end columns. The client decode estimate requires distinct reads aligned with payload and completion counts. Estimates cannot establish exact server timing. Rate and raw generation wall-time comparisons require compatible stops and counts within 10%. Independent requests over 20% off target are ineligible. A 180 s speed budget warning is separate from timeouts.
+- **Pi.** Times start at Pi launch. Agent tok/s uses total output divided by time to settlement. Startup, first visible answer, actionable call, summed tool time and validation remain distinct. The grader checks individual requirements and strict overall success. Read counts only reflect Pi read events. Shell activity may inspect other files. Structured reviews require exact witnesses. Plausible new findings remain pending for adjudication. Check individual gains and losses before considering total passes.
+- **Stability.** Client cancellation and request overlap cannot establish server-side cancellation or simultaneous GPU execution. Early and late measurements are descriptive. The evaluator's local machine snapshot may be unrelated to a remote endpoint.
+
+## Trusted raw-speed references
+
+Promotion is manual. Raw-speed references cover latency, wall time and end-to-end throughput. Client estimates with uncertain buffering and unverified cache effects cannot become trusted decode or cache claims. No coding promotion is implemented. Keep screening and confirmation separate.
+
+Use `--evidence .local/evidence.toml` on a run only when an operator has verified an actual runtime snapshot. The TOML contains `source` (path relative to the TOML) and `source_sha256` for the local JSON file. The JSON must include the exact `url`, `engine`, `model`, and `captured_at` as Unix seconds within the preceding 15 minutes. Supply actual `build`, `weights`, numeric `context`, `cache`, `speculation`, `reasoning` and `sampling` labels. Match any discovered `version`, `commit` or `git_commit`. A reported commit must prefix the build identifier. Use `off` and `greedy` only if verified. The digest checks file integrity. This is operator-attested evidence and cannot independently prove what a server loaded.
+
+```bash
+uv run spark-eval baseline set A
+uv run spark-eval compare B --baseline
+uv run spark-eval baseline set A --engine
+uv run spark-eval compare B --baseline --engine
+```
+
+An eligible first reference needs the exact ten-case plan, valid warmup and complete evidence including at least 64 generated tokens on text cases. Replacement additionally requires compatible pairs. Review changes and warnings before choosing a reference. No reference is silently substituted.
+
+## Storage and replay
+
+Version sanitized `results/`, `reports/` and `baselines/` deliberately. Review before sharing. The CLI never commits. Interrupted runs preserve completed, active and pending attempts. After a hard kill check `.local/running/` for the last checkpoint. Private traces are reduced event summaries. They can include file names, commands, replies and tool previews. Failed workspaces, patches and logs remain under `.local/tasks/`. Preview `uv run spark-eval cleanup --days 30 --min-mib 5` and add `--apply` to remove matching completed private campaign directories.
+
+After an engine is available for live measurement, `uv run spark-eval record --profile PROFILE --kind text` captures a single private parser fixture. Repeat for `reasoning` and `tool`. Recordings contain response data. Keep them private and review any sanitization before sharing. Replay with `uv run spark-eval replay .local/recordings/ID.json`. Replay checks parser outcomes offline and produces no performance record. Authentic live captures remain outstanding. The automated tests use synthetic peers.
+
+## Development
+
+```bash
+uv run --offline ruff check
+uv run --offline ruff format --check
+uv run --offline ty check src
+uv run --offline pytest -q
+```
+
+The slow tests use real language toolchains in isolation. Simulators bind ephemeral loopback ports. No test needs an inference server. See [development rules](../AGENTS.md).

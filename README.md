@@ -2,7 +2,28 @@
 
 Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
 
-**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The [second review](docs/design.md#round-6-decisions) records decisions through Q46. Implementation is on hold until explicitly requested.
+**Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. No live engine performance or coding quality is claimed yet.
+
+## Start offline
+
+```bash
+cd ~/git/local/spark-eval
+uv sync --frozen
+uv run spark-eval tasks
+uv run pytest -m 'not slow' -q
+```
+
+Use the [operator guide](docs/operations.md) for prerequisites, evidence, retention and troubleshooting. From this checkout, once the target endpoint is ready and available for measurement, the first useful sequence is
+
+```bash
+uv run spark-eval inspect --profile vllm-qwen4
+uv run spark-eval run speed --profile vllm-qwen4
+uv run spark-eval run agent-probe --profile vllm-qwen4
+uv run spark-eval run task python-pagination-fix --profile vllm-qwen4
+uv run spark-eval history
+```
+
+The evaluator never starts or replaces a server. Measurements need an idle machine. Use `compare RUN_A RUN_B --save` to compare saved results offline. Always review the pass counts and eligibility notes before using a timing delta.
 
 | I want to… | Read |
 |---|---|

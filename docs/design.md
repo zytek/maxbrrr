@@ -72,7 +72,7 @@ All six decisions were accepted on 23 December 2026.
 
 ## Design review decisions
 
-Q35 asked for confirmation after the initial design walkthrough at `65b1c07`. The user requested an independent GPT-6.3 Astra review at xhigh reasoning effort before implementation and accepted the following revisions. **Implementation remains on hold by explicit request.** Approval covers the design only.
+Q35 asked for confirmation after the initial design walkthrough at `65b1c07`. The user requested an independent GPT-6.3 Astra review at xhigh reasoning effort before implementation and accepted the following revisions. At this stage approval covered the design only.
 
 | ID | Agreed direction |
 |---|---|
@@ -93,7 +93,11 @@ Following the second Astra review and SparkBench comparison, the user accepted Q
 | Q43 | Use the curve and paired Pi compaction trials to recommend earlier compaction per configuration. |
 | Q44 | **Declined.** Keep [SparkBench](upstream.md#sparkbench) as a methodology reference only. Exclude v2 and PBM integrations from the roadmap. |
 | Q45 | Never silently change the workload after failure. Record [fallbacks](history.md#fallbacks) as separate cases. |
-| Q46 | Keep the six milestones in order and the ten measured M1 requests unchanged. Implementation remains on hold. |
+| Q46 | Keep the six milestones in order and the ten measured M1 requests unchanged. The hold applied until the later implementation request. |
+
+## Implementation authorization
+
+The user subsequently authorized M1 and M2 and allowed M3 work during the wait for the separate vLLM upgrade. Live M1 validation must wait until that work finishes. The [operator guide](operations.md) describes the current CLI. Later milestones remain design targets.
 
 ## Boundaries
 

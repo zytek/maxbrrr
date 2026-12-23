@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. The commands below describe the intended interface. **Design only. Implementation is on hold.**
+The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3 have offline coverage. Live endpoint validation and real engine recordings are pending. M4 through M6 remain planned.
 
 ## Command-line workflow
 
@@ -19,16 +19,16 @@ spark-eval compare RUN_B --baseline
 
 The first ID is the reference. Baseline selection follows the [workload and engine scope](history.md#baseline-selection). Show the resolved scope and previous reference on promotion. Require an explicit selection when ambiguous.
 
-Later milestones extend the same workflow.
+M2 and M3 extend the same workflow.
 
 ```sh
 spark-eval run agent-probe --profile ninfer-qwen4
-spark-eval run context-curve --profile ninfer-qwen4
+spark-eval run sessions --profile ninfer-qwen4
 spark-eval run quality --profile ninfer-qwen4
 spark-eval run agent --profile ninfer-qwen4
 spark-eval run task python-pagination-fix --profile ninfer-qwen4
 spark-eval run stability --profile ninfer-qwen4
-spark-eval run parallel --profile ninfer-qwen4 --concurrency 4
+spark-eval run confirmation --profile ninfer-qwen4 --trials 2
 ```
 
 ## Milestones
@@ -44,7 +44,7 @@ spark-eval run parallel --profile ninfer-qwen4 --concurrency 4
 
 ## M1 acceptance checks
 
-These are proposed implementation details for the first milestone. Test the client against a local simulated streaming endpoint before measuring a live engine.
+These are acceptance criteria for the first milestone. Test the client against a local simulated streaming endpoint before measuring a live engine.
 
 1. **Inspect.** Resolve one profile or URL/model pair. Discover advertised models and optional [engine evidence](history.md#local-discovery-notes). Report a model mismatch before sending prompts. Missing optional telemetry must leave the generic client usable. Show requested and observed context separately, including a 262,144 request served at 131,072.
 2. **Measure.** Run the [speed matrix](workloads.md#speed-protocol). Test fresh prefixes across runs, intended reuse within a sequence, warmup exclusion, split streaming chunks, reasoning before visible text, tool-only output, cumulative usage and early stops. Keep missing token counts unavailable. Never count chunks as tokens.
