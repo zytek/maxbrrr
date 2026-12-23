@@ -1,20 +1,28 @@
 """Use the installed Pi and its real tools against a loopback simulator only."""
 
 import asyncio
+import hashlib
+import io
 import json
+import time
 
 import pytest
 
-from spark_eval import pi, sandbox
+from spark_eval import _pi_child, pi, sandbox
 
 
-@pytest.mark.parametrize("reasoning", ["off", "high"])
-async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning):
+@pytest.mark.parametrize(
+    ("reasoning", "limited"), [("off", False), ("high", False), ("medium", True)]
+)
+async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limited):
+    if limited:
+        monkeypatch.setattr(pi, "_MAX_REQUESTS", 1)
     monkeypatch.setenv("SPARK_EVAL_API_KEY", "synthetic-credential")
     monkeypatch.setenv("PI_CODING_AGENT_DIR", "/private/unrelated")
     (tmp_path / "AGENTS.md").write_text("unrelated-project-instructions")
     requests = []
     headers = []
+    hashes = []
     command = """
         test -z "$SPARK_EVAL_API_KEY" && test ! -e /grader && test ! -e /home &&
         test "$PWD" = /work && echo works > edited && echo private-tool-output
@@ -24,7 +32,9 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning):
         head = await reader.readuntil(b"\r\n\r\n")
         headers.append(head)
         n = int(head.lower().split(b"content-length: ")[1].split(b"\r")[0])
-        body = json.loads(await reader.readexactly(n))
+        raw = await reader.readexactly(n)
+        hashes.append(hashlib.sha256(raw).digest())
+        body = json.loads(raw)
         requests.append(body)
         writer.write(
             b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
@@ -83,12 +93,44 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning):
             timeout=15,
             api_key="synthetic-credential",
             sampling={"temperature": 0.3, "seed": 123},
+            persist=reasoning == "high",
         )
+        if limited:
+            assert result.error == "pi_request_limit"
+            assert result.metrics["bridge_requests"] == len(requests) == 1
+            return
+        assert result.error is None
+        assert result.finish == "stop"
+        assert result.metrics["bridge_requests"] == result.metrics["assistant_messages"] == 2
+        assert result.request_hash == hashlib.sha256(b"".join(hashes)).hexdigest()
+        if reasoning == "high":
+            resumed = await pi.run_pi(
+                tmp_path,
+                "follow up",
+                url=url,
+                model="private/model",
+                context=131072,
+                reasoning=reasoning,
+                timeout=15,
+                api_key="synthetic-credential",
+                sampling={"temperature": 0.3, "seed": 123},
+                persist=True,
+            )
+            assert resumed.error is None, resumed.trace[-800:]
+            assert resumed.metrics["assistant_messages"] == resumed.metrics["bridge_requests"] == 1
+            assert len(requests) == 3
+            history = requests[2]["messages"]
+            assert any(
+                m["role"] == "tool" and "private-tool-output" in m["content"] for m in history
+            )
+            assert "follow up" in json.dumps(history[-1])
+        else:
+            assert not (tmp_path / ".sessions").exists()
+            assert len(requests) == 2
 
     assert result.error is None
     assert (tmp_path / "edited").read_text() == "works\n"
     assert result.text == "done\u2028now"
-    assert len(requests) == 2
     assert "private-tool-output" in requests[1]["messages"][-1]["content"]
     for head, body in zip(headers, requests, strict=True):
         assert head.startswith(b"POST /v1/chat/completions HTTP/1.1")
@@ -178,3 +220,96 @@ def test_requires_settlement_and_successful_exit():
     assert run(timed_out=True).error == "pi_timeout"
     out += b"broken\n"
     assert run().error == "pi_protocol"
+
+
+def test_long_session_reduces_snapshots_before_output_limit():
+    usage = {"input": 9, "cacheRead": 2, "cacheWrite": 0, "output": 7, "reasoning": 1}
+    blob = "X" * 64000
+    events = [
+        {"type": "session"},
+        {"type": "message_start", "message": {"role": "user", "content": blob}},
+        *[
+            {
+                "type": "message_update",
+                "usage": {"output": 1},
+                "assistantMessageEvent": {"type": "thinking_delta", "delta": blob},
+            }
+        ]
+        * 40,
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "thinking", "thinking": blob}],
+                "stopReason": "toolUse",
+                "usage": usage,
+            },
+        },
+        *[{"type": "tool_execution_update", "partialResult": {"text": blob}}] * 80,
+    ]
+    for index, (name, path, failed) in enumerate(
+        [
+            ("read", "a.py", False),
+            ("read", "./a.py", False),
+            ("read", "missing.py", True),
+            ("edit", "a.py", True),
+            ("write", "b.py", False),
+        ]
+    ):
+        events.extend(
+            [
+                {
+                    "type": "tool_execution_start",
+                    "toolCallId": str(index),
+                    "toolName": name,
+                    "args": {"path": path, "content": blob},
+                },
+                {
+                    "type": "tool_execution_end",
+                    "toolCallId": str(index),
+                    "isError": failed,
+                    "result": {"content": [{"type": "text", "text": blob}]},
+                },
+            ]
+        )
+    events.extend(
+        [
+            *[{"type": "turn_end", "message": blob}] * 30,
+            {
+                "type": "message_update",
+                "assistantMessageEvent": {"type": "text_delta", "delta": "f"},
+            },
+            {
+                "type": "message_update",
+                "assistantMessageEvent": {"type": "text_delta", "delta": "inal"},
+            },
+            {
+                "type": "message_end",
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": "final"}],
+                    "stopReason": "stop",
+                    "usage": usage,
+                },
+            },
+            {"type": "agent_end", "messages": [blob]},
+            {"type": "agent_settled", "aborted": False},
+        ]
+    )
+    raw = [json.dumps(e).encode() + b"\n" for e in events]
+    assert sum(map(len, raw)) > 2 * sandbox._OUTPUT_LIMIT
+    out = io.BytesIO()
+    start = time.monotonic_ns()
+    _pi_child._stream(raw, out)
+    assert len(out.getvalue()) < 8192
+    assert b"X" * 513 not in out.getvalue()
+    result = sandbox.Result(0, out.getvalue(), b"")
+    summary = pi._summarize(result, start, 10, sent=[b"a", b"b"])
+    assert summary.error is None and summary.text == "final" and summary.finish == "stop"
+    metrics = summary.metrics
+    assert metrics["input_tokens"] == 22 and metrics["output_tokens"] == 14
+    assert metrics["first_reasoning_s"] < metrics["first_visible_s"] < metrics["last_output_s"]
+    assert metrics["files_inspected"] == 1 and metrics["repeated_read"] == 1
+    assert metrics["tool_errors"] == 2 and metrics["tool_calls"] == 5
+    assert metrics["first_edit_s"] == metrics["last_tool_end_s"] < metrics["elapsed_s"]
+    assert pi._summarize(result, start, 10, sent=[b"a"]).error == "pi_request_mismatch"

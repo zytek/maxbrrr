@@ -1,5 +1,6 @@
 """Entrypoint run by the sandbox's isolated Python, with no host credentials."""
 
+import hashlib
 import json
 import shutil
 import socket
@@ -24,6 +25,120 @@ class Relay(BaseHTTPRequestHandler):
                 shutil.copyfileobj(response, self.wfile)
 
 
+def _short(text: str, limit: int = 512) -> str:
+    """Bound a private preview while retaining distinct long tool arguments."""
+    if not isinstance(text, str):
+        raise TypeError
+    if len(text) <= limit:
+        return text
+    digest = hashlib.sha256(text.encode(errors="replace")).hexdigest()
+    return text[: limit - 65] + "…" + digest
+
+
+def _counts(usage: dict) -> dict:
+    return {
+        key: usage[key]
+        for key in ("input", "output", "cacheRead", "cacheWrite", "reasoning")
+        if type(usage.get(key)) is int and 0 <= usage[key] < 2**53
+    }
+
+
+def _project(event: dict) -> dict | None:
+    """Retain bounded evidence. Never reserialize arbitrary subtrees from Pi."""
+    kind = event["type"]
+    out = {"type": kind}
+    if kind in ("session", "auto_retry_start", "compaction_start"):
+        return out
+    if kind == "message_start" and event["message"]["role"] == "user":
+        out["message"] = {"role": "user"}
+    elif kind == "message_end" and event["message"]["role"] == "assistant":
+        message = event["message"]
+        reason = _short(message["stopReason"], 128)
+        summary = {
+            "role": "assistant",
+            "stopReason": reason,
+            "usage": _counts(message.get("usage") or {}),
+            "content": [],
+        }
+        for key in ("model", "provider", "thinkingLevel"):
+            if isinstance(message.get(key), str):
+                summary[key] = _short(message[key], 128)
+        if reason in ("stop", "length"):
+            answer = "".join(p["text"] for p in message["content"] if p["type"] == "text")
+            if len(answer) > 262144:
+                out["answerTruncated"] = True
+            summary["content"] = [{"type": "text", "text": answer[:262144]}]
+        out["message"] = summary
+    elif kind in ("tool_execution_start", "tool_execution_end"):
+        out["toolCallId"] = _short(event["toolCallId"], 256)
+        if kind == "tool_execution_start":
+            name = out["toolName"] = _short(event["toolName"], 128)
+            arg = "command" if name == "bash" else "path"
+            value = event["args"].get(arg)
+            out["args"] = (
+                {arg: _short(value, 512 if arg == "command" else 4096)}
+                if isinstance(value, str)
+                else {}
+            )
+        else:
+            out["isError"] = event["isError"] is not False
+            for part in event.get("result", {}).get("content", []):
+                if part.get("type") == "text":
+                    out["preview"] = _short(part["text"])
+                    break
+    elif kind == "compaction_end":
+        out["result"] = {"usage": _counts((event.get("result") or {}).get("usage") or {})}
+    elif kind == "agent_settled":
+        out["aborted"] = event["aborted"] is not False
+    else:
+        return None
+    return out
+
+
+def _records(lines):
+    """Emit first delta per kind and last payload, with their original arrival times."""
+    seen = set()
+    pending = None
+    for line in lines:
+        # The sandbox and parent share CLOCK_MONOTONIC.
+        stamp = time.monotonic_ns()
+        event = json.loads(line)
+        if event["type"] == "message_update":
+            delta = event["assistantMessageEvent"]
+            kind = delta["type"]
+            if kind in ("text_delta", "thinking_delta", "toolcall_delta") and delta.get("delta"):
+                record = {
+                    "type": "message_update",
+                    "assistantMessageEvent": {"type": kind, "delta": True},
+                }
+                if kind in seen:
+                    pending = (stamp, record)
+                    continue
+                seen.add(kind)
+                pending = None
+            elif kind == "toolcall_end":
+                record = {"type": "message_update", "assistantMessageEvent": {"type": kind}}
+            else:
+                continue
+        else:
+            record = _project(event)
+            if record is None:
+                continue
+        if pending:
+            yield pending
+            pending = None
+        yield stamp, record
+    if pending:
+        yield pending
+
+
+def _stream(lines, target):
+    for stamp, event in _records(lines):
+        data = json.dumps(event, ensure_ascii=False, separators=(",", ":")).encode(errors="replace")
+        target.write(str(stamp).encode() + b"\t" + data + b"\n")
+        target.flush()
+
+
 def main():
     with HTTPServer(("127.0.0.1", 0), Relay) as relay:
         threading.Thread(target=relay.serve_forever, daemon=True).start()
@@ -43,10 +158,7 @@ def main():
             subprocess.Popen(sys.argv[1:], stdin=prompt, stdout=subprocess.PIPE) as pi,
         ):
             assert pi.stdout
-            for line in pi.stdout:
-                # The sandbox and parent share CLOCK_MONOTONIC.
-                sys.stdout.buffer.write(str(time.monotonic_ns()).encode() + b"\t" + line)
-                sys.stdout.buffer.flush()
+            _stream(pi.stdout, sys.stdout.buffer)
             return pi.wait()
 
 
