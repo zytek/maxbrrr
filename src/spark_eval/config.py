@@ -1,9 +1,12 @@
 """Read-only, allowlisted endpoint discovery. Credentials are environment-only."""
 
+import hashlib
+import json
 import os
 import platform
 import shutil
 import subprocess
+import time
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -95,6 +98,8 @@ async def discover(http: httpx.AsyncClient, p: Profile) -> dict[str, Value]:
         return {}
 
     data = await get(p.url + "/models")
+    if "data" in data and not isinstance(data["data"], list):
+        raise ValueError("empty model listing")
     models = {
         m["id"]: m
         for m in data.get("data") or []
@@ -151,19 +156,31 @@ def settings(p: Profile, speed: bool, timeout: float) -> dict[str, Value]:
 
 
 def attest(path: Path, p: Profile, observed: dict[str, Value]) -> None:
-    """Import an operator-checked runtime snapshot, with source fingerprint."""
-    raw = tomllib.loads(path.read_text())
-    if raw.get("model") != p.model or raw.get("engine") != p.engine:
-        raise ValueError("runtime evidence identity mismatch")
-    source = (path.parent / raw["source"]).read_bytes()
-    if not source or not raw.get("source_sha256"):
-        raise ValueError("missing evidence")
-    import hashlib
-
+    """Bind the operator's normalized runtime snapshot to this endpoint and discovery."""
+    wrapper = tomllib.loads(path.read_text())
+    source = (path.parent / wrapper["source"]).read_bytes()
     sha = hashlib.sha256(source).hexdigest()
-    if sha != raw["source_sha256"]:
+    if sha != wrapper.get("source_sha256"):
         raise ValueError("runtime evidence changed")
+    raw = json.loads(source)
+    if (
+        not isinstance(raw, dict)
+        or raw.get("model") != p.model
+        or raw.get("engine") != p.engine
+        or raw.get("url") != p.url
+    ):
+        raise ValueError("runtime evidence identity mismatch")
+    stamp = raw.get("captured_at")
+    if type(stamp) not in (int, float) or not 0 <= time.time() - stamp <= 900:
+        raise ValueError("runtime evidence expired")
+    if observed.get("model") != safe_alias(p.model):
+        raise ValueError("runtime evidence identity mismatch")
+    for field in ("version", "git_commit", "commit"):
+        live = observed.get("runtime_" + field)
+        if live and raw.get(field) != live:
+            raise ValueError("conflicting runtime evidence")
     observed["operator_source"] = sha
+    observed["operator_captured_at"] = stamp
     for key in CRITICAL:
         value = raw.get(key)
         if value is None:
@@ -175,7 +192,13 @@ def attest(path: Path, p: Profile, observed: dict[str, Value]) -> None:
             raise ValueError("bad evidence label")
         if key in observed and observed[key] != value:
             raise ValueError("conflicting runtime evidence")
-        observed[key] = value
+        if key == "build" and any(
+            observed.get(k) and not str(value).startswith(str(observed[k]))
+            for k in ("runtime_git_commit", "runtime_commit")
+        ):
+            raise ValueError("conflicting runtime evidence")
+        observed["operator_" + key] = value
+        observed.setdefault(key, value)
 
 
 def conflicts(p: Profile, intended: dict, evidence: dict) -> list[str]:
@@ -228,3 +251,17 @@ def machine() -> dict[str, Value]:
         except (OSError, ValueError, IndexError, subprocess.SubprocessError):
             pass
     return info
+
+
+def pi_version() -> str:
+    try:
+        version = subprocess.check_output(
+            ["/usr/bin/pi", "--version"],
+            timeout=5,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            env={"HOME": "/nonexistent", "PATH": "/usr/bin"},
+        ).strip()
+        return safe_alias(version)
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"

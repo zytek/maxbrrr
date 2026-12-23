@@ -2,7 +2,13 @@
 name = "spark-eval"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["httpx>=0.28", "typer>=0.15", "rich>=13", "pydantic>=2.10"]
+dependencies = [
+    "httpx>=0.28",
+    "typer>=0.15",
+    "rich>=13",
+    "pydantic>=2.10",
+    "httpcore==1.0.9",
+]
 
 [project.scripts]
 spark-eval = "spark_eval.cli:app"

@@ -67,6 +67,14 @@ async def execute(
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
+        intended["timing"] = "sse-read-v1" if suite in ("speed", "agent-probe") else "pi-json-v1"
+        intended["usage"] = (
+            "openai-completion" if suite in ("speed", "agent-probe") else "pi-message"
+        )
+        if suite in ("agent", "task"):
+            intended["pi_version"] = config.pi_version()
+            intended["tools"] = "read-bash-edit-write"
+            intended["controlled"] = True
         problems = config.conflicts(p, intended, observed)
         if suite is None:
             typer.echo(
@@ -149,6 +157,7 @@ def dispatch(*args):
             "empty model listing",
             "auto requires one advertised model",
             "runtime evidence changed",
+            "runtime evidence expired",
             "conflicting runtime evidence",
             "runtime evidence identity mismatch",
             "use --profile or both --url and --model",

@@ -9,6 +9,7 @@ from statistics import median
 
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
+from .workloads import speed_plan, speed_request
 
 METRICS = (
     "decode_tps",
@@ -84,21 +85,66 @@ def eligibility(r: Run) -> list[str]:
         reasons.append("incomplete campaign or warmup")
     if r.conflicts:
         reasons.append("profile conflicts")
-    for key in (*CRITICAL, "model"):
+    for key in (*CRITICAL, "model", "operator_source"):
         if r.evidence.get(key) in (None, "", "unknown"):
             reasons.append("unverified " + key)
-    for a in r.attempts:
-        if a.status != "pass" or not a.checks or not all(a.checks.values()):
+    if r.evidence.get("reasoning") != "off" or r.evidence.get("sampling") != "greedy":
+        reasons.append("unexpected reasoning or sampling")
+    if not r.duration_s or r.duration_s <= 0:
+        reasons.append("missing duration")
+    for a, expected in zip(r.attempts, speed_plan(), strict=False):
+        if (
+            (a.key, a.target, a.cap, a.cache)
+            != (expected.key, expected.target, expected.cap, expected.cache)
+            or a.fixture != digest(speed_request(expected, "<fresh>"))
+            or not re.fullmatch("[0-9a-f]{64}", a.request_hash or "")
+        ):
+            reasons.append(a.key + " inconsistent plan")
+        tool = a.case == "tool"
+        if (
+            a.status != "pass"
+            or a.error
+            or not a.checks.get("thinking_off")
+            or not a.checks.get("valid_call" if tool else "text")
+            or not all(a.checks.values())
+            or a.finish not in (("tool_calls", "stop") if tool else ("length", "stop"))
+        ):
             reasons.append(a.key + " invalid")
             continue
-        required = ["input_tokens", "output_tokens", "elapsed_s", "ttft_s", "e2e_tps"]
-        required += ["tool_s"] if a.case == "tool" else ["visible_s"]
-        if any((a.metrics.get(k) or 0) <= 0 for k in required) or set(a.flags) - {
-            "unverified_decode",
-            "cache_unknown",
-            "no_reuse",
-        }:
+        required = [
+            "input_tokens",
+            "output_tokens",
+            "elapsed_s",
+            "ttft_s",
+            "e2e_tps",
+            "tool_s" if tool else "visible_s",
+        ]
+        if (
+            any((a.metrics.get(k) or 0) <= 0 for k in required)
+            or set(a.flags) - {"unverified_decode", "cache_unknown", "no_reuse"}
+            or not (1 if tool else 64) <= (a.metrics.get("output_tokens") or 0) <= (a.cap or 0)
+            or abs((a.metrics.get("input_tokens") or 0) - (a.target or 0)) > 0.20 * (a.target or 0)
+        ):
             reasons.append(a.key + " unusable")
+    return reasons
+
+
+def pair_issues(a: Attempt, b: Attempt) -> list[str]:
+    reasons = []
+    if a.finish != b.finish:
+        reasons.append("stop_changed")
+    for k in ("input_tokens", "output_tokens"):
+        x, y = a.metrics.get(k), b.metrics.get(k)
+        if not x or not y:
+            reasons.append(k + "_missing")
+        elif min(x, y) < 0.9 * max(x, y):
+            reasons.append(k + "_changed")
+    if set(a.flags + b.flags) & {"off_target", "over_cap", "failed_prefix", "unexpected_reuse"}:
+        reasons.append("workload_changed")
+    if ("no_reuse" in a.flags) != ("no_reuse" in b.flags) or ("cache_unknown" in a.flags) != (
+        "cache_unknown" in b.flags
+    ):
+        reasons.append("reuse_evidence_changed")
     return reasons
 
 
@@ -130,10 +176,22 @@ def promote(root: Path, r: Run, engine: bool):
     with (root / ".local" / "baseline.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         prev = reference(root, r, engine)
-        if prev and (prev.id == r.id or len(matched(prev, r)) != 10):
+        if prev and (
+            prev.id == r.id
+            or eligibility(prev)
+            or len(matched(prev, r)) != 10
+            or any(pair_issues(a, b) for a, b in matched(prev, r))
+        ):
             raise ValueError("same run or incompatible reference")
         history = json.loads(path.read_text()) if prev else []
-        history.append({"id": r.id, "at": utc(), "hash": digest(r.model_dump())})
+        history.append(
+            {
+                "id": r.id,
+                "at": utc(),
+                "hash": digest(r.model_dump()),
+                "metrics": ["ttft_s", "elapsed_s", "e2e_tps", "visible_or_tool_s"],
+            }
+        )
         atomic(path, json.dumps(history, indent=2) + "\n")
     return prev.id if prev else None
 
@@ -208,9 +266,15 @@ def report(r: Run) -> str:
         out += [
             "",
             "Raw-speed reference eligibility — "
-            + ("; ".join(eligibility(r)) or "eligible for supported metrics only"),
+            + (
+                "; ".join(eligibility(r))
+                or "eligible for TTFT, wall time, end-to-end rate and visible/tool latency only"
+            ),
             "Coding quality remains untested.",
         ]
+    target = {"speed-v1": 180, "agent-probe-v1": 300}.get(r.protocol)
+    if target and r.duration_s and r.duration_s > target:
+        out.append(f"\nTime target of {target} s exceeded. This is separate from request timeouts.")
     if r.conflicts:
         out.append("\nConflicts — " + ", ".join(r.conflicts))
     out.append("\n## Settings and evidence\n")
@@ -221,7 +285,8 @@ def report(r: Run) -> str:
 
 def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     if x.protocol != y.protocol or any(
-        x.settings.get(k) != y.settings.get(k) for k in ("concurrency", "timeout_s")
+        x.settings.get(k) != y.settings.get(k)
+        for k in ("concurrency", "timeout_s", "timing", "usage")
     ):
         return []
 
@@ -281,11 +346,13 @@ def compare(x: Run, y: Run) -> str:
             )
             out.append(f"| {a.key} | {state} | {note} | — | — | — |")
             continue
-        counts = a.metrics.get("output_tokens"), b.metrics.get("output_tokens")
         flags = set(a.flags + b.flags)
-        comparable = not (flags - {"cache_unknown", "unverified_decode"})
-        lengths = all(counts) and min(v or 0 for v in counts) >= 0.9 * max(v or 0 for v in counts)
+        exclusions = pair_issues(a, b) if x.protocol == VERSION else []
+        flags.update(exclusions)
+        if a.finish != b.finish:
+            out.append(f"| {a.key} | {state} | finish | {fmt(a.finish)} | {fmt(b.finish)} | — |")
         for k in (
+            "input_tokens",
             "output_tokens",
             "ttft_s",
             "visible_s",
@@ -298,9 +365,12 @@ def compare(x: Run, y: Run) -> str:
             if v is None and w is None:
                 continue
             delta = "—"
-            ok = comparable
-            if k.endswith("_tps"):
-                ok = ok and lengths and a.finish == b.finish
+            ok = not exclusions
+            if k in ("ttft_s", "visible_s", "input_tokens", "output_tokens"):
+                ok = not (
+                    set(exclusions)
+                    - {"stop_changed", "output_tokens_missing", "output_tokens_changed"}
+                )
             if k == "decode_tps":
                 ok = (
                     ok

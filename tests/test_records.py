@@ -1,10 +1,12 @@
 import hashlib
+import json
+import time
 
 import httpx
 import pytest
 
 from spark_eval import config, history, tasks, workloads
-from spark_eval.domain import Attempt, Run
+from spark_eval.domain import Attempt, Run, digest
 from spark_eval.stream import Response
 
 
@@ -12,8 +14,9 @@ def candidate():
     cases = workloads.speed_plan()
     for a in cases:
         a.status = "pass"
-        a.checks = {"ok": True}
-        a.fixture = "case"
+        a.checks = {"thinking_off": True, "valid_call" if a.case == "tool" else "text": True}
+        a.request_hash = digest(a.key)
+        a.fixture = digest(workloads.speed_request(a, "<fresh>"))
         a.finish = "stop"
         a.metrics = {
             "input_tokens": a.target,
@@ -32,7 +35,13 @@ def candidate():
         evaluator="test",
         protocol="speed-v1",
         settings={"concurrency": 1, "timeout_s": 60},
-        evidence={k: "known" for k in (*config.CRITICAL, "model")},
+        evidence={
+            **dict.fromkeys(config.CRITICAL, "known"),
+            "model": "model",
+            "reasoning": "off",
+            "sampling": "greedy",
+            "operator_source": "test",
+        },
         warmup=Attempt(case="warmup", status="pass"),
         attempts=cases,
         ended="2026-01-01",
@@ -82,11 +91,22 @@ def test_runtime_snapshot(tmp_path):
     p = config.Profile(url="http://test/v1", model="alias")
     path = tmp_path / "proof.toml"
     log = tmp_path / "local.log"
-    log.write_text("private")
+    log.write_text(
+        json.dumps(
+            {
+                "captured_at": time.time(),
+                "model": "alias",
+                "engine": "generic",
+                "url": p.url,
+                "weights": "rev",
+                "private": "secret",
+            }
+        )
+    )
     path.write_text(
         f'model="alias"\nengine="generic"\nsource="local.log"\nsource_sha256="{hashlib.sha256(log.read_bytes()).hexdigest()}"\nweights="rev"\n'
     )
-    obs = {}
+    obs = {"model": "alias"}
     config.attest(path, p, obs)
     assert obs["weights"] == "rev" and "private" not in str(obs)
     log.write_text("different")
@@ -176,3 +196,43 @@ def test_thinking_in_speed_rejected():
     a = workloads.speed_plan()[0]
     workloads.score_speed(a, Response(text="yes", reasoning="thinking", finish="stop"))
     assert a.status == "fail"
+
+
+def test_incompatible_rows_are_never_promoted(tmp_path):
+    a, b = candidate(), candidate()
+    b.attempts = [b.attempts[0]] * 10
+    assert history.eligibility(b)
+    b = candidate()
+    history.finish(tmp_path, a)
+    history.promote(tmp_path, a, False)
+    b.attempts[0].metrics.update(output_tokens=1, elapsed_s=0.1)
+    assert history.eligibility(b)
+    comparison = history.compare(a, b)
+    assert "-98.0%" not in comparison and "output_tokens_changed" in comparison
+    b.attempts[0].metrics["output_tokens"] = 128
+    history.finish(tmp_path, b)
+    with pytest.raises(ValueError):
+        history.promote(tmp_path, b, False)
+
+
+def test_discovery_contradicts_commit(tmp_path):
+    p = config.Profile(url="http://test/v1", model="alias")
+    log = tmp_path / "proof.json"
+    log.write_text(
+        json.dumps(
+            {
+                "captured_at": time.time(),
+                "model": "alias",
+                "engine": "generic",
+                "url": p.url,
+                "build": "A",
+                "commit": "A",
+            }
+        )
+    )
+    wrapper = tmp_path / "proof.toml"
+    wrapper.write_text(
+        f'source="proof.json"\nsource_sha256="{hashlib.sha256(log.read_bytes()).hexdigest()}"'
+    )
+    with pytest.raises(ValueError, match="conflicting"):
+        config.attest(wrapper, p, {"model": "alias", "runtime_commit": "B"})

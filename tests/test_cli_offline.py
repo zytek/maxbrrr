@@ -5,6 +5,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 
@@ -43,7 +44,7 @@ def speed(index):
     size = [64, 512, 512, 512, 8192, 8192, 32768, 32768, 32768, 2048, 2048][index]
     usage = {
         "prompt_tokens": size,
-        "completion_tokens": 12,
+        "completion_tokens": 128 if 1 <= index <= 8 else 12,
         "prompt_tokens_details": {"cached_tokens": 32000 if index in (7, 8) else 0},
     }
     if index >= 9:
@@ -153,7 +154,9 @@ def test_engine_profile(tmp_path, peer, engine, route, field):
     attempts = run["attempts"]
     expected = ["short"] * 3 + ["edit"] * 2 + ["analysis"] + ["followup"] * 2 + ["tool"] * 2
     assert [a["case"] for a in attempts] == expected
-    assert all(a["metrics"]["output_tokens"] == 12 for a in attempts)
+    assert all(
+        a["metrics"]["output_tokens"] == (12 if a["case"] == "tool" else 128) for a in attempts
+    )
     assert all(a["metrics"]["decode_tps"] is None for a in attempts)
     assert all(a["metrics"]["cached_tokens"] == 32000 for a in attempts[6:8])
     for a in attempts[-2:]:
@@ -172,21 +175,26 @@ def test_model_mismatch_prevents_generation(tmp_path, peer):
 
 
 def test_bad_tool_cannot_replace_reference(tmp_path, peer):
-    source = b"synthetic runtime settings"
+    source = json.dumps(
+        {
+            "captured_at": time.time(),
+            "engine": "generic",
+            "model": "demo",
+            "url": peer.url,
+            "context": 131072,
+            "weights": "test",
+            "cache": "on",
+            "speculation": "off",
+            "reasoning": "off",
+            "sampling": "greedy",
+            "build": "simulated",
+        }
+    ).encode()
     (tmp_path / "source").write_bytes(source)
     evidence = tmp_path / "evidence.toml"
     evidence.write_text(
         f'''source = "source"
 source_sha256 = "{hashlib.sha256(source).hexdigest()}"
-engine = "generic"
-model = "demo"
-build = "simulated"
-weights = "test"
-context = 131072
-cache = "on"
-speculation = "off"
-reasoning = "off"
-sampling = "greedy"
 '''
     )
     args = ["run", "speed", *peer.args, "--evidence", str(evidence)]
