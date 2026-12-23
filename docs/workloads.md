@@ -1,6 +1,6 @@
 # Workloads and scoring
 
-The first five time targets are agreed per already-warm profile, excluding engine startup. The speed matrix and strict scoring rule are agreed. Pilot the remaining subsets to determine what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
+Time targets apply per already-warm profile, excluding engine startup. The optional stability duration is an initial pilot target. The speed matrix and strict scoring rule are agreed. Pilot the remaining subsets to determine what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
 
 | Check | Time target | What it answers | Coverage |
 |---|---:|---|---|
@@ -9,9 +9,20 @@ The first five time targets are agreed per already-warm profile, excluding engin
 | Agent (Pi) | 20–30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
 | Parallel | 30–45 min | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
 | Extended | 1–2 hours | Can the agent retain constraints and recover after compaction? | Multi-file change with a failing test, intermediate evidence and a final integration check. |
+| Stability | 10–15 min | Does performance or reliability degrade over time? | Mixed requests, cancellations and session turnover. Longer soak optional. |
 | Upstream | Explicit run | Can a published effect be reproduced? | One pinned subset from [the authors' methods](upstream.md). Keep its original timing and scoring. |
 
 Keep a short fixed-output performance probe separate from naturally stopping coding tasks. Forcing a minimum output or ignoring end tokens is engine-specific. If only one engine supports it, switch both to a shared protocol or label the measurements incompatible.
+
+## Evidence levels
+
+| Level | Scope | Decision supported |
+|---|---|---|
+| Smoke | A simple coding response, structured output and a valid tool call | Can the endpoint handle the required protocol? |
+| Screening | Quick quality checks plus three Pi tasks covering review, investigation and repair | Is the candidate worth a larger comparison? |
+| Confirmation | All 16 fixtures, representative real-project work including a repair, clean and defective reviews, repeated paired trials | Is there enough evidence for the intended daily workload? |
+
+Freeze the confirmation set and repetition count before running either side. Use the [confirmation rules](history.md#confidence-and-confirmation). The short screening budget excludes confirmation.
 
 ## Initial task collection
 
@@ -35,6 +46,8 @@ Freeze the selected subset and ordering for each quick suite. Keep multi-file, l
 | Longer change | Requirement across parser, API and CLI, with a compatibility constraint stated early | Check intermediate milestones, backwards compatibility and final tests. Inspect unnecessary edits, loops and recovery. |
 
 The agreed languages are Python, Go, TypeScript and Bash. The fixtures above are illustrative. Pin starting tree, prompt, tests, rubric and allowed tools together. Use deterministic evidence first. Optional Codex judging follows the policy below. Preserve unresolved findings as pending and exclude them from claims of improvement. Avoid scoring reviews by text similarity or number of comments.
+
+For review scoring, request an explicit verdict and structured findings with location, triggering conditions, affected behavior and supporting evidence. Match each finding to at most one seeded defect and credit each defect once. Track duplicates separately. A clean verdict requires an explicit assessment. Send plausible unseeded defects or ambiguous matches to adjudication and block promotion while unresolved.
 
 ## Isolation and optional judging
 
@@ -81,21 +94,36 @@ Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K act
 
 ## Cache scenarios
 
-1. Start a task with a unique prefix and record any observed cache hits. Unique content alone cannot prove an empty server cache.
-2. Ask a follow-up that reuses the same code and changes the requested operation.
-3. Accumulate tool results over several turns. Verify that early facts and instructions survive.
-4. Insert work from another session before returning to the first. Verify both continuity and absence of cross-session leakage.
+| Protocol | Construction | Evidence |
+|---|---|---|
+| `fresh` | Give the warmup and each independent trial a new marker early in the cacheable input, unique across runs. | Record actual token counts and any observed hits, including shared template tokens. |
+| `reuse` | Within a sequence retain the original marker and prefix, then change only the suffix. | Compare follow-up latency and cached tokens with the initial request. |
+| `resume` | Accumulate tool results, interleave another session and return to the original conversation. | Check retained constraints, leakage and latency after competing work. |
 
-Measure latency, draft acceptance where exposed and answer correctness. Retain a known expected answer even for the warm turns. Keep separate results for post-compaction and uninterrupted sessions.
+Use equivalent marker variants of fixed token length under the tested tokenizer. Rotate variants across paired experiments. Save the canonical fixture hash for matching and the exact serialized request hash for audit. Record intended protocol separately from observed hits, misses, mixed or unknown state. A unique prefix cannot prove a cold server. Exclude mixed or unverified state from controlled cache claims. Keep post-compaction results distinct.
+
+### Session correctness
+
+In M2 give sessions A and B conflicting, unique project constraints early in short conversations. Have B process unrelated text, then resume both. Require exact answers for each session's own facts and reject leakage of the other's facts. Check actual input size after templating where available. In M4 repeat around forced compaction and near the supported ceiling. Report accepted length, retrieval accuracy, isolation and concurrent capacity independently.
 
 ## Concurrency scenarios
 
-- **Independent work.** Give each Pi instance its own fresh task workspace. Feed the same overall queue to C1, C2 and C4. C8 is optional.
-- **Foreground under load.** Compare an interactive task alone and while one or three other agents work. Report the foreground delay separately, especially when another request begins a large prefill. Aggregate throughput alone cannot answer whether Pi still feels responsive.
+Run each experiment at C1, C2 and C4 with C8 optional. Freeze the same ordered queue across configurations and concurrency levels. Use enough short jobs for multiple waves at C4. Dispatch up to C jobs together and immediately refill freed slots until the queue drains. Measure from first dispatch through final completion, including ramp-up and drain. Record actual overlapping inference requests from dispatch and completion timestamps. Distinguish client overlap from server execution when queueing is unknown.
+
+- **Raw serving.** Use a fixed HTTP queue and report aggregate tok/s and per-stream latency.
+- **Independent Pi work.** Give each job a fresh workspace. Report successful tasks/hour including time spent on failures and validation. This determines the unattended ranking.
+- **Foreground under load.** Repeat the same interactive turn alone and with one or three background sessions. Coordinate dispatch with a large background prefill. Record overlap evidence and flag unconfirmed contention. Compare foreground first visible output, first actionable tool call and completion time against C1. After quality and reliability checks, prioritize lower foreground slowdown for interactive use.
+
+Pilot short tasks to fit the 30–45 minute target. If the full matrix exceeds it, report the actual duration and define a smaller versioned queue for future runs. Preserve incomplete runs.
+
+## Stability
+
+Run an optional 10–15 minute mix of short and long requests, repeated tool calls, cancellations followed by recovery probes and concurrent session turnover. Separate intentional cancellation from unexpected failure. Compare early and late matched requests for latency, throughput, errors and memory growth where visible. Record recovery time and outstanding failures. Extend to a longer soak before adopting a release when warranted.
 
 ## Timing, quality and failure measures
 
-- **Decode tok/s** for one stream uses generated tokens after the first divided by elapsed time from first to last generated token, where observable. Label chunk-based estimates and keep provider counters distinct. Report TTFT and first visible content separately.
+- **Streaming events.** Record monotonic times for dispatch, first generated payload (TTFT), first visible text, first complete actionable tool call, last generated payload and stream completion. Ignore role-only, empty and usage-only frames for TTFT. Track gaps between payload chunks and longest stalls. Keep absent events unavailable.
+- **Decode tok/s** for one stream uses generated tokens after the first divided by elapsed time from first to last generated token, where observable. Label chunk-based estimates and keep provider counters distinct. Report end-to-end tok/s from dispatch through completion separately. Apply [metric eligibility](history.md#measurement-eligibility).
 - **Wall time** includes reasoning, tool execution, waits, retries and compaction. Compare matched successful tasks and show changed pass counts beside the timing. A quick failure must never look like a win.
 - **Throughput** divides total generated tokens by elapsed time for one fixed queue. Accepted tasks/hour divides successful validations by the same campaign duration in hours, including failed attempts. Report per-session latency and the slowest task at each concurrency.
 - **Quality** includes first-attempt passes, valid tool arguments, successful repairs, review precision and recall, and adherence to scope. A clean patch with no findings deserves an explicit clean verdict. Report raw counts and handle zero denominators as unavailable.
@@ -103,11 +131,13 @@ Measure latency, draft acceptance where exposed and answer correctness. Retain a
 
 ## Efficiency diagnostics
 
+Lead with elapsed campaign time and total generated tokens per validated success. Include failed work in both numerators, keep diagnostic reruns separate and show unavailable ratios for zero successes or missing totals. Also show paired successful-task costs.
+
 For successful tasks record total generated tokens, reasoning tokens where exposed, tool calls, repeated file reads, redundant commands, time to first useful action and time spent recovering from mistakes. Show failed attempts separately and include their costs in campaign totals. Keep inferred measures labeled. Re-reading a changed file can be necessary. Verbosity alone does not lower a score.
 
 ## Speed protocol
 
-Use a warm endpoint, one unscored warmup and a single stream. Freeze prompt content and order for each suite revision. Input sizes are targets and output sizes are caps. Record actual counts and finish reasons. Keep early stops visible.
+Use a warm endpoint, one unscored warmup and a single stream. Freeze canonical prompt content and order for each suite revision, varying only the [cache markers](#cache-scenarios). Input sizes are targets and output sizes are caps. Record actual counts and finish reasons. Keep early stops visible.
 
 | Case | Input target | Output cap | Requests |
 |---|---:|---:|---:|
@@ -117,7 +147,7 @@ Use a warm endpoint, one unscored warmup and a single stream. Freeze prompt cont
 | Warm prefix follow-up | 32,768 | 512 | 2 |
 | Structured tool output | 2,048 | 256 | 2 |
 
-The ten requests can generate up to 4,608 tokens. Use distinct deterministic prefixes for independent trials. For the two follow-ups keep the repository analysis prefix and change the suffix. Record reuse as intended until server counters confirm hits. Validate structured arguments against the requested schema without executing the tool. A tool-only response can have no visible text.
+The ten requests can generate up to 4,608 tokens. Use the fresh protocol for independent trials. For the two follow-ups keep the repository analysis prefix and change the suffix. Record reuse as intended until server counters confirm hits. Validate structured arguments against the requested schema without executing the tool. A tool-only response can have no visible text.
 
 Report per-request timings and per-case medians, aggregate throughput over the measured interval, cache reuse and speculative acceptance where observable. Preserve sample counts and individual measurements. One repository analysis request gives a single observation. Run the 64K, 128K and 240K sweep separately, reserving room for template and output. Mark unsupported sizes explicitly.
 

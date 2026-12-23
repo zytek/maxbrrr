@@ -20,7 +20,7 @@ All six decisions were accepted on 23 December 2026.
 
 | ID | Choice | Agreed direction | What it decides next |
 |---|---|---|---|
-| Q1 | What wins? | Require preserved correctness and reliability, then prefer lower single-session time. Rank C2/C4 separately by successful work per hour. | Failure policy, tie breakers, comparison thresholds |
+| Q1 | What wins? | Require preserved correctness and reliability, then prefer lower single-session time. For C2/C4 apply the separate interactive and unattended rankings agreed in Q38. | Failure policy, tie breakers, comparison thresholds |
 | Q2 | What is quick? | Per warm profile, target 2–3 min for speed, 5–10 for quality, 20–30 for agent, 30–45 for parallel and 1–2 hours for extended. | Item counts, repetitions, token and time caps |
 | Q3 | Where do tasks come from? | Mix deterministic fixtures, selected real project tasks and lightweight open-source subsets. Private material stays local. | Languages, project selection, test oracles, licensing and privacy |
 | Q4 | What should Pi reproduce? | Use a frozen controlled profile for regression history and a separate personal profile to validate everyday use. | Tools, instructions, extensions, sampling, context and sandbox |
@@ -70,6 +70,17 @@ All six decisions were accepted on 23 December 2026.
 | Q33 | Measure unnecessary exploration on an extended task with distractions. |
 | Q34 | Deliver [six milestones](implementation.md#milestones), starting with raw speed and offline comparison, then isolated Pi tasks. |
 
+## Design review decisions
+
+Q35 asked for confirmation after the initial design walkthrough at `65b1c07`. The user requested an independent GPT-6.3 Astra review at xhigh reasoning effort before implementation and accepted the following revisions. **Implementation remains on hold by explicit request.** Approval covers the design only.
+
+| ID | Agreed direction |
+|---|---|
+| Q36 | Adopt all five review findings. Control [cache state](workloads.md#cache-scenarios) across runs, define [measurement eligibility](history.md#measurement-eligibility), separate screening from confirmation, specify the [concurrency schedule](workloads.md#concurrency-scenarios) and test session correctness early. |
+| Q37 | Add sanitized recorded fixtures for all three engines, [stability checks](workloads.md#stability), cost per successful task and [measurement confidence](history.md#confidence-and-confirmation). |
+| Q38 | After correctness and reliability checks, prioritize foreground responsiveness for interactive C2/C4. Rank unattended work separately by validated tasks per hour. |
+| Q39 | Adopt the [revised milestones](implementation.md#milestones). Establish one representative Pi repair before expanding the task set. Keep optional judging, automatic capture, upstream integrations and HTML later. |
+
 ## Boundaries
 
-A shared record connects streaming requests, Pi tasks and later upstream imports. Independent checks evaluate task outcomes. Comparisons consume saved evidence offline. Engine installation, lifecycle management, upgrades and model downloads stay outside the evaluator. Review the [worked example](implementation.md#worked-example) before implementing M1.
+A shared record connects streaming requests, Pi tasks and later upstream imports. Independent checks evaluate task outcomes. Comparisons consume saved evidence offline. Engine installation, lifecycle management, upgrades and model downloads stay outside the evaluator. The [worked example](implementation.md#worked-example) illustrates how evidence changes the decision.

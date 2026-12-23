@@ -11,7 +11,7 @@
 | Engine | Source commit or image digest, local modifications, resolved launch settings, actual server metadata, runtime kernels, KV and recurrent precision, slot and cache policy |
 | Model | Target and draft IDs, revisions and content hashes, quantization, tokenizer, chat template, routing and speculation, requested and effective flags |
 | Harness | Pi version, provider, tools, instructions, sampling and reasoning parameters, compaction settings, concurrency and scheduling |
-| Case | Fixture revision, prompt and grader hashes, trial, seed if honored, cold or warm prefix, token and time budgets |
+| Case | Fixture revision, canonical fixture, serialized request and grader hashes, trial, seed if honored, intended cache protocol and observed reuse, token and time budgets |
 | Attempt | Per-phase durations, token counters and source, calls, retries, compaction, stop reason, exit status, validation outcomes and error category |
 
 Use an allowlist for recorded settings. Keep secrets and personal paths out of shared summaries. Missing values stay missing. A typo in the model alias or a silent fallback to different weights should be visible before comparison.
@@ -30,8 +30,32 @@ Start each selected task once. When a formerly passing task fails, schedule two 
 - Preserve each attempt. A rerun gets a new identity linked to the earlier attempt. Mark incomplete campaigns and display missing cases. Never rewrite a failing attempt into a success after retrying.
 - Select an explicit reference per use case, such as interactive Pi or four-agent work. Preserve the previous reference when a human promotes a replacement. Engine upgrades, weights and parameter changes are comparison dimensions.
 - Match on task, grader, protocol, limits, concurrency, cache state and trial where meaningful. Show every changed dimension before a delta. Multiple changed settings permit a whole-setup comparison but cannot isolate one cause.
-- Run a short pilot twice on the same setup to estimate normal variation. Alternate the order of baseline and candidate when practical. Prefer paired wall-time ratios for identical successful cases. Show individual results when there are too few observations for meaningful percentiles.
+- Run a short pilot twice on the same setup to check the protocol. Calibrate normal variation over repeated unchanged runs. Alternate the order of baseline and candidate when practical. Prefer paired wall-time ratios for identical successful cases. Show individual results when there are too few observations for meaningful percentiles.
 - Flag a new failed repair, unsupported critical finding, malformed call, timeout or lost constraint for inspection. Repeat disputed cases on both profiles. Distinguish reproduced regressions from noise, infrastructure failures and insufficient evidence. Apply the thresholds below. Only explicit approval can promote a baseline.
+
+## Measurement eligibility
+
+Report attempted, completed, valid and comparable counts separately. Keep every failure visible. Apply the following rules per case and metric before calculating deltas.
+
+- Require a successful response with valid content or schema-valid tool arguments as appropriate. Record actual output length and stop reason. Separate natural stops from forced-length trials and flag materially different lengths. Retain valid timing observations even when a fixed-length comparison is unavailable.
+- Use authoritative completion counts and compatible timing boundaries. A client decode estimate requires at least two generated tokens and distinct first and last payload times. Label batched chunks as estimates. Never equate chunks with tokens or compare a client estimate directly with server decode. Tool-only replies can have actionable latency without visible-text latency.
+- Match on canonical workload and [cache protocol](workloads.md#cache-scenarios). Record exact request hashes separately. Unknown reuse permits exploratory timing. Claims about the effect of cache hits require confirmed comparable state.
+- For trusted raw-speed promotion require all ten valid responses and usable measurements for the claimed metrics. A completed queue with invalid calls, unusable required timings or missing required counters cannot qualify. Show exclusion reasons and preserve other usable evidence.
+
+## Confidence and confirmation
+
+Show sample counts, observed spread, paired changes and whether changes exceed normal variation for the same setup and protocol. Two pilot runs check that the protocol works. Collect additional unchanged runs before treating the warning thresholds as calibrated. Show individual observations for sparse cases. If noise or coverage prevents a conclusion, say so.
+
+Use the [evidence levels](workloads.md#evidence-levels) to separate quick screening from daily-driver selection. On both profiles run the same predefined confirmation tasks and repetitions, including earlier successes. Pair by task and trial, alternate order where practical and preserve the original first attempts. Failure-triggered retries diagnose instability and stay out of the planned confirmation sample. Missing reference trials, unresolved findings or incomplete required evidence block daily-driver promotion.
+
+| Report wording | Evidence |
+|---|---|
+| Regression detected | Reproduced degradation under matched conditions or an immediate critical failure under the rules below |
+| No regression observed | No regression found in the stated cases and trials. Limit the conclusion to that coverage. |
+| Insufficient evidence | Missing pairs, incompatible measurements, unresolved outcomes or noise prevent a decision. |
+| Improvement supported by repeated measurements | Repeated matched gains exceed observed variation. A daily-driver recommendation also requires preserved correctness and reliability on confirmation. |
+
+Report speed, quality and reliability separately. A raw-speed baseline alone cannot authorize a coding recommendation.
 
 ## Regression thresholds
 
@@ -78,7 +102,9 @@ The installed NInfer and Hibana documentation describes health and model discove
 
 Keep independent references for `interactive-coding`, `parallel-coding-c2`, `parallel-coding-c4`, `code-review`, `long-context` and `raw-speed`. Within each workload distinguish the overall reference from an engine-specific one. For example, compare a Hibana upgrade to the previous Hibana build before comparing it to the preferred C4 setup. A faster C4 result leaves the interactive reference unchanged.
 
-Classify each setting as **verified** by runtime evidence, **declared** in a profile or **unknown**. Preserve both sides of any conflict. Allow exploratory runs. Block trusted promotion for missing critical information or contradictory evidence. The [first milestone](implementation.md#m1-acceptance-checks) proposes the initial checks. Require an unambiguous workload and scope for promotion. If a reference is missing, show the available evidence and leave deltas unavailable. Never substitute the most recent run.
+Classify each setting as **verified** by runtime evidence, **declared** in a profile or **unknown**. Preserve both sides of any conflict. Allow exploratory runs. Block trusted promotion for missing critical information or contradictory evidence. Critical settings include engine build, weight identity, context, sampling, reasoning and applicable cache and speculation controls. Distinguish an explicit disabled setting from missing evidence. A profile declaration documents intent. A declared-only critical setting leaves the run exploratory until corroborated. Require runtime evidence for claims about actual settings, especially the parameter being tested. Show declared-only settings in reports and restrict claims to what the evidence supports. Apply [measurement eligibility](#measurement-eligibility) before promotion.
+
+Require an unambiguous workload and scope for promotion. If a reference is missing, show the available evidence and leave deltas unavailable. Never substitute the most recent run.
 
 ## Workspace retention
 
