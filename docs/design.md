@@ -27,14 +27,28 @@ All six decisions were accepted on 23 December 2026. Detailed protocols remain o
 | Q5 | Who owns the server? | Connect to an existing local endpoint in v1. Keep future lifecycle automation separate. | Launch adapters, GPU coordination, config discovery and warmup |
 | Q6 | What should Git remember? | Version compact sanitized JSON, Markdown reports and baseline references in Git. Ignore raw traces, diffs and large telemetry. No database initially. | Retention, replay, redaction and storage layout |
 
+## Round 2 decisions
+
+| ID | Agreed direction |
+|---|---|
+| Q7 | Cover Python, Go, TypeScript and Bash. |
+| Q8 | Score review, investigation and repair independently. Include clean changes to expose false positives. |
+| Q9 | Use deterministic checks by default. Allow an optional Codex judge. |
+| Q10 | Controlled Pi exposes its four default tools — read, bash, edit and write. |
+| Q11 | Use off, medium and high reasoning profiles. Allow documented overrides when a model card recommends or discourages a level. |
+| Q12 | Target 262,144 tokens wherever supported. Vary active context, test earlier compaction and compare capacity against 131,072. |
+| Q13 | Test independent agents and an interactive foreground session under background load. Prioritize foreground responsiveness. |
+| Q14 | Apply the [initial regression thresholds](history.md#regression-thresholds) and calibrate them against repeatability. Require explicit baseline promotion. |
+| Q15 | Keep controlled single-change comparisons and best-available deployment comparisons separate. |
+
 ## Later rounds
 
-- Q1 + Q2 → choose acceptable performance noise, when to repeat, what counts as a regression, and what happens if a task reaches its limit.
-- Q2 + Q3 → choose the first small set of review, investigation and repair tasks. Identify private holdouts and any lightweight external subset.
-- Q3 + Q4 → specify the environment available to Pi, allowed edits, independent verification, review triage and long-task milestones.
-- Q4 + Q5 → pin the model and template contract, maximum active context, compaction policy, cache state, request mix and parallel scheduling.
-- Q1 + Q5 + Q6 → settle identifiers, trusted configuration evidence, historical imports and how incompatible runs appear in comparisons.
-- Resolve remaining trade-offs, walk through one speed change and one quality regression, then ask for explicit design confirmation before implementation.
+- Q2 + Q7–Q9 → select the initial task mix, deterministic evidence and boundaries for optional judging.
+- Q4 + Q10–Q12 → choose the controlled environment, effective model settings and context checks.
+- Q2 + Q13 → define foreground traffic and fair parallel work queues.
+- Q1 + Q14–Q15 → choose repeat policy and handle missing, noisy and incomplete comparisons.
+- Q5 + Q6 + Q15 → settle profile provenance and baseline eligibility.
+- Confirm the remaining details with a worked example before implementation.
 
 ## Proposed boundaries
 

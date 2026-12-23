@@ -1,6 +1,6 @@
 # History, baselines and regression review
 
-**Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in Git. Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. The fields and comparison rules below are proposals.
+**Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in Git. Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. The initial thresholds and comparison modes are agreed. Record fields remain proposals.
 
 ## What a run would remember
 
@@ -23,7 +23,21 @@ Use an allowlist for recorded settings. Keep secrets and personal paths out of s
 - Select an explicit reference per use case, such as interactive Pi or four-agent work. Preserve the previous reference when a human promotes a replacement. Engine upgrades, weights and parameter changes are comparison dimensions.
 - Match on task, grader, protocol, limits, concurrency, cache state and trial where meaningful. Show every changed dimension before a delta. Multiple changed settings permit a whole-setup comparison but cannot isolate one cause.
 - Run a short pilot twice on the same setup to estimate normal variation. Alternate the order of baseline and candidate when practical. Prefer paired wall-time ratios for identical successful cases. Show individual results when there are too few observations for meaningful percentiles.
-- Flag a new failed repair, unsupported critical finding, malformed call, timeout or lost constraint for inspection. Repeat disputed cases on both profiles. Distinguish reproduced regressions from noise, infrastructure failures and insufficient evidence. No automatic threshold is approved.
+- Flag a new failed repair, unsupported critical finding, malformed call, timeout or lost constraint for inspection. Repeat disputed cases on both profiles. Distinguish reproduced regressions from noise, infrastructure failures and insufficient evidence. Apply the thresholds below. Only explicit approval can promote a baseline.
+
+## Regression thresholds
+
+Compare like-for-like measurements against a nonzero reference. A warning calls for inspection. A regression candidate needs confirmation except for crashes and lockups. These are starting points for calibration.
+
+| Change relative to baseline | Warning | Regression candidate |
+|---|---:|---:|
+| Decode throughput falls | 5% | 10% |
+| Task completion time increases | 10% | 20% |
+| Time to first token increases | 15% | 30% |
+| Previously passing task fails, new invalid tool call or reasoning loop | First observation | Confirmed on rerun |
+| Server crashes or locks up | Immediate | Immediate |
+
+**Controlled** comparisons isolate a single change and disclose any other differences. **Best available** comparisons rank complete deployments under the same tasks and scoring rules. A win in the second category does not identify which component caused it. Report reviewer false positives and missed bugs separately from repair failures.
 
 ## Example comparison, invented for design review
 

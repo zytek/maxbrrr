@@ -23,7 +23,19 @@ Keep a short fixed-output performance probe separate from naturally stopping cod
 | Repair | Failing CLI option precedence under nested configuration | Hidden cases cover explicit false, missing and overridden settings. Existing suite passes and tests are intact. |
 | Longer change | Requirement across parser, API and CLI, with a compatibility constraint stated early | Check intermediate milestones, backwards compatibility and final tests. Inspect unnecessary edits, loops and recovery. |
 
-These are fixture ideas, not a selected language or dataset. Pin starting tree, prompt, tests, rubric and allowed tools together. For subjective findings use a short blinded human review of disputed items. Preserve unresolved findings as pending and exclude them from claims of improvement. Avoid scoring reviews by text similarity or number of comments.
+The agreed languages are Python, Go, TypeScript and Bash. The fixtures above are illustrative. Pin starting tree, prompt, tests, rubric and allowed tools together. Use deterministic evidence first. An optional Codex judge may assess disputed items under a policy still to be agreed. Preserve unresolved findings as pending and exclude them from claims of improvement. Avoid scoring reviews by text similarity or number of comments.
+
+## Controlled Pi settings
+
+Use Pi's default tools (`read`, `bash`, `edit`, `write`) in a fresh isolated workspace. Keep personal extensions, skills and unrelated instructions out of controlled runs. Preserve the separate personal profile for everyday validation.
+
+| Requested reasoning | Intended use |
+|---|---|
+| Off | Raw serving and basic coding |
+| Medium | Everyday agent tasks |
+| High | Difficult reasoning and extended work |
+
+Allow overrides when the model card recommends or discourages a level. Record requested and effective values, the card revision and the reason. Report a setting the endpoint cannot confirm as unverified. Disclose mismatches before any controlled comparison.
 
 ## Pi measurement contract
 
@@ -47,6 +59,13 @@ Installed Pi 1.11.0 documents JSON mode in `/usr/lib/pi-coding-agent/docs/json.m
 | Parallel capacity | Combined KV and recurrent state across active slots, queueing, preemption and memory pressure |
 
 The prepared NInfer and Hibana launchers currently default to **131,072**. Validate 262,144 before using that label. A single large request fitting does not guarantee four full windows fit. Start with short active contexts at the agreed ceiling. Run near-limit verification separately, using a prompt small enough to allow the answer.
+
+Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K active contexts across routine runs, with 128K and 240K as separate stress cases. Compare 128K and 256K serving ceilings with the same shorter inputs to measure reservation cost. Keep early compaction experiments distinct.
+
+## Concurrency scenarios
+
+- **Independent work.** Give each Pi instance its own fresh task workspace. Feed the same overall queue to C1, C2 and C4. C8 is optional.
+- **Foreground under load.** Compare an interactive task alone and while one or three other agents work. Report the foreground delay separately, especially when another request begins a large prefill. Aggregate throughput alone cannot answer whether Pi still feels responsive.
 
 ## Timing, quality and failure measures
 
