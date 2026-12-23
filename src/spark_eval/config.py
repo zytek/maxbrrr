@@ -32,7 +32,7 @@ class Profile(Record):
     speculation: Label | None = None
     card: Label | None = None
     policy: Literal["recommended", "custom"] = "custom"
-    reasoning: Literal["off", "low", "medium", "high", "xhigh"] = "medium"
+    reasoning: Literal["template", "off", "low", "medium", "high", "xhigh"] = "medium"
     sampling: dict[
         Literal[
             "temperature",

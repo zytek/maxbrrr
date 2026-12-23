@@ -4,6 +4,8 @@ Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets
 
 **Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. No live engine performance or coding quality is claimed yet.
 
+The [December archive](reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 historical configurations regraded offline. Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
+
 ## Start offline
 
 ```bash
@@ -18,6 +20,7 @@ Use the [operator guide](docs/operations.md) for prerequisites, evidence, retent
 ```bash
 uv run spark-eval inspect --profile vllm-qwen4
 uv run spark-eval run speed --profile vllm-qwen4
+uv run spark-eval run single-repair-quick --profile vllm-qwen4
 uv run spark-eval run agent-probe --profile vllm-qwen4
 uv run spark-eval run task python-pagination-fix --profile vllm-qwen4
 uv run spark-eval history

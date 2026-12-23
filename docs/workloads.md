@@ -6,7 +6,7 @@ Time targets apply per already-warm profile, excluding engine startup. The optio
 |---|---:|---|---|
 | Speed | 2–3 min | Did this parameter affect serving? | Warmup followed by [ten measured requests](#speed-protocol) at C1. |
 | Agent probe | 2–5 min pilot target | Does the next action use the tool result? | [Scripted turns](#agent-probe) with interleaved sessions. |
-| Context curve | Variable | How does the same turn behave as context grows? | [Fixed operation](#context-curve) across seven sizes. |
+| Context curve | Variable | How does the same turn behave as context grows? | [Fixed operation](#context-curve) across eight sizes. |
 | Quality | 5–10 min | Did easy-to-score behavior break? | A few short repairs, one exact tool-call test, one constrained edit and one clean review control. |
 | Agent (Pi) | 20–30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
 | Parallel | 30–45 min | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
@@ -96,7 +96,7 @@ Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K act
 
 ## Context curve
 
-Run `context-curve` separately from the M1 speed suite. Target 4K, 8K, 32K, 64K, 128K, 192K and 240K active input tokens (K = 1,024). Optional 50,000 and 100,000 token points use the same local protocol. Hold the operation, relevant facts and their placement rule, expected answer, serving ceiling, sampling, cache protocol and output reserve constant. Vary only the surrounding filler, apart from the prescribed cache markers.
+Run `context-curve` separately from the M1 speed suite. The [standalone curve](diagnostics.md#context-and-cache) covers retrieval, implementation and repair. Target 1K, 4K, 8K, 32K, 64K, 128K, 192K and 240K active input tokens (K = 1,024). Optional 50,000 and 100,000 token points use the same local protocol. Hold the operation, relevant facts and their placement rule, expected answer, serving ceiling, sampling, cache protocol and output reserve constant. Vary only the surrounding filler, apart from the prescribed cache markers.
 
 For each point show target and actual templated input length, serving ceiling, cache evidence, trial count, TTFT, visible and actionable latency, eligible decode rate, wall time and correctness. Distinguish unsupported size, memory exhaustion, rejection, timeout, truncation, incorrect retrieval and verified success. Unknown actual length leaves capacity unverified. Keep [fallbacks](history.md#fallbacks) separate.
 

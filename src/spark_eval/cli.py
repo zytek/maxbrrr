@@ -91,7 +91,11 @@ async def execute(
             )
             if not mapped and sweeping and level:
                 return None
-            if not mapped and (level or (known and p.engine != "generic")):
+            if (
+                requested != "template"
+                and not mapped
+                and (level or (known and p.engine != "generic"))
+            ):
                 fail("Unsupported reasoning level for this engine and model.")
             intended.update(
                 timing="sse-read-v1",
@@ -103,9 +107,9 @@ async def execute(
                 limit=limit,
             )
             if suite == "context-curve":
-                intended["sizes_k"] = ",".join(
-                    str(int(n)) for n in (sizes or single.DEFAULT_SIZES).split(",")
-                )
+                intended["sizes_tokens"] = ",".join(map(str, single.context_targets(sizes)))
+        elif suite and not speed and p.reasoning == "template":
+            fail("Template-default effort is available for standalone diagnostics only.")
         if suite in (*tasks.SUITES, "task", "sessions", "diagnostic"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
@@ -289,7 +293,9 @@ def run(
         None, min=1, max=86400, help="Stability duration, default 600"
     ),
     limit: int | None = typer.Option(None, min=1, max=131072),
-    sizes: str | None = typer.Option(None, help="Comma-separated input targets in Ki tokens"),
+    sizes: str | None = typer.Option(
+        None, help="Comma-separated targets in Ki tokens or exact tokens with a t suffix"
+    ),
     telemetry: bool = False,
     service: str | None = None,
     engine_log: Path | None = None,

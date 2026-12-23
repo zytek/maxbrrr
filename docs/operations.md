@@ -17,6 +17,9 @@ Each repair transfers an allowlisted snapshot to a separate verifier. Each candi
 | Profile | API base | Intended model | Context declaration |
 |---|---|---|---:|
 | vllm-qwen4 | 127.0.0.1:8000/v1 | qwen4 | 262,144 |
+| vllm-qwen4-dec | 127.0.0.1:8000/v1 | qwen4 | 262,144 |
+| sglang-radix-dec | 127.0.0.1:8888/v1 | qwen38-radix | 262,144 |
+| vllm-ornith-dec | 127.0.0.1:8000/v1 | ornith | 262,144 |
 | vllm-ornith | 127.0.0.1:8000/v1 | ornith | 262,144 |
 | ninfer-qwen4 | 127.0.0.1:8080/v1 | qwen4-35b-a3b | 131,072 |
 | hibana-qwen4 | 127.0.0.1:30008/v1 | auto, requires one advertised model | 131,072 |
@@ -31,7 +34,7 @@ uv run spark-eval run speed --profile ninfer-qwen4 --change draft-on
 
 Discovery uses the model listing and optional per-engine runtime metadata. Aliases alone cannot verify weights. Profile conflicts are visible in saved reports and block trusted promotion. For ad hoc Pi runs, a context window must be available from discovery or a profile. No automatic retry changes context, tools, sampling or the workload. Launch any deliberate fallback as a separate run with `--parent RUN_ID` and a short `--change` label.
 
-Speed and stability request temperature zero and disabled thinking. Qwen4 profiles request high effort for other suites and use thinking parameters from the pinned [RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) and [NInfer](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer/tree/c2c71ee14785204f649d88cf44e292bbbc1ed898) cards. NInfer maps Qwen4 medium to high. Check the effective effort on each engine. For custom experiments set `policy = "custom"` and edit the sampling table. A profile without sampling fields leaves those settings to the provider. The Pi output cap and compaction reserve use the smaller of 16,384 tokens or one quarter of the effective window.
+Speed and stability request temperature zero and disabled thinking. The December profiles follow the [archived policies](diagnostics.md#sweep-one-variable). Other Qwen4 profiles request high effort for other suites and use thinking parameters from the pinned [RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) and [NInfer](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer/tree/c2c71ee14785204f649d88cf44e292bbbc1ed898) cards. NInfer maps Qwen4 medium to high. Check the effective effort on each engine. For custom experiments set `policy = "custom"` and edit the sampling table. A profile without sampling fields leaves those settings to the provider. The Pi output cap and compaction reserve use the smaller of 16,384 tokens or one quarter of the effective window.
 
 ## Choose a run
 
@@ -40,6 +43,9 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 | Suite | Coverage |
 |---|---|
 | `speed` | One unscored warmup, ten C1 requests. A failed warmup leaves the queue unstarted. |
+| `single-coding` | Four standalone Python implementations and three longer prompts. |
+| `single-repair` | Quick four. Add `-standard`, `-full` or `-variants` for alternative sets. |
+| `context-curve` | Two retrievals, one implementation and one repair per active size. |
 | `agent-probe` | Six scripted API turns. A and B request data, propose edits and recall their own values. Tool execution is simulated. |
 | `sessions` | Five real Pi invocations. Two sessions read different files, B does unrelated work and both resume from isolated session histories. |
 | `task TASK_ID` | One selected task. List IDs with `uv run spark-eval tasks`. |
@@ -50,7 +56,7 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 | `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-spark-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
 | `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Set `--seconds` to adjust. |
 
-Use `--trials N` for repeated Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
+See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
 
 ## Interpret results
 

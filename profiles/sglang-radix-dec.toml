@@ -1,0 +1,10 @@
+engine = "sglang"
+url = "http://127.0.0.1:8888/v1"
+model = "qwen38-radix"
+context = 262144
+weights = "319f741cce68d7914884900c138a1fbb70a42f30"
+reasoning = "medium"
+policy = "custom"
+
+[sampling]
+temperature = 0.0

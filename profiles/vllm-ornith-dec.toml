@@ -1,0 +1,12 @@
+engine = "vllm"
+url = "http://127.0.0.1:8000/v1"
+model = "ornith"
+context = 262144
+# Standalone diagnostics use the template default with thinking enabled.
+reasoning = "template"
+policy = "custom"
+
+[sampling]
+temperature = 0.6
+top_p = 0.95
+seed = 42

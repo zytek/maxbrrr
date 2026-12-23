@@ -106,21 +106,29 @@ def fixture_id(a: Attempt) -> str:
     return digest([INSTRUCTION, fixture(a), a.case, "prefix-v1"])
 
 
+def context_targets(sizes: str | None):
+    parsed = []
+    for field in (sizes or DEFAULT_SIZES).split(","):
+        field = field.strip()
+        target = int(field[:-1]) if field.endswith("t") else int(field) * 1024
+        if not 1024 <= target <= 262144 or target in parsed:
+            raise ValueError("invalid context sizes")
+        parsed.append(target)
+    return parsed
+
+
 def plan(suite: str, trials: int, limit: int, sizes: str | None = None) -> list[Attempt]:
     targets = [0]
     if suite == "context-curve":
-        targets = [int(v) for v in (sizes or DEFAULT_SIZES).split(",")]
-        if not all(1 <= n <= 256 for n in targets) or len(set(targets)) != len(targets):
-            raise ValueError("invalid context sizes")
+        targets = context_targets(sizes)
     out = []
     for trial in range(1, trials + 1):
         for size in targets:
             for name in cases()[suite]:
-                case = f"{name}-at-{size}k" if size else name
+                suffix = f"{size}t" if size % 1024 else f"{size // 1024}k"
+                case = f"{name}-at-{suffix}" if size else name
                 group = "context" if size else "coding" if suite == "single-coding" else "repair"
-                a = Attempt(
-                    case=case, trial=trial, cap=limit, target=size * 1024 or None, flags=[group]
-                )
+                a = Attempt(case=case, trial=trial, cap=limit, target=size or None, flags=[group])
                 if size or name in LONG:
                     a.cache = "fresh" if name in ("context", "cold-window") else "reuse"
                 a.fixture = fixture_id(a)
@@ -183,7 +191,7 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
     limit = r.settings["limit"]
     level = r.settings["mapped_effort"]
     kwargs = {"enable_thinking": level != "off"}
-    if level != "off":
+    if level not in ("off", "template"):
         kwargs["reasoning_effort"] = level
     prefix = ""
     calibration = ""

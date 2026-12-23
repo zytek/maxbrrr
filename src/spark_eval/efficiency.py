@@ -71,7 +71,10 @@ def cohorts(r: Run):
     groups = defaultdict(list)
     for a in r.attempts:
         if "context" in a.flags:
-            groups[f"{a.target // 1024}K" if a.target else "Context"].append(a)
+            label = "Context"
+            if a.target:
+                label = f"{a.target} tokens" if a.target % 1024 else f"{a.target // 1024}K"
+            groups[label].append(a)
         else:
             groups["Tasks"].append(a)
     return list(groups.items())

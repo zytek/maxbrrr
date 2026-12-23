@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3 have offline coverage. Live endpoint validation and real engine recordings are pending. M4 through M6 remain planned.
+The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. Live endpoint validation and real engine recordings are pending. M4 through M6 remain planned.
 
 ## Command-line workflow
 
@@ -38,6 +38,7 @@ spark-eval run confirmation --profile ninfer-qwen4 --trials 2
 | M1 | Python CLI with uv, profiles, discovery, speed, cache controls, recorded engine fixtures, JSON history and references | Replay three engine protocols offline. Compare saved runs in terminal and Markdown. Explain excluded measurements and rejected promotions. |
 | M2 | Pi harness, Bubblewrap isolation, four coding tasks and an independent [agent-probe](workloads.md#agent-probe) | Complete one representative repair end to end and reject a broken fix with hidden tests. Then cover all four languages and verify that each resumed session uses its own tool result. |
 | M3 | All 16 tasks, review scoring, screening, paired confirmation, regression detection and stability | Catch a missed bug, false positive and failed repair. Separate retries from confirmation. Include a manually pinned real repair and check recovery under sustained use. |
+| M3.5 | [Standalone diagnostics](diagnostics.md), grading, import, reasoning efficiency, sweeps and monitoring | Verify all 240 archived answers and explain changed verdicts. Exercise standalone context probes with a simulated endpoint. |
 | M4 | Scheduled C1/C2/C4 queues, foreground contention and long context | Verify overlap and separate loaded latency from unattended throughput. Use the [context curve](workloads.md#context-curve) and paired Pi trials to evaluate compaction thresholds. |
 | M5 | Optional Codex judging, upstream adapters and real-project capture | Reproduce a pinned [upstream check](upstream.md) separately and validate a captured case against its reference fix. |
 | M6 | Offline HTML comparison viewer | Open a comparison from sanitized history without the endpoint or private traces. |

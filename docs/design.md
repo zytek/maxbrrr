@@ -102,3 +102,7 @@ The user subsequently authorized M1 and M2 and allowed M3 work during the wait f
 ## Boundaries
 
 A shared record connects streaming requests, Pi tasks and later upstream imports. Independent checks evaluate task outcomes. Comparisons consume saved evidence offline. Engine installation, lifecycle management, upgrades and model downloads stay outside the evaluator. The [worked example](implementation.md#worked-example) illustrates how evidence changes the decision.
+
+## December diagnostic layer
+
+The user approved the [M3.5 diagnostics](diagnostics.md) after reviewing the December tests. Use frozen one-turn tasks to separate generation, extraction and execution failures from Pi behavior. Keep the four original repairs and seven coding requests stable. Track extra repairs and equivalent variants by family. Report time and tokens per success including failed work, isolation failures, effective effort evidence and memory pressure. Keep the imported protocol, corrected results and new live measurements distinct. The single-turn context curve precedes the planned Pi compaction and concurrency work.

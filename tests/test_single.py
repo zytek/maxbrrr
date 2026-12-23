@@ -229,3 +229,26 @@ def test_pi_recovery_metrics():
     m = pi._summarize(sandbox.Result(0, lines, b""), 0, 10).metrics
     assert m["first_useful_s"] == 4 and m["before_tool_reasoning"] == 7
     assert m["after_failure_reasoning"] == 8 and m["repeated_bash"] == 1
+
+
+def test_decimal_context_targets():
+    assert single.context_targets("4,50000t,100000t") == [4096, 50000, 100000]
+    with pytest.raises(ValueError):
+        single.context_targets("4,4096t")
+    a = single.plan("context-curve", 1, 4096, "50000t")[0]
+    assert a.case == "context-at-50000t" and a.target == 50000
+
+
+def test_dec_profiles(tmp_path, peer):
+    for profile, level in (("vllm-ornith-dec", "template"), ("sglang-radix-dec", "medium")):
+        _name, p = config.load_profile(Path("."), profile, None, None)
+        assert p.reasoning == level
+    path = tmp_path / "profiles/demo.toml"
+    path.write_text(path.read_text().replace('reasoning = "high"', 'reasoning = "template"'))
+    invoke(tmp_path, "run", "single-coding")
+    assert len(peer) == 8
+    assert peer[0]["chat_template_kwargs"] == {"enable_thinking": True}
+    prefix = peer[-1]["messages"][0]["content"].split(single.INSTRUCTION)[0]
+    assert prefix.count("def helper_") == 650
+    assert all(m["messages"][0]["content"].startswith(prefix) for m in peer[-3:])
+    assert all(m["messages"][0]["content"].startswith(single.INSTRUCTION) for m in peer[:5])
