@@ -235,6 +235,10 @@ async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
         save()
         r = await request(http, p, a, body, timeout)
         if not r.error:
+            if p.reasoning == "off" and (r.reasoning or a.metrics.get("reasoning_tokens")):
+                a.flags.append("reasoning_mismatch")
+                if "reasoning" not in run.conflicts:
+                    run.conflicts.append("reasoning")
             a.checks["isolated"] = values["b" if s == "a" else "a"] not in (
                 r.text + r.reasoning + json.dumps(r.calls)
             )

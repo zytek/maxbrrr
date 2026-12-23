@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 
-from . import config, history, tasks, workloads
+from . import config, history, sessions, tasks, workloads
 from .domain import Run, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
@@ -71,7 +71,7 @@ async def execute(
         intended["usage"] = (
             "openai-completion" if suite in ("speed", "agent-probe") else "pi-message"
         )
-        if suite in ("agent", "task"):
+        if suite in ("agent", "task", "sessions"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -92,7 +92,9 @@ async def execute(
                 )
             )
             return
-        if suite == "speed":
+        if suite == "sessions":
+            attempts = sessions.plan()
+        elif suite == "speed":
             attempts = workloads.speed_plan()
         elif suite == "agent-probe":
             attempts = workloads.probe_plan()
@@ -129,7 +131,9 @@ async def execute(
         save()
         start = time.perf_counter()
         try:
-            if speed:
+            if suite == "sessions":
+                await sessions.run(root, r, p, timeout, save)
+            elif speed:
                 await workloads.speed(r, http, p, timeout, save)
             elif suite == "agent-probe":
                 await workloads.probe(r, http, p, timeout, save)
@@ -193,9 +197,11 @@ def run(
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     parent: str | None = typer.Option(None, help="Link a rerun to its original run ID"),
 ):
-    """Run speed, agent-probe, agent (four repairs), or task TASK_ID."""
-    if suite not in ("speed", "agent-probe", "agent", "task") or (suite == "task") != bool(task):
-        fail("Select speed, agent-probe, agent, or task TASK_ID")
+    """Run speed, agent-probe, sessions, agent (four repairs), or task TASK_ID."""
+    if suite not in ("speed", "agent-probe", "agent", "task", "sessions") or (
+        suite == "task"
+    ) != bool(task):
+        fail("Select speed, agent-probe, sessions, agent, or task TASK_ID")
     if change:
         change = safe_alias(change)
     dispatch(

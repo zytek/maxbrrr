@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import sandbox
+from spark_eval import _grader, verification
 
 REPAIRS = Path(__file__).parents[1] / "fixtures" / "repairs"
 
@@ -49,15 +49,13 @@ async def test_repair(tmp_path, name, file, before, after, missed):
     grader = tmp_path / "grader"
     shutil.copytree(task / "workspace", work)
     grader.mkdir()
-    shutil.copyfile(REPAIRS / "grader.py", grader / "grader.py")
+    shutil.copyfile(_grader.__file__, grader / "grader.py")
     shutil.copyfile(task / "verify.py", grader / "verify.py")
     if name == "go-cancellation-fix":
         shutil.copyfile(work / "worker.go", grader / "original.go")
 
     async def verify():
-        result = await sandbox.run(
-            work, ["python3", "/grader/verify.py"], grader=grader, timeout=90
-        )
+        result = await verification.verify(work, grader)
         assert not result.timed_out and not result.truncated, result
         assert result.returncode in (0, 1) and result.stdout, result
         checks = json.loads(result.stdout)["checks"]

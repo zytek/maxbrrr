@@ -10,9 +10,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
 
+from . import sandbox, verification
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .history import valid_id
+from .workloads import marker
 
 MAX_FILE = 512 * 1024
 
@@ -27,7 +29,7 @@ def fixtures(root: Path) -> dict[str, Path]:
 
 def plan(task: Path) -> Attempt:
     files = [
-        task.parent / "grader.py",
+        Path(__file__).with_name("_grader.py"),
         task / "task.json",
         task / "prompt.txt",
         task / "verify.py",
@@ -78,7 +80,6 @@ def save_patch(base: Path, files: dict[str, str], path: Path):
 
 
 async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
-    from .sandbox import run
 
     with TemporaryDirectory() as temp:
         base = Path(temp)
@@ -87,13 +88,13 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
         grader.mkdir()
         work.mkdir()
         shutil.copyfile(task / "verify.py", grader / "verify.py")
-        shutil.copyfile(task.parent / "grader.py", grader / "grader.py")
+        shutil.copyfile(Path(__file__).with_name("_grader.py"), grader / "grader.py")
         if task.name == "go-cancellation-fix":
             shutil.copyfile(task / "workspace" / "worker.go", grader / "original.go")
         for name, text in files.items():
             (work / name).write_text(text)
         start = perf_counter()
-        output = await run(work, ["python3", "/grader/verify.py"], timeout=90, grader=grader)
+        output = await verification.verify(work, grader)
         a.metrics["validation_s"] = perf_counter() - start
         (private / "grader.log").write_bytes(output.stdout + b"\n" + output.stderr)
         if output.timed_out or output.truncated or output.returncode not in (0, 1):
@@ -105,6 +106,8 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
             if (
                 not isinstance(checks, dict)
                 or not checks
+                or set(checks) != set(json.loads((task / "task.json").read_text())["checks"])
+                or "edit_scope" in checks
                 or any(type(v) is not bool for v in checks.values())
                 or (output.returncode == 0) != all(checks.values())
             ):
@@ -142,9 +145,15 @@ async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             a.status = "error"
             a.error = "unknown_context"
             continue
+        if not await ready(meta["language"]):
+            a.status = "error"
+            a.error = "missing_toolchain"
+            continue
+        a.cap = min(16384, ctx // 4)
+        a.cache = "fresh"
         result = await run_pi(
             workspace,
-            (task / "prompt.txt").read_text(),
+            f"Trial {marker()}.\n" + (task / "prompt.txt").read_text(),
             url=p.url,
             model=p.model,
             context=ctx,
@@ -154,6 +163,14 @@ async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             sampling=dict(p.sampling),
         )
         a.metrics.update(result.metrics)
+        a.request_hash = getattr(result, "request_hash", None)
+        a.finish = getattr(result, "finish", None)
+        if p.reasoning == "off" and (
+            a.metrics.get("reasoning_tokens") or a.metrics.get("first_reasoning_s") is not None
+        ):
+            a.flags.append("reasoning_mismatch")
+            if "reasoning" not in r.conflicts:
+                r.conflicts.append("reasoning")
         (folder / "trace.bin").write_bytes(result.trace)
         (folder / "answer.txt").write_text(result.text)
         if result.error:
@@ -172,3 +189,20 @@ async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         save()
         if a.status == "pass":
             shutil.rmtree(workspace)
+
+
+async def ready(language: str) -> bool:
+    tools = {
+        "go": ["go", "version"],
+        "typescript": [
+            "node",
+            "--input-type=module",
+            "-e",
+            "import {stripTypeScriptTypes} from 'node:module'",
+        ],
+        "python": ["python3", "--version"],
+        "bash": ["bash", "--version"],
+    }
+    with TemporaryDirectory() as root:
+        check = await sandbox.run(Path(root), tools[language], timeout=10)
+        return check.returncode == 0

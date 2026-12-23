@@ -11,16 +11,31 @@ from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
 
-METRICS = (
-    "decode_tps",
-    "estimated_tps",
-    "e2e_tps",
-    "ttft_s",
-    "visible_s",
-    "tool_s",
-    "elapsed_s",
-    "max_gap_s",
-)
+PI_COLUMNS = {
+    "input_tokens": "In",
+    "output_tokens": "Out",
+    "startup_s": "Start s",
+    "first_visible_s": "Visible s",
+    "first_tool_call_s": "First call s",
+    "first_edit_s": "First edit s",
+    "tool_calls": "Calls",
+    "tool_s": "Tool sum s",
+    "elapsed_s": "Settled or exit s",
+    "validation_s": "Check s",
+    "validated_s": "Total s",
+}
+STREAM_COLUMNS = {
+    "input_tokens": "In",
+    "output_tokens": "Out",
+    "ttft_s": "TTFT s",
+    "visible_s": "Visible s",
+    "tool_s": "Actionable s",
+    "decode_tps": "Client decode tok/s",
+    "estimated_tps": "Estimate¹",
+    "server_tps": "Server tok/s",
+    "e2e_tps": "End-to-end tok/s",
+    "elapsed_s": "Wall s",
+}
 VERSION = "speed-v1"
 
 
@@ -202,34 +217,37 @@ def summary(r: Run):
 
 
 def report(r: Run) -> str:
+    pi = r.settings.get("timing") == "pi-json-v1"
+    columns = PI_COLUMNS if pi else STREAM_COLUMNS
     out = [
         "# " + summary(r),
         "",
         f"Model `{r.model}` · elapsed {fmt(r.duration_s)} s",
         "",
-        "| Case | Outcome | In | Out | TTFT s | Visible s | Tool s | Decode tok/s | Estimate¹ | End-to-end tok/s | Wall s | Stop | Notes |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
+        "| Case | Outcome | " + " | ".join(columns.values()) + " | Stop | Notes |",
+        "|---|---|" + "---:|" * len(columns) + "---|---|",
     ]
     for a in ([r.warmup] if r.warmup else []) + r.attempts:
-        cols = [a.key, a.status] + [
-            a.metrics.get(k)
-            for k in (
-                "input_tokens",
-                "output_tokens",
-                "ttft_s",
-                "visible_s",
-                "tool_s",
-                "decode_tps",
-                "estimated_tps",
-                "e2e_tps",
-                "elapsed_s",
-            )
-        ]
+        cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
-    out.extend(
-        ["", "¹ Descriptive client estimate. A dash means unavailable. Warmup excluded below.", ""]
-    )
+    if pi:
+        out.append(
+            "\nTime from Pi launch. Overlapping tool durations are summed. Validation runs separately."
+        )
+        successes = sum(a.status == "pass" for a in r.attempts)
+        if successes and r.duration_s and r.protocol != "sessions-v1":
+            out.append(f"\n{r.duration_s / successes:.2f} campaign seconds per verified success.")
+            counts = [a.metrics.get("output_tokens") for a in r.attempts]
+            if all(counts):
+                out.append(
+                    f"{sum(v or 0 for v in counts) / successes:.1f} generated tokens per verified success."
+                )
+    else:
+        out.append(
+            "\n¹ Descriptive client estimate. A dash means unavailable. Warmup excluded below."
+        )
+    out.append("")
     for a in r.attempts:
         if a.checks:
             out.append(
@@ -256,9 +274,13 @@ def report(r: Run) -> str:
                 "|---|---:|---:|---:|---:|---:|",
             ]
         )
-        for case in dict.fromkeys(a.case for a in r.attempts):
-            group = [a for a in r.attempts if a.case == case and a.status == "pass"]
-            row = [case, str(len(group))]
+        groups = {}
+        for attempt in r.attempts:
+            if attempt.status == "pass":
+                key = (attempt.case, attempt.finish, attempt.metrics.get("output_tokens"))
+                groups.setdefault(key, []).append(attempt)
+        for (case, stop, length), group in groups.items():
+            row = [f"{case} ({stop}, {fmt(length)} tokens)", str(len(group))]
             for metric in ("decode_tps", "e2e_tps", "ttft_s", "elapsed_s"):
                 values = [v for a in group if (v := a.metrics.get(metric)) is not None]
                 row.append(f"{fmt(median(values))} (n={len(values)})" if values else "—")
@@ -336,6 +358,7 @@ def compare(x: Run, y: Run) -> str:
         "| Case | A → B | Metric | A | B | Change |",
         "|---|---|---|---:|---:|---:|",
     ]
+    columns = PI_COLUMNS if x.settings.get("timing") == "pi-json-v1" else STREAM_COLUMNS
     for a, b in pairs:
         state = f"{a.status} → {b.status}"
         if a.status != "pass" or b.status != "pass":
@@ -351,16 +374,9 @@ def compare(x: Run, y: Run) -> str:
         flags.update(exclusions)
         if a.finish != b.finish:
             out.append(f"| {a.key} | {state} | finish | {fmt(a.finish)} | {fmt(b.finish)} | — |")
-        for k in (
-            "input_tokens",
-            "output_tokens",
-            "ttft_s",
-            "visible_s",
-            "tool_s",
-            "elapsed_s",
-            "decode_tps",
-            "e2e_tps",
-        ):
+        for k in columns:
+            if k in ("estimated_tps", "server_tps"):
+                continue
             v, w = a.metrics.get(k), b.metrics.get(k)
             if v is None and w is None:
                 continue
@@ -377,6 +393,8 @@ def compare(x: Run, y: Run) -> str:
                     and x.protocol == VERSION
                     and not any(t.metrics.get("reasoning_tokens") for t in (a, b))
                 )
+            if k == "tool_s" and columns is PI_COLUMNS:
+                flags.add("summed_tool_duration")
             if ok and v and w is not None:
                 pct = 100 * (w / v - 1)
                 delta = f"{pct:+.1f}%"
