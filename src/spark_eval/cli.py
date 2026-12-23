@@ -1,4 +1,4 @@
-"""Client-only commands. Only inspect and run contact an endpoint."""
+"""Client-only commands. Only inspect, record and run contact an endpoint."""
 
 import asyncio
 import json
@@ -59,19 +59,23 @@ async def execute(
     timeout=60.0,
     change=None,
     parent=None,
+    trials=None,
+    seconds=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
-    speed = suite == "speed"
+    speed = suite in ("speed", "stability")
     async with config.client(timeout) as http:
         observed = await config.discover(http, p)
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
-        intended["timing"] = "sse-read-v1" if suite in ("speed", "agent-probe") else "pi-json-v1"
-        intended["usage"] = (
-            "openai-completion" if suite in ("speed", "agent-probe") else "pi-message"
+        intended["timing"] = (
+            "sse-read-v1" if suite in ("speed", "agent-probe", "stability") else "pi-json-v1"
         )
-        if suite in ("agent", "task", "sessions"):
+        intended["usage"] = (
+            "openai-completion" if suite in ("speed", "agent-probe", "stability") else "pi-message"
+        )
+        if suite in (*tasks.SUITES, "task", "sessions"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -92,19 +96,17 @@ async def execute(
                 )
             )
             return
-        if suite == "sessions":
+        if suite == "stability":
+            intended.update(concurrency=2, budget_s=seconds or 600)
+            attempts = []
+        elif suite == "sessions":
             attempts = sessions.plan()
         elif suite == "speed":
             attempts = workloads.speed_plan()
         elif suite == "agent-probe":
             attempts = workloads.probe_plan()
         else:
-            available = tasks.fixtures(root)
-            if task and task not in available:
-                fail("Unknown task. See spark-eval tasks.")
-            attempts = [tasks.plan(t) for k, t in available.items() if not task or k == task]
-            if not attempts:
-                fail("No repair fixtures in this root.")
+            attempts = tasks.select(root, suite, task, trials)
         if parent:
             history.read(root, parent)
         r = Run(
@@ -131,7 +133,11 @@ async def execute(
         save()
         start = time.perf_counter()
         try:
-            if suite == "sessions":
+            if suite == "stability":
+                from .stability import stability
+
+                await stability(r, http, p, timeout, save, seconds or 600)
+            elif suite == "sessions":
                 await sessions.run(root, r, p, timeout, save)
             elif speed:
                 await workloads.speed(r, http, p, timeout, save)
@@ -147,7 +153,7 @@ async def execute(
                 r.duration_s = time.perf_counter() - start
             history.finish(root, r)
         display(history.report(r))
-        if any(a.status != "pass" for a in attempts):
+        if not r.attempts or any(a.status != "pass" for a in r.attempts):
             raise typer.Exit(1)
 
 
@@ -196,12 +202,25 @@ def run(
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     parent: str | None = typer.Option(None, help="Link a rerun to its original run ID"),
+    trials: int | None = typer.Option(
+        None, min=1, max=20, help="Pi workload repetitions, confirmation needs at least two"
+    ),
+    seconds: int | None = typer.Option(
+        None, min=1, max=86400, help="Stability duration, default 600"
+    ),
 ):
-    """Run speed, agent-probe, sessions, agent (four repairs), or task TASK_ID."""
-    if suite not in ("speed", "agent-probe", "agent", "task", "sessions") or (
+    """Run speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full or confirmation."""
+    coding = suite in (*tasks.SUITES, "task")
+    if (not coding and suite not in ("speed", "agent-probe", "sessions", "stability")) or (
         suite == "task"
     ) != bool(task):
-        fail("Select speed, agent-probe, sessions, agent, or task TASK_ID")
+        fail("Invalid suite or task. See run --help.")
+    if (
+        (seconds and suite != "stability")
+        or (trials and not coding)
+        or (suite == "confirmation" and trials == 1)
+    ):
+        fail("Invalid suite limits. Confirmation requires at least two trials.")
     if change:
         change = safe_alias(change)
     dispatch(
@@ -212,9 +231,11 @@ def run(
         evidence,
         suite,
         task,
-        timeout or (600.0 if suite in ("task", "agent") else 90.0),
+        timeout or (600.0 if coding else 90.0),
         change,
         parent,
+        trials,
+        seconds,
     )
 
 
@@ -305,3 +326,26 @@ def cleanup(
             typer.echo(f"{run.id} {size:.2f} MiB")
             if apply:
                 shutil.rmtree(folder)
+
+
+@app.command()
+def record(ctx: typer.Context, profile: str = typer.Option(...), kind: str = typer.Option("text")):
+    """Capture one live text, reasoning or tool response privately for parser tests."""
+    from .recording import record as capture
+
+    try:
+        path = asyncio.run(capture(ctx.obj, profile, kind))
+        typer.echo("Private recording saved under .local/recordings/" + path.name)
+    except (ValueError, OSError, TimeoutError):
+        fail("Capture failed. Check the profile, endpoint and probe kind.")
+
+
+@app.command()
+def replay(path: Path):
+    """Check a local recording offline without creating benchmark evidence."""
+    from .recording import replay as check
+
+    try:
+        typer.echo(json.dumps(asyncio.run(check(path))))
+    except (ValueError, TypeError, KeyError, OSError):
+        fail("Recording unreadable or parser behavior changed.")

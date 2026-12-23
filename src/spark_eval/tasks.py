@@ -19,22 +19,68 @@ from .workloads import marker
 MAX_FILE = 512 * 1024
 
 
+REPAIRS = (
+    "python-pagination-fix",
+    "go-cancellation-fix",
+    "typescript-config-fix",
+    "bash-manifest-fix",
+)
+ANALYSIS = (
+    "python-batches-review",
+    "python-spans-clean",
+    "python-frames-investigation",
+    "go-snapshots-review",
+    "go-leases-clean",
+    "go-labels-investigation",
+    "typescript-routes-review",
+    "typescript-quota-clean",
+    "typescript-prices-investigation",
+    "bash-dispatch-review",
+    "bash-filter-clean",
+    "bash-count-investigation",
+)
+CORE = REPAIRS + ANALYSIS
+SUITES = {
+    "repairs": REPAIRS,
+    "agent": ("python-batches-review", "bash-count-investigation", "typescript-config-fix"),
+    "quality": ("python-pagination-fix", "bash-manifest-fix", "go-leases-clean"),
+    "full": CORE,
+    "confirmation": (*CORE, "real-spark-comparison-fix"),
+}
+
+
 def fixtures(root: Path) -> dict[str, Path]:
     return {
         d.name: d
-        for d in sorted((root / "fixtures" / "repairs").glob("*"))
+        for group in ("repairs", "analysis")
+        for d in sorted((root / "fixtures" / group).glob("*"))
         if (d / "task.json").is_file()
     }
 
 
+def select(root: Path, suite: str, task: str | None, trials: int | None) -> list[Attempt]:
+    available = fixtures(root)
+    names = (task,) if task else SUITES[suite]
+    repeats = trials or (2 if suite == "confirmation" else 1)
+    if suite == "confirmation" and repeats < 2:
+        raise ValueError("confirmation needs repeated trials")
+    result = []
+    for i in range(repeats):
+        for name in names:
+            if name not in available:
+                raise ValueError("missing fixture")
+            a = plan(available[name])
+            a.trial = i + 1
+            result.append(a)
+    return result
+
+
 def plan(task: Path) -> Attempt:
-    files = [
-        Path(__file__).with_name("_grader.py"),
-        task / "task.json",
-        task / "prompt.txt",
-        task / "verify.py",
-        *sorted((task / "workspace").iterdir()),
-    ]
+    files = [task / "task.json", task / "prompt.txt", *sorted((task / "workspace").iterdir())]
+    if task.parent.name == "analysis":
+        files.append(Path(__file__).with_name("analysis_tasks.py"))
+    else:
+        files.extend([Path(__file__).with_name("_grader.py"), task / "verify.py"])
     return Attempt(
         case=valid_id(task.name), fixture=digest([(f.name, f.read_text()) for f in files])
     )
@@ -180,7 +226,21 @@ async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             files, ok = collect(src, workspace, meta["editable"])
             a.checks["edit_scope"] = ok
             save_patch(src, files, folder / "changes.patch")
-            if ok:
+            if task.parent.name == "analysis":
+                from .analysis_tasks import score
+
+                checks, metrics = score(task, result.text)
+                a.checks.update(checks)
+                a.metrics.update(metrics)
+                if metrics.get("review_pending"):
+                    a.error = "adjudication_pending"
+                    a.status = "error"
+                elif not ok or not checks or not all(a.checks.values()):
+                    a.error = "requirements"
+                    a.status = "fail"
+                else:
+                    a.status = "pass"
+            elif ok:
                 await grade(task, files, a, folder)
             else:
                 a.status = "fail"

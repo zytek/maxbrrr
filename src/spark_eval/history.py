@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
+from . import quality
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -294,6 +295,12 @@ def report(r: Run) -> str:
             ),
             "Coding quality remains untested.",
         ]
+    if pi:
+        out.extend(["", quality.outcomes(r)])
+    if r.protocol == "stability-v1":
+        from .stability import summary as stability_summary
+
+        out.extend(["", stability_summary(r)])
     target = {"speed-v1": 180, "agent-probe-v1": 300}.get(r.protocol)
     if target and r.duration_s and r.duration_s > target:
         out.append(f"\nTime target of {target} s exceeded. This is separate from request timeouts.")
@@ -315,6 +322,10 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     def key(a):
         return (a.key, a.fixture, a.cache, a.target, a.cap)
 
+    if len({a.key for a in x.attempts}) != len(x.attempts) or len(
+        {a.key for a in y.attempts}
+    ) != len(y.attempts):
+        return []
     right = {key(a): a for a in y.attempts}
     return [(a, right[key(a)]) for a in x.attempts if key(a) in right]
 
@@ -350,6 +361,8 @@ def compare(x: Run, y: Run) -> str:
     )
     if x.conflicts or y.conflicts:
         out.append("Profile conflicts — exploratory comparison only.")
+    if x.protocol == y.protocol and x.protocol != VERSION:
+        out.extend(["", quality.paired(x, y, pairs)])
     out += [
         "",
         f"Matched {len(pairs)} cases. Missing A/B {len(x.attempts) - len(pairs)}/{len(y.attempts) - len(pairs)}.",

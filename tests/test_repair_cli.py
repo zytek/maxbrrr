@@ -21,7 +21,6 @@ def test_controlled_pi(tmp_path, correct, monkeypatch):
     name = "python-pagination-fix"
     task = repairs / name
     shutil.copytree(source / name, task)
-    shutil.copyfile(source / "grader.py", repairs / "grader.py")
     solved = tmp_path / "reference"
     shutil.copytree(task / "workspace", solved)
     if correct:

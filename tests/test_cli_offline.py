@@ -345,3 +345,14 @@ def test_failed_read_blocks_dependent_probe_steps(tmp_path, peer):
     assert len(peer.posts) == 2 and "0/6" in report
     assert all(a["status"] == "fail" for a in run["attempts"][:2])
     assert all(a["error"] == "missing_prerequisite" for a in run["attempts"][2:])
+
+
+def test_private_replay_is_offline(tmp_path, peer):
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "profiles" / "local.toml").write_text(f'url="{peer.url}"\nmodel="demo"\n')
+    cli(tmp_path, "record", "--profile", "local")
+    path = next((tmp_path / ".local/recordings").glob("*.json"))
+    assert SECRET not in path.read_text() and peer.url not in path.read_text()
+    assert json.loads(cli(tmp_path, "replay", str(path)))["visible"]
+    assert len(peer.posts) == 1
+    assert not (tmp_path / "results").exists()
