@@ -1,0 +1,11 @@
+Our backup job pipes a NUL-delimited manifest into bash manifest.sh.
+Names containing spaces or wildcard characters can result in the wrong
+files being backed up. Repair manifest.sh and only edit that file.
+
+Treat each input record as a literal path relative to the current directory.
+Emit each existing regular file path unchanged followed by a NUL byte,
+preserving order and duplicates. Ignore empty records. Skip missing paths
+and directories, but remember them and exit 1 after processing all input.
+Exit 0 when there were no such errors. Also process a final nonempty record
+if the sender omitted the last NUL. Keep the script streaming and use Bash
+builtins only. Run bash test_manifest.sh to check the existing behavior.
