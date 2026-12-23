@@ -175,7 +175,7 @@ def inspect(
 def run(
     ctx: typer.Context,
     suite: str,
-    task: str | None = None,
+    task: Annotated[str | None, typer.Argument()] = None,
     profile: ProfileArg = None,
     url: URL = None,
     model: Model = None,
@@ -229,7 +229,7 @@ def list_history(ctx: typer.Context, profile: ProfileArg = None):
 def compare(
     ctx: typer.Context,
     first: str,
-    second: str | None = None,
+    second: Annotated[str | None, typer.Argument()] = None,
     baseline: bool = False,
     engine: bool = False,
     save: bool = False,
