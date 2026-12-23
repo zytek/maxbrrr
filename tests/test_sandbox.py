@@ -11,7 +11,6 @@ async def test_workspace_is_the_only_persistent_writable_mount(tmp_path, monkeyp
     work.mkdir()
     hidden = tmp_path / "private"
     hidden.write_text("hidden tests")
-    (work / "link").symlink_to(hidden)
     monkeypatch.setenv("HOST_SECRET", "must not leak")
     result = await sandbox.run(
         work,
@@ -24,7 +23,9 @@ async def test_workspace_is_the_only_persistent_writable_mount(tmp_path, monkeyp
             test ! -e /grader
             test ! -e /home
             test ! -e /etc
+            ln -s "$1" link
             test ! -e link
+            rm link
             test ! -w /usr/bin
             test ! -w /
             test "$EXPLICIT" = '$HOME'
@@ -33,6 +34,8 @@ async def test_workspace_is_the_only_persistent_writable_mount(tmp_path, monkeyp
             echo error >&2
             exit 42
             """,
+            "test",
+            str(hidden),
         ],
         env={"EXPLICIT": "$HOME"},
         timeout=5,
@@ -135,9 +138,7 @@ os.wait()
         sandbox.run(tmp_path, ["python3", "-c", script], timeout=5 if cancel else 0.5)
     )
     if cancel:
-        async with asyncio.timeout(4):
-            while not (tmp_path / "ready").exists():
-                await asyncio.sleep(0.01)
+        await asyncio.sleep(0.5)
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
@@ -145,7 +146,8 @@ os.wait()
         result = await task
         assert result.timed_out and result.returncode != 0
         assert result.stdout == b"started\n"
-    await asyncio.sleep(0.8)
+    # The supervisor exports only after the cgroup has no surviving child.
+    assert (tmp_path / "ready").exists()
     assert not (tmp_path / "leak").exists()
 
 
@@ -168,3 +170,75 @@ assert int(status["CapBnd"], 16) == 0
         timeout=5,
     )
     assert result.returncode == 0, result.stderr
+
+
+async def test_hidden_session_transfer_and_discard(tmp_path):
+    result = await sandbox.run(
+        tmp_path,
+        ["bash", "-ec", "mkdir .sessions; echo saved >.sessions/f; chmod +x .sessions/f"],
+        timeout=5,
+    )
+    assert result.returncode == 0, result.stderr
+    result = await sandbox.run(
+        tmp_path,
+        ["bash", "-ec", "test -x .sessions/f; cat .sessions/f; rm -r .sessions"],
+        timeout=5,
+        discard=True,
+    )
+    assert result.returncode == 0 and result.stdout == b"saved\n"
+    assert (tmp_path / ".sessions/f").read_text() == "saved\n"
+
+
+async def test_aggregate_work_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr(sandbox, "_WORK_BYTES", 65536)
+    monkeypatch.setattr(sandbox, "_WORK_INODES", 10)
+    script = """
+import errno, os
+from pathlib import Path
+assert os.statvfs(".").f_files == 10
+Path("page").write_bytes(b"x" * 65536)
+try:
+    Path("full").write_bytes(b"x")
+except OSError as e:
+    assert e.errno == errno.ENOSPC
+else:
+    raise AssertionError("exceeded byte limit")
+for n in range(7):
+    Path(str(n)).touch()
+try:
+    Path("extra").touch()
+except OSError as e:
+    assert e.errno == errno.ENOSPC
+else:
+    raise AssertionError("exceeded inode limit")
+"""
+    result = await sandbox.run(tmp_path, ["python3", "-c", script], timeout=5)
+    assert result.returncode == 0, result.stderr
+    assert len(list(tmp_path.iterdir())) == 9
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "ln -s /etc/passwd link",
+        "mkfifo fifo",
+        "ln file link",
+        "truncate -s 48M large; truncate -s 48M huge",
+    ],
+)
+async def test_reject_unsafe_export_without_losing_input(tmp_path, operation):
+    (tmp_path / "file").write_text("original")
+    result = await sandbox.run(
+        tmp_path,
+        ["bash", "-ec", "echo modified >file; " + operation],
+        timeout=5,
+    )
+    assert result.returncode == 125 and b"workspace transfer failed" in result.stderr
+    assert list(tmp_path.iterdir()) == [tmp_path / "file"]
+    assert (tmp_path / "file").read_text() == "original"
+
+
+async def test_invalid_input_never_reaches_command(tmp_path):
+    (tmp_path / "link").symlink_to("/etc/passwd")
+    result = await sandbox.run(tmp_path, ["echo", "started"], timeout=5)
+    assert result.returncode == 125 and not result.stdout

@@ -11,8 +11,11 @@ import os
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryDirectory
 
 _OUTPUT_LIMIT = 4 * 1024 * 1024  # per stream
+_WORK_BYTES = 64 * 1024**2
+_WORK_INODES = 4096
 _GO = Path.home() / ".local/share/mise/installs/go/1.26.11"
 _ENV = {
     "PATH": "/opt/go/bin:/usr/bin:/bin",
@@ -41,6 +44,8 @@ if ! [[ "$quota" != max && "$quota" -le $((2 * period)) &&
     echo 'sandbox cgroup limits unavailable' >&2
     exit 125
 fi
+/usr/bin/mount -in -t tmpfs -o "$1" tmpfs "$2"
+shift 2
 exec "$@"
 """
 
@@ -55,8 +60,6 @@ class Result:
 
 
 def _mounts(workspace: Path, grader: Path | None, extra_ro: dict[str, Path]) -> list[str]:
-    if workspace.is_symlink() or not workspace.is_dir():
-        raise ValueError("sandbox workspace must be a directory, not a symlink")
     # fmt: off
     args = [
         "--ro-bind", "/usr/bin", "/usr/bin",
@@ -109,30 +112,50 @@ async def run(
     grader: Path | None = None,
     extra_ro: dict[str, Path] | None = None,
     env: dict[str, str] | None = None,
+    discard: bool = False,
 ) -> Result:
-    """Run in /work. Missing isolation tools fail the run without a host fallback."""
+    """Run in a bounded copy of the workspace or fail closed.
+
+    Graders and discard runs never export. Other runs replace the supplied
+    directory with its regular files and directories, including on failure
+    when possible. Invalid transfers retain the original and fail the run.
+    """
     if not command or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("a command and a finite positive timeout are required")
-    # Use a scope so systemd-run execs bwrap in place. The cgroup limits apply
-    # to the whole tree, even if a tool forks or starts a new session.
-    # fmt: off
-    args = [
-        "/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect",
-        "--expand-environment=no", "--no-ask-password",
-        "-p", "CPUQuota=200%", "-p", "MemoryMax=2G", "-p", "MemorySwapMax=0",
-        "-p", "TasksMax=128", "-p", f"RuntimeMaxSec={math.ceil(timeout) + 2}s",
-        "-p", "TimeoutStopSec=1s", "--",
-        "/usr/bin/bash", "-ec", _CHECK_LIMITS, "check-limits",
-        "/usr/bin/prlimit", "--core=0", "--fsize=67108864", "--nofile=1024", "--",
-        "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns",
-        "--assert-userns-disabled", "--cap-drop", "ALL", "--die-with-parent",
-        "--new-session", "--hostname", "sandbox", "--clearenv",
-        *_mounts(workspace, grader, extra_ro or {}),
-    ]
-    # fmt: on
-    for key, value in (_ENV | (env or {})).items():
-        args.extend(["--setenv", key, value])
-    args.extend(["--chdir", "/work", "--", *command])
+    if workspace.is_symlink() or not workspace.is_dir():
+        raise ValueError("sandbox workspace must be a directory, not a symlink")
+    mode = "discard" if discard or grader is not None else "export"
+    helper = Path(__file__).with_name("_sandbox_workspace.py").absolute()
+    options = f"size={_WORK_BYTES},nr_inodes={_WORK_INODES},mode=0700,nosuid,nodev"
+    # Mount only in a private namespace, then drop mount capabilities before
+    # running the supervisor. Never give bwrap a writable host directory.
+    with TemporaryDirectory(dir="/tmp") as scratch:
+        # fmt: off
+        args = [
+            "/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect",
+            "--expand-environment=no", "--no-ask-password",
+            "-p", "CPUQuota=200%", "-p", "MemoryMax=2G", "-p", "MemorySwapMax=0",
+            "-p", "TasksMax=128", "-p", f"RuntimeMaxSec={math.ceil(timeout) + 2}s",
+            "-p", "TimeoutStopSec=1s", "--",
+            "/usr/bin/unshare", "--map-current-user", "--mount", "--keep-caps",
+            "/usr/bin/bash", "-ec", _CHECK_LIMITS, "check-limits", options, scratch,
+            "/usr/bin/setpriv", "--ambient-caps=-all", "--inh-caps=-all",
+            "/usr/bin/python3", "-IS", str(helper), str(workspace.absolute()), scratch,
+            str(_WORK_BYTES), str(_WORK_INODES), mode,
+            "/usr/bin/prlimit", "--core=0", "--fsize=67108864", "--nofile=1024", "--",
+            "/usr/bin/bwrap", "--unshare-all", "--unshare-user", "--disable-userns",
+            "--assert-userns-disabled", "--cap-drop", "ALL", "--die-with-parent",
+            "--new-session", "--hostname", "sandbox", "--clearenv",
+            *_mounts(Path(scratch), grader, extra_ro or {}),
+        ]
+        # fmt: on
+        for key, value in (_ENV | (env or {})).items():
+            args.extend(["--setenv", key, value])
+        args.extend(["--chdir", "/work", "--", *command])
+        return await _execute(args, timeout)
+
+
+async def _execute(args: list[str], timeout: float) -> Result:
     try:
         proc = await asyncio.create_subprocess_exec(
             *args,
@@ -155,10 +178,15 @@ async def run(
     except TimeoutError:
         timed_out = True
     finally:
-        # Killing bwrap kills the PID namespace init (--die-with-parent).
-        # Reap and finish draining even on caller cancellation.
+        # SIGTERM lets the supervisor kill bwrap, reap and export partial
+        # work. A stuck supervisor gets a hard stop, including on cancellation.
         if proc.returncode is None:
             with suppress(ProcessLookupError):
-                proc.kill()
+                proc.terminate()
+            try:
+                await asyncio.wait_for(asyncio.shield(done), 1.5)
+            except TimeoutError:
+                with suppress(ProcessLookupError):
+                    proc.kill()
         out_cut, err_cut, code = await done
     return Result(code, bytes(stdout), bytes(stderr), timed_out, out_cut or err_cut)
