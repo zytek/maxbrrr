@@ -1,7 +1,9 @@
-"""Fresh Pi sessions. Only error and metrics are publishable."""
+"""Controlled Pi sessions. The answer and trace must remain private."""
 
 import asyncio
+import hashlib
 import json
+import posixpath
 import socket
 import time
 from contextlib import suppress
@@ -13,6 +15,7 @@ import httpx
 
 from . import sandbox
 
+_MAX_REQUESTS = 64
 _TOOLS = ("read", "bash", "edit", "write")
 _SAMPLING = {
     "temperature",
@@ -32,6 +35,12 @@ class PiResult:
     metrics: Metrics
     text: str
     trace: bytes
+    request_hash: str | None = None
+    finish: str | None = None
+
+
+class _RequestLimit(Exception):
+    pass
 
 
 def _provider(context: int, cap: int) -> dict:
@@ -68,7 +77,30 @@ def _request(raw: bytes, fixed: dict) -> dict:
     for msg in messages:
         if msg["role"] not in ("system", "user", "assistant", "tool"):
             raise ValueError
+        if set(msg) - {
+            "role",
+            "content",
+            "tool_calls",
+            "tool_call_id",
+            "reasoning_content",
+            "name",
+        }:
+            raise ValueError
+        for key in ("tool_call_id", "reasoning_content", "name"):
+            if key in msg and not isinstance(msg[key], str):
+                raise ValueError
+        for call in msg.get("tool_calls", []):
+            if (
+                set(call) != {"id", "type", "function"}
+                or call["type"] != "function"
+                or not isinstance(call["id"], str)
+                or set(call["function"]) != {"name", "arguments"}
+                or not all(isinstance(v, str) for v in call["function"].values())
+            ):
+                raise ValueError
         content = msg.get("content")
+        if content is None and not msg.get("tool_calls"):
+            raise ValueError
         if isinstance(content, list):
             if any(
                 set(p) != {"type", "text"} or p["type"] != "text" or not isinstance(p["text"], str)
@@ -79,6 +111,16 @@ def _request(raw: bytes, fixed: dict) -> dict:
             raise ValueError
     request["messages"] = messages
     if tools := body.get("tools"):
+        for tool in tools:
+            fn = tool["function"]
+            if (
+                set(tool) != {"type", "function"}
+                or tool["type"] != "function"
+                or set(fn) != {"name", "description", "parameters"}
+                or not isinstance(fn["description"], str)
+                or not isinstance(fn["parameters"], dict)
+            ):
+                raise ValueError
         if sorted(t["function"]["name"] for t in tools) != sorted(_TOOLS):
             raise ValueError
         request["tools"] = tools
@@ -108,6 +150,8 @@ async def _bridge(listener: socket.socket, http: httpx.AsyncClient, url: str, fi
                     writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
                     await writer.drain()
                 writer.write(b"0\r\n\r\n")
+        except _RequestLimit:
+            return "pi_request_limit"
         except httpx.HTTPStatusError:
             return "pi_http"
         except (httpx.HTTPError, OSError, EOFError):
@@ -157,7 +201,11 @@ def _usage(rows: list[dict]) -> Metrics:
 
 
 def _summarize(
-    result: sandbox.Result, start: int, elapsed: float, bridge_error: str | None = None
+    result: sandbox.Result,
+    start: int,
+    elapsed: float,
+    bridge_error: str | None = None,
+    sent: list[bytes] | None = None,
 ) -> PiResult:
     """Use final assistant messages, never cumulative deltas, turn_end or agent_end copies."""
     metrics: Metrics = {
@@ -165,6 +213,8 @@ def _summarize(
         "input_tokens": None,
         "output_tokens": None,
         "tool_calls": 0,
+        "first_edit_s": None,
+        "files_inspected": 0,
         "tool_errors": 0,
         "tool_s": 0.0,
         "retries": 0,
@@ -174,6 +224,9 @@ def _summarize(
     rows, compactions = [], []
     active = {}
     seen = set()
+    inspected = set()
+    answer_truncated = False
+    finish = None
     error: str | None = "pi_unsettled"
     answer = ""
     last = None
@@ -205,27 +258,44 @@ def _summarize(
                     metrics.setdefault("first_tool_call_s", t)
             elif kind == "message_end" and event["message"]["role"] == "assistant":
                 last = event["message"]
+                reason = last["stopReason"]
+                finish = (
+                    reason
+                    if reason in ("stop", "length", "toolUse", "error", "aborted", "deferred")
+                    else None
+                )
+                answer_truncated = event.get("answerTruncated", False)
                 rows.append(last.get("usage") or {})
                 answer = "".join(p["text"] for p in last["content"] if p["type"] == "text")
                 answer = answer.encode(errors="replace").decode()
             elif kind == "tool_execution_start":
                 metrics.setdefault("first_tool_start_s", t)
-                active[event["toolCallId"]] = t
                 metrics["tool_calls"] += 1
                 name = event["toolName"]
+                path = event["args"].get("path")
+                if path:
+                    path = posixpath.normpath(posixpath.join("/work", path))
+                active[event["toolCallId"]] = (t, name, path)
                 if name in _TOOLS:
                     key = f"{name}_calls"
                     metrics[key] = (metrics.get(key) or 0) + 1
                     if name in ("read", "bash"):
-                        item = (name, event["args"].get("path" if name == "read" else "command"))
+                        item = (name, path if name == "read" else event["args"].get("command"))
                         if item in seen:
                             key = f"repeated_{name}"
                             metrics[key] = (metrics.get(key) or 0) + 1
                         seen.add(item)
             elif kind == "tool_execution_end":
                 metrics["last_tool_end_s"] = t
-                metrics["tool_s"] += t - active.pop(event["toolCallId"])
-                metrics["tool_errors"] += int(bool(event["isError"]))
+                began, name, path = active.pop(event["toolCallId"])
+                metrics["tool_s"] += t - began
+                if event["isError"]:
+                    metrics["tool_errors"] += 1
+                elif name == "read" and path:
+                    inspected.add(path)
+                    metrics["files_inspected"] = len(inspected)
+                elif name in ("edit", "write") and metrics["first_edit_s"] is None:
+                    metrics["first_edit_s"] = t
             elif kind == "auto_retry_start":
                 metrics["retries"] += 1
             elif kind == "compaction_end":
@@ -250,7 +320,7 @@ def _summarize(
     metrics["elapsed_s"] = metrics.get("settled_s", elapsed)
     if result.timed_out:
         error = "pi_timeout"
-    elif result.truncated:
+    elif result.truncated or answer_truncated:
         error = "pi_truncated"
     elif bridge_error:
         error = bridge_error
@@ -259,7 +329,14 @@ def _summarize(
             error = "pi_setup"
         elif not rows or not error:
             error = "pi_process"
-    return PiResult(error, metrics, answer, trace)
+    metrics["assistant_messages"] = len(rows)
+    if sent is not None:
+        metrics["bridge_requests"] = len(sent)
+        if not error and len(sent) != len(rows) + len(compactions):
+            error = "pi_request_mismatch"
+    # Hash ordered, fixed-width request body digests. No headers or credentials.
+    request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
+    return PiResult(error, metrics, answer, trace, request_hash, finish)
 
 
 async def run_pi(
@@ -273,6 +350,7 @@ async def run_pi(
     timeout: float,
     api_key: str | None = None,
     sampling: dict | None = None,
+    persist: bool = False,
 ) -> PiResult:
     if reasoning not in ("off", "medium", "high") or set(sampling or {}) - _SAMPLING:
         raise ValueError("invalid Pi profile")
@@ -287,17 +365,31 @@ async def run_pi(
     }
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
+    session = (
+        ["--session-dir", "/work/.sessions", "--session-id", "controlled"]
+        if persist
+        else ["--no-session"]
+    )
     # fmt: off
     command = [
         "python3", "-I", "/child.py", "/usr/bin/pi", "--print", "--mode", "json",
-        "--offline", "--no-session", "--no-extensions", "--no-skills",
+        "--offline", *session, "--no-extensions", "--no-skills",
         "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes",
         "--no-approve", "--agent-dir", "/tmp/agent", "--provider", "spark",
         "--model", "controlled", "--tools", ",".join(_TOOLS), "--thinking", reasoning,
     ]
     # fmt: on
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    async with httpx.AsyncClient(trust_env=False, headers=headers, timeout=timeout) as http:
+    sent: list[bytes] = []
+
+    async def record(request: httpx.Request):
+        if len(sent) >= _MAX_REQUESTS:
+            raise _RequestLimit
+        sent.append(hashlib.sha256(request.content).digest())
+
+    async with httpx.AsyncClient(
+        trust_env=False, headers=headers, timeout=timeout, event_hooks={"request": [record]}
+    ) as http:
         with TemporaryDirectory(dir="/tmp") as tmp, socket.socket(socket.AF_UNIX) as listener:
             control = Path(tmp)
             (control / "provider").write_text(json.dumps(_provider(context, cap)))
@@ -323,4 +415,4 @@ async def run_pi(
                 bridge_error = None
                 with suppress(asyncio.CancelledError):
                     bridge_error = await bridge
-    return _summarize(result, start, elapsed, bridge_error)
+    return _summarize(result, start, elapsed, bridge_error, sent)
