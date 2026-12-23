@@ -80,16 +80,30 @@ async def test_two_pi_sessions_resume(tmp_path):
 
 
 async def test_hidden_reasoning_leak():
-    from spark_eval.pi import leaked
+    import httpx
+
+    from spark_eval.pi import _validate_response
 
     def event(value):
         return (
             "data: " + json.dumps({"choices": [{"delta": {"reasoning_content": value}}]}) + "\n\n"
         ).encode()
 
-    payload = event("my ") + event("secret") + event("-a") + b"data: [DONE]\n\n"
-    assert await leaked(payload, "secret-a")
-    assert not await leaked(payload, "secret-b")
+    payload = (
+        event("my ")
+        + event("secret")
+        + event("-a")
+        + b'data: {"choices":[{"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    )
+    for secret, error in [("secret-a", "session_leak"), ("secret-b", None)]:
+        assert (
+            await _validate_response(
+                httpx.Response(200, content=payload).aiter_bytes(),
+                {"model": "m", "max_tokens": 20},
+                secret,
+            )
+            == error
+        )
 
 
 def test_padding_and_compaction_evidence():

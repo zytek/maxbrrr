@@ -121,3 +121,15 @@ async def test_agent_schedule(tmp_path, monkeypatch):
     assert sum(a.error == "worker_setup" for a in r.attempts) == 3
     assert "private" not in r.model_dump_json()
     assert "validated tasks/hour" in history.report(r)
+
+
+async def test_invalid_load_excludes_generic_timing(tmp_path):
+    a = await simulate(tmp_path, "foreground", 2)
+    b = a.model_copy(deep=True)
+    b.attempts[0].status = "fail"
+    report = history.compare(a, b)
+    assert "invalid_queue" in report and "Foreground change unavailable" in report
+    assert "+0.0%" not in report
+    b.attempts[0].status = "pass"
+    b.attempts[1].finish = "length"
+    assert "Foreground change unavailable" in history.compare(a, b)

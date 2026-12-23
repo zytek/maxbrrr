@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Profile
 from .domain import Attempt, Run, digest
-from .pi import run_pi
+from .pi import record_error, run_pi
 from .workloads import marker
 
 STEPS = {
@@ -98,8 +98,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         a.metrics["agent_tps"] = n / t if n and t else None
         (parent / (a.case + ".trace")).write_bytes(result.trace)
         if result.error:
-            a.error = result.error
-            a.status = "fail" if a.error == "session_leak" else "error"
+            record_error(r, a, result.error)
             continue
         if p.reasoning == "off" and (
             a.metrics.get("reasoning_tokens") or a.metrics.get("first_reasoning_s") is not None

@@ -195,6 +195,7 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
         kwargs["reasoning_effort"] = level
     prefix = ""
     calibration = ""
+    prefix_ok = False
     capacities = [
         n
         for n in (p.context, r.evidence.get("context"), r.evidence.get("runtime_context"))
@@ -235,8 +236,9 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
         result = await workloads.request(http, p, a, body, timeout)
         if result.calls:
             a.flags.append("unexpected_tool")
-        if a.cache:
-            workloads.cache_flags(a)
+        workloads.cache_flags(a)
+        if a.cache == "reuse" and not prefix_ok:
+            a.flags.append("failed_prefix")
         if a.metrics.get("output_tokens") is None:
             a.flags.append("missing_usage")
         elif (a.metrics.get("output_tokens") or 0) > (a.cap or 0):
@@ -254,4 +256,6 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
             if not count or abs(count - a.target) > max(256, a.target * 0.03):
                 a.flags.append("size_unverified" if not count else "off_target")
         await grading.grade(a, result.text, tests, transport=result.error or "ok")
+        if a.cache == "fresh":
+            prefix_ok = a.status == "pass"
         save()

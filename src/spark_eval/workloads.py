@@ -133,14 +133,13 @@ async def request(
     a.error = result.error
     if result.error:
         a.status = "error"
-    else:
-        a.status = "pass"
     return result
 
 
 def score_speed(a: Attempt, r: Response) -> None:
     if r.error:
         return
+    a.status = "pass"
     if a.case == "tool":
         a.checks["valid_call"] = exact_call(
             r, "read_file", {"path": f"module_{a.trial}.py"}
@@ -257,6 +256,7 @@ async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
         save()
         r = await request(http, p, a, body, timeout)
         if not r.error:
+            a.status = "pass"
             if p.reasoning == "off" and (r.reasoning or a.metrics.get("reasoning_tokens")):
                 a.flags.append("reasoning_mismatch")
                 if "reasoning" not in run.conflicts:

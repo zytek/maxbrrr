@@ -246,9 +246,60 @@ def test_dec_profiles(tmp_path, peer):
     path = tmp_path / "profiles/demo.toml"
     path.write_text(path.read_text().replace('reasoning = "high"', 'reasoning = "template"'))
     invoke(tmp_path, "run", "single-coding")
+    r = history.read(tmp_path, next((tmp_path / "results").glob("*.json")).stem)
+    assert all("failed_prefix" in a.flags for a in r.attempts[-2:])
     assert len(peer) == 8
     assert peer[0]["chat_template_kwargs"] == {"enable_thinking": True}
     prefix = peer[-1]["messages"][0]["content"].split(single.INSTRUCTION)[0]
     assert prefix.count("def helper_") == 650
     assert all(m["messages"][0]["content"].startswith(prefix) for m in peer[-3:])
     assert all(m["messages"][0]["content"].startswith(single.INSTRUCTION) for m in peer[:5])
+
+
+async def test_interrupted_grader(tmp_path, peer, monkeypatch):
+    import asyncio
+
+    async def cancel(a, *args, **kwargs):
+        if a.case == "warmup":
+            a.status = "pass"
+            return
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(grading, "grade", cancel)
+    _, p = config.load_profile(tmp_path, "demo", None, None)
+    r = Run(
+        profile="demo",
+        model="model",
+        engine="generic",
+        evaluator="test",
+        protocol="single-coding-v1",
+        settings={"limit": 512, "mapped_effort": "off"},
+        attempts=single.plan("single-coding", 1, 512),
+    )
+    async with config.client(10) as client:
+        with pytest.raises(asyncio.CancelledError):
+            await single.run(tmp_path, r, client, p, 10, lambda: None)
+    history.finish(tmp_path, r)
+    assert history.read(tmp_path, r.id).attempts[0].status == "interrupted"
+
+
+def test_cache_change_keeps_outcomes_only():
+    a = single.plan("single-coding", 1, 512)[0]
+    a.status = "pass"
+    a.metrics.update(input_tokens=500, output_tokens=200, elapsed_s=2, cached_tokens=0)
+    x = Run(
+        profile="demo",
+        model="model",
+        engine="generic",
+        evaluator="test",
+        protocol="single-coding-v1",
+        settings={},
+        attempts=[a],
+    )
+    y = x.model_copy(deep=True)
+    y.attempts[0].metrics.update(output_tokens=400, elapsed_s=4)
+    assert "Paired successful wall-time change" in history.compare(x, y)
+    y.attempts[0].metrics.update(cached_tokens=400)
+    report = history.compare(x, y)
+    assert "Both passed 1" in report and "reuse_fraction_changed" in report
+    assert "Paired successful wall-time change" not in report and "+100.0%" not in report

@@ -104,7 +104,7 @@ async def test_parallel_tool_fragments(replay):
         "function": {"name": "read", "arguments": '{"x":1}'},
     }
     assert result.calls[1]["function"] == {"name": "other", "arguments": "{}"}
-    assert result.metrics["ttft_s"] == 1 and result.metrics["tool_s"] == 2
+    assert result.metrics["ttft_s"] == 1 and result.metrics["tool_s"] == 3
     assert result.metrics["visible_s"] is None
     assert result.metrics["output_tokens"] is result.metrics["e2e_tps"] is None
 
@@ -340,3 +340,22 @@ async def test_stale_or_decreasing_server_counter(replay, final_timing):
     assert result.error is None
     assert result.metrics["server_tps"] is result.metrics["decode_tps"] is None
     assert result.metrics["estimated_tps"] == 1
+
+
+async def test_late_tool_identity_does_not_shift_first_payload(replay):
+    result = await replay(
+        (0.1, delta(tool_calls=[{"function": {"name": "read", "arguments": "{}"}}])),
+        (5, delta(tool_calls=[{"id": "a", "type": "function"}])),
+        (6, delta("tool_calls", tool_calls=[{"id": "a"}]) + DONE),
+    )
+    assert result.metrics["ttft_s"] == 0.1 and result.metrics["tool_s"] == 5
+    assert result.metrics["payload_events"] == 1
+
+
+async def test_trailing_argument_space_keeps_first_actionable_time(replay):
+    call = {"id": "a", "type": "function", "function": {"name": "read", "arguments": "{}"}}
+    result = await replay(
+        (1, delta(tool_calls=[call])),
+        (3, delta("tool_calls", tool_calls=[{"function": {"arguments": " "}}]) + DONE),
+    )
+    assert result.metrics["tool_s"] == 1 and result.metrics["last_payload_s"] == 3

@@ -2,6 +2,8 @@
 
 The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. [M4 queues and compaction](concurrency.md) have offline coverage and a one-model live pilot. Full multi-engine validation, M5 and M6 remain planned.
 
+See the [implementation review](implementation-review.md) for fixes, compatibility boundaries and remaining validation.
+
 ## Command-line workflow
 
 Start with a saved profile or supply an OpenAI-compatible API base and model directly. Replace example IDs with the IDs printed by the runner.

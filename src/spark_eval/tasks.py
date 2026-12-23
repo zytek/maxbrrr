@@ -174,7 +174,7 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
 async def agent(
     root: Path, r: Run, p: Profile, timeout: float, save: Callable, *, only: Attempt | None = None
 ):
-    from .pi import run_pi
+    from .pi import record_error, run_pi
 
     tasks = fixtures(root)
     parent = root / ".local" / "tasks" / r.id
@@ -215,6 +215,10 @@ async def agent(
         a.metrics.update(result.metrics)
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")
         a.metrics["agent_tps"] = n / t if n and t else None
+        if not n or not a.metrics.get("input_tokens"):
+            a.flags.append("missing_usage")
+        if a.metrics.get("cached_tokens") is None:
+            a.flags.append("cache_unknown")
         a.request_hash = getattr(result, "request_hash", None)
         a.finish = getattr(result, "finish", None)
         if p.reasoning == "off" and (
@@ -226,8 +230,7 @@ async def agent(
         (folder / "trace.bin").write_bytes(result.trace)
         (folder / "answer.txt").write_text(result.text)
         if result.error:
-            a.error = result.error
-            a.status = "error"
+            record_error(r, a, result.error)
         else:
             files, ok = collect(src, workspace, meta["editable"])
             a.checks["edit_scope"] = ok

@@ -24,13 +24,14 @@ class Response:
     metrics: dict[str, int | float | None] = field(default_factory=dict)
 
 
-async def _events(response: httpx.Response, start: float) -> AsyncIterator[tuple[str, float, bool]]:
+async def _events(
+    blocks: AsyncIterator[bytes], start: float, network: object = None
+) -> AsyncIterator[tuple[str, float, bool]]:
     """Timestamp reads before parsing. All events in the same read share an arrival."""
     line = bytearray()
     data: list[str] = []
     after_cr = False
-    network = response.extensions.get("network_stream")
-    async for block in response.aiter_bytes():
+    async for block in blocks:
         # A single read can yield hundreds of HTTP chunks, all with the same
         # arrival. Without the transport clock only descriptive rates are safe.
         stamp = getattr(network, "last_read_at", None)
@@ -112,20 +113,22 @@ def _counters(event: dict) -> dict[str, int | None]:
     return counts
 
 
-def _merge_call(call: dict, delta: dict) -> bool:
-    """Merge a single indexed call. Return whether this delta contributed payload."""
+def _merge_call(call: dict, delta: dict) -> tuple[bool, bool]:
+    """Track generated payload and changes to actionable fields separately."""
     function = _optional_object(delta.get("function"))
     name = _fragment(function.get("name"))
     arguments = _fragment(function.get("arguments"))
+    changed = bool(name or arguments.strip())
     for key in ("id", "type"):
         value = _fragment(delta.get(key))
         if value:
             if key in call and call[key] != value:
                 raise ValueError
+            changed |= key not in call
             call[key] = value
     call["function"]["name"] += name
     call["function"]["arguments"] += arguments
-    return bool(name or arguments)
+    return bool(name or arguments), changed
 
 
 def _actionable(call: dict) -> bool:
@@ -134,7 +137,12 @@ def _actionable(call: dict) -> bool:
         args = json.loads(function["arguments"])
     except (ValueError, RecursionError):
         return False
-    return bool(function["name"]) and isinstance(args, dict)
+    return (
+        bool(call.get("id"))
+        and call.get("type") == "function"
+        and bool(function["name"])
+        and isinstance(args, dict)
+    )
 
 
 class _Stream:
@@ -168,9 +176,10 @@ class _Stream:
             if type(index) is not int or index < 0:
                 raise ValueError
             call = self.calls.setdefault(index, {"function": {"name": "", "arguments": ""}})
-            if _merge_call(call, tool):
+            generated, changed = _merge_call(call, tool)
+            if changed:
                 self.call_times[index] = arrival
-                payload = True
+            payload |= generated
         return payload
 
     def usage(self, event: dict, payload: bool) -> None:
@@ -265,6 +274,11 @@ class _Stream:
             raise ValueError
         self.usage(event, payload)
 
+    def discard_stale_counts(self):
+        for key, position in self.observed_at.items():
+            if position < len(self.times) and key not in ("input_tokens", "cached_tokens"):
+                self.counts[key] = None
+
     def complete(self, elapsed: float) -> Response:
         result = self.result
         result.calls = [self.calls[i] for i in sorted(self.calls)]
@@ -272,9 +286,7 @@ class _Stream:
         first = self.times[0] if self.times else None
         last = self.times[-1] if self.times else None
         gaps = (b - a for a, b in pairwise(self.times))
-        for key, position in self.observed_at.items():
-            if position < len(self.times) and key not in ("input_tokens", "cached_tokens"):
-                self.counts[key] = None
+        self.discard_stale_counts()
         total = self.counts["output_tokens"]
         span = last - first if first is not None and last is not None else 0
         estimate = None
@@ -336,7 +348,9 @@ async def stream(
                 raise _Failure("http_error")
             if response.headers.get("content-type", "").startswith("application/json"):
                 raise _Failure("malformed")
-            async for data, arrival, timed in _events(response, start):
+            async for data, arrival, timed in _events(
+                response.aiter_bytes(), start, response.extensions.get("network_stream")
+            ):
                 if not timed:
                     state.aligned = False
                 if data.strip() == "[DONE]":

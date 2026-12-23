@@ -314,6 +314,13 @@ def test_long_session_reduces_snapshots_before_output_limit():
     assert metrics["tool_errors"] == 2 and metrics["tool_calls"] == 5
     assert metrics["first_edit_s"] == metrics["last_tool_end_s"] < metrics["elapsed_s"]
     assert pi._summarize(result, start, 10, sent=[b"a"]).error == "pi_request_mismatch"
+    interrupted = sandbox.Result(1, out.getvalue(), b"", timed_out=True)
+    for count in (2, 3):
+        partial = pi._summarize(
+            interrupted, start, 10, sent=[b"a"] * count, coverage=pi._Coverage(validated=1)
+        )
+        assert partial.error == "pi_timeout"
+        assert partial.metrics["input_tokens"] is partial.metrics["output_tokens"] is None
 
 
 def test_qwen_reasoning_followup():
@@ -366,3 +373,56 @@ def test_summary_cap_is_bounded():
             }
         ).encode()
         assert pi._request(raw, fixed)["max_tokens"] == expected
+
+
+@pytest.mark.parametrize(
+    ("model", "finish", "done", "count", "expected"),
+    [
+        ("m", "stop", True, None, None),
+        ("other", "stop", True, 1, "pi_model_mismatch"),
+        ("m", None, True, 1, "pi_missing_finish"),
+        ("m", "stop", False, 1, "pi_disconnect"),
+        ("m", "stop", True, 5, "pi_over_cap"),
+        ("m", "stop", True, -1, "pi_invalid_usage"),
+    ],
+)
+async def test_bridge_validation(model, finish, done, count, expected):
+    import httpx
+
+    event = {
+        "model": model,
+        "choices": [{"delta": {"content": "yes"}, "finish_reason": finish}],
+        "usage": {"completion_tokens": count},
+    }
+    payload = "data: " + json.dumps(event) + "\n\n" + ("data: [DONE]\n\n" if done else "")
+    blocks = httpx.Response(200, content=payload).aiter_bytes(chunk_size=3)
+    assert await pi._validate_response(blocks, {"model": "m", "max_tokens": 4}, None) == expected
+
+
+async def test_partial_usage_and_interrupted_leak():
+    import httpx
+
+    def chunks(events):
+        return httpx.Response(
+            200,
+            content="".join(
+                "data: " + (json.dumps(e) if isinstance(e, dict) else e) + "\n\n" for e in events
+            ),
+        ).aiter_bytes()
+
+    req = {"model": "m", "max_tokens": 5}
+    missing = set()
+    event = {
+        "choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}],
+        "usage": {"completion_tokens": 2},
+    }
+    assert await pi._validate_response(chunks([event, "[DONE]"]), req, None, missing) is None
+    assert missing == {"input_tokens", "cached_tokens", "reasoning_tokens"}
+    for key in ("reasoning_content", "arguments"):
+        events = []
+        for part in ("se", "cret"):
+            delta = (
+                {key: part} if key != "arguments" else {"tool_calls": [{"function": {key: part}}]}
+            )
+            events.append({"choices": [{"delta": delta}]})
+        assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"

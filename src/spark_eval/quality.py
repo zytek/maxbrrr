@@ -41,7 +41,11 @@ def outcomes(r: Run) -> str:
     return "\n".join(out)
 
 
-def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
+def paired(
+    x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]], timed: list[tuple[Attempt, Attempt]]
+) -> str:
+    from .history import incidents
+
     outcomes = Counter((a.status, b.status) for a, b in pairs)
     wins = [a.case for a, b in pairs if a.status == "fail" and b.status == "pass"]
     losses = [a.case for a, b in pairs if a.status == "pass" and b.status == "fail"]
@@ -60,7 +64,7 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
         out.append("Lost — " + ", ".join(sorted(set(losses))))
     ratios = [
         float(b.metrics["elapsed_s"] or 0) / float(a.metrics["elapsed_s"] or 1)
-        for a, b in pairs
+        for a, b in timed
         if a.status == b.status == "pass"
         and a.metrics.get("elapsed_s")
         and b.metrics.get("elapsed_s")
@@ -74,6 +78,8 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
         or unresolved
         or x.settings.get("purpose") == "validation"
         or y.settings.get("purpose") == "validation"
+        or incidents(x)
+        or incidents(y)
         or x.interrupted
         or y.interrupted
         or x.conflicts

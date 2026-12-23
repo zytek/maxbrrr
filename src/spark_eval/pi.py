@@ -8,13 +8,14 @@ import re
 import socket
 import time
 from contextlib import suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import httpx
 
 from . import intervals, sandbox
+from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
 _TOOLS = ("read", "bash", "edit", "write")
@@ -143,25 +144,87 @@ def _request(raw: bytes, fixed: dict) -> dict:
     return request
 
 
-async def leaked(data: bytes, secret: str) -> bool:
-    """Check all assistant channels before trace reduction, even split JSON arguments."""
-    from .stream import _events
+def record_error(r: Run, a: Attempt, error: str):
+    """Exhausting a declared task budget counts as a failed attempt."""
+    if error in ("pi_model_mismatch", "pi_over_cap") and error not in r.conflicts:
+        r.conflicts.append(error)
+    a.error = error
+    a.status = (
+        "fail"
+        if error in ("session_leak", "pi_timeout", "pi_length", "pi_request_limit")
+        else "error"
+    )
 
-    channels: dict[str, list[str]] = {}
-    async for raw, _, _ in _events(httpx.Response(200, content=data), 0):
-        if raw.strip() == "[DONE]":
-            break
-        for choice in json.loads(raw).get("choices", []):
-            delta = choice.get("delta") or {}
-            for key in ("content", "reasoning", "reasoning_content"):
-                if isinstance(delta.get(key), str):
-                    channels.setdefault(key, []).append(delta[key])
-            for call in delta.get("tool_calls") or []:
-                for key in ("name", "arguments"):
-                    value = call.get("function", {}).get(key)
-                    if isinstance(value, str):
-                        channels.setdefault(f"{call.get('index', 0)}-{key}", []).append(value)
-    return any(secret in "".join(parts) for parts in channels.values())
+
+async def _validate_response(
+    blocks, request: dict, forbidden: str | None, missing: set[str] | None = None
+) -> str | None:
+    """Check each response, including compactions with smaller output budgets."""
+    from .stream import _events, _Failure, _Stream
+
+    state = _Stream()
+    tails: dict[str, str] = {}
+
+    def leaked(key: str, fragment: str | None):
+        if not forbidden or not fragment:
+            return False
+        combined = tails.get(key, "") + fragment
+        tails[key] = combined[-len(forbidden) :]
+        return forbidden in combined
+
+    try:
+        async for raw, arrival, _ in _events(blocks, 0):
+            if raw.strip() == "[DONE]":
+                if missing is not None:
+                    state.discard_stale_counts()
+                    for key in (
+                        "input_tokens",
+                        "output_tokens",
+                        "cached_tokens",
+                        "reasoning_tokens",
+                    ):
+                        if state.counts[key] is None:
+                            missing.add(key)
+                return None if state.result.finish else "pi_missing_finish"
+            event = json.loads(raw)
+            state.event(event, arrival, request["model"])
+            if (state.counts["output_tokens"] or 0) > request["max_tokens"]:
+                return "pi_over_cap"
+            if forbidden:
+                for choice in event.get("choices", []):
+                    delta = choice.get("delta") or {}
+                    for key in ("content", "reasoning", "reasoning_content"):
+                        if leaked(key, delta.get(key)):
+                            return "session_leak"
+                    for call in delta.get("tool_calls") or []:
+                        for key in ("name", "arguments"):
+                            value = (call.get("function") or {}).get(key)
+                            if leaked(f"{call.get('index', 0)}-{key}", value):
+                                return "session_leak"
+    except _Failure as exc:
+        return "pi_" + str(exc)
+    except (ValueError, TypeError, AttributeError, RecursionError, OverflowError):
+        return "pi_malformed"
+    return "pi_disconnect"
+
+
+async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
+    from .stream import _Failure
+
+    size = 0
+    async for block in response.aiter_bytes():
+        size += len(block)
+        if size > 16 * 1024**2:
+            raise _Failure("truncated")
+        writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
+        await writer.drain()
+        yield block
+
+
+@dataclass
+class _Coverage:
+    validated: int = 0
+    missing: set[str] = field(default_factory=set)
 
 
 async def _bridge(
@@ -169,6 +232,7 @@ async def _bridge(
     http: httpx.AsyncClient,
     url: str,
     fixed: dict,
+    coverage: _Coverage,
     forbidden: str | None = None,
 ):
     """Serve one request at a time. Never forward a path, headers, redirects or error body."""
@@ -189,16 +253,11 @@ async def _bridge(
                     b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                     b"Connection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
                 )
-                capture = bytearray()
-                async for block in response.aiter_bytes():
-                    if forbidden:
-                        if len(capture) + len(block) > 16 * 1024**2:
-                            return "pi_truncated"
-                        capture.extend(block)
-                    writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
-                    await writer.drain()
-                if forbidden and await leaked(bytes(capture), forbidden):
-                    return "session_leak"
+                if error := await _validate_response(
+                    _forward(response, writer), data, forbidden, coverage.missing
+                ):
+                    return error
+                coverage.validated += 1
                 writer.write(b"0\r\n\r\n")
         except _RequestLimit:
             return "pi_request_limit"
@@ -256,6 +315,7 @@ def _summarize(
     elapsed: float,
     bridge_error: str | None = None,
     sent: list[bytes] | None = None,
+    coverage: _Coverage | None = None,
 ) -> PiResult:
     """Use final assistant messages, never cumulative deltas, turn_end or agent_end copies."""
     metrics: Metrics = {
@@ -408,7 +468,9 @@ def _summarize(
         error = "pi_protocol"
 
     metrics["elapsed_s"] = metrics.get("settled_s", elapsed)
-    if result.timed_out:
+    if bridge_error == "session_leak":
+        error = bridge_error
+    elif result.timed_out:
         error = "pi_timeout"
     elif result.truncated or answer_truncated:
         error = "pi_truncated"
@@ -424,8 +486,17 @@ def _summarize(
     metrics["assistant_messages"] = len(rows)
     if sent is not None:
         metrics["bridge_requests"] = len(sent)
-        if not error and len(sent) != len(rows) + len(compactions):
-            error = "pi_request_mismatch"
+        if len(sent) != len(rows) + len(compactions) or (
+            coverage is not None and coverage.validated != len(sent)
+        ):
+            error = error or "pi_request_mismatch"
+            metrics.update(_usage([]))
+        elif coverage:
+            # Pi may synthesize zeroes when the upstream omitted usage.
+            if coverage.missing & {"cached_tokens", "input_tokens"}:
+                metrics["uncached_tokens"] = None
+            for key in coverage.missing:
+                metrics[key] = None
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
     return PiResult(error, metrics, answer, trace, request_hash, finish)
@@ -498,7 +569,8 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            bridge = asyncio.create_task(_bridge(listener, http, url, fixed, forbidden))
+            coverage = _Coverage()
+            bridge = asyncio.create_task(_bridge(listener, http, url, fixed, coverage, forbidden))
             try:
                 start = time.monotonic_ns()
                 result = await sandbox.run(
@@ -516,4 +588,4 @@ async def run_pi(
                 bridge_error = None
                 with suppress(asyncio.CancelledError):
                     bridge_error = await bridge
-    return _summarize(result, start, elapsed, bridge_error, sent)
+    return _summarize(result, start, elapsed, bridge_error, sent, coverage)

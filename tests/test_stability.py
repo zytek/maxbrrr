@@ -93,8 +93,8 @@ async def test_soak(run, monkeypatch):
             raise httpx.ReadError("private")
         return reply(8192 if long else 512, content="private")
 
-    run.machine["memory.free"] = "512"
-    monkeypatch.setattr(stability, "machine", lambda: {"memory.free": "400"})
+    run.machine.update({"gpu_0_memory.free": 512, "gpu_1_memory.free": 256})
+    monkeypatch.setattr(stability.inventory, "probe", lambda *args: "400\n240")
 
     def save():
         checkpoints.append([a.status for a in run.attempts])
@@ -117,7 +117,7 @@ async def test_soak(run, monkeypatch):
     late.metrics.update(ttft_s=2, elapsed_s=4, e2e_tps=2)
     result = stability.summary(Run.model_validate_json(run.model_dump_json()))
     assert "Intentional client cancellations 2 · verified recoveries 1 · outstanding 1" in result
-    assert "Unexpected failures 3" in result and "512 → 400" in result
+    assert "Unexpected failures 3" in result and "GPU 0 512 → 400, GPU 1 256 → 240" in result
     assert "| short | 0/1 → 0/1 | 1 | 1 → 2 | 2 → 4 | 4 → 2 |" in result
     assert "| edit | 0/1 → 1/1 | 0 | — | — | — |" in result
     assert "private" not in result + run.model_dump_json()

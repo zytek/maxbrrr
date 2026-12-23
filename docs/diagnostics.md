@@ -36,7 +36,7 @@ uv run spark-eval sweep reasoning -p vllm-qwen4 --suite single-repair-quick --le
 uv run spark-eval sweep budget -p vllm-qwen4 --suite single-repair-quick --limits 2048,4096,8192,16384
 ```
 
-Each point creates an independent immutable run. A sweep writes a Markdown index under `reports/sweep-*.md`. The client sends the same fixture order and sampling settings. New cache markers intentionally differ. Missing usage leaves budget compliance unverified. Reported over-cap responses are errors. A length stop can still contain a working implementation.
+Each point creates an independent immutable run. A sweep writes a Markdown index under `reports/sweep-*.md`. The client sends the same fixture order and sampling settings. Only shared long prefixes get new markers. Check observed cache fractions on the frozen short prompts. Missing usage leaves budget compliance unverified. Reported over-cap responses are errors. A length stop can still contain a working implementation.
 
 | Profile | Standalone request policy |
 |---|---|

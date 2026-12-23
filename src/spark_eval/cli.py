@@ -55,6 +55,7 @@ async def execute(
     model,
     evidence,
     suite=None,
+    *,
     task=None,
     timeout=60.0,
     change=None,
@@ -82,7 +83,7 @@ async def execute(
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
-        intended["timing"] = "sse-read-v1" if speed or suite == "agent-probe" else "pi-json-v1"
+        intended["timing"] = "sse-read-v2" if speed or suite == "agent-probe" else "pi-json-v1"
         intended["usage"] = "openai-completion" if speed or suite == "agent-probe" else "pi-message"
         if suite in single.SUITES:
             requested = level or p.reasoning
@@ -115,6 +116,7 @@ async def execute(
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
+            intended["bridge"] = "sse-validated-v2"
         if telemetry or service or engine_log:
             intended.update(
                 telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
@@ -155,9 +157,7 @@ async def execute(
                 fail("Diagnostic profile has changed. Run a fresh comparison.")
             for key in (
                 *config.CRITICAL,
-                "runtime_version",
-                "runtime_git_commit",
-                "runtime_commit",
+                *(k for k in original.evidence if k.startswith("runtime_")),
             ):
                 if original.evidence.get(key) is not None and original.evidence[
                     key
@@ -218,8 +218,7 @@ async def execute(
         if problems:
             console.print("Exploratory only. Configuration conflicts:", ", ".join(problems))
 
-        def save():
-            history.checkpoint(root, r)
+        save = history.checkpointer(root, r)
 
         save()
         start = time.perf_counter()
@@ -379,12 +378,12 @@ def run(
         model,
         evidence,
         suite,
-        task,
-        timeout or (600.0 if coding else 90.0),
-        change,
-        parent,
-        trials,
-        seconds,
+        task=task,
+        timeout=timeout or (600.0 if coding else 90.0),
+        change=change,
+        parent=parent,
+        trials=trials,
+        seconds=seconds,
         telemetry=telemetry,
         service=service,
         engine_log=engine_log,
@@ -549,13 +548,10 @@ def recheck(
         model,
         evidence,
         "diagnostic",
-        None,
-        original.settings["timeout_s"],
-        "diagnostic",
-        original.id,
-        None,
-        None,
-        (original, losses),
+        timeout=original.settings["timeout_s"],
+        change="diagnostic",
+        parent=original.id,
+        retry=(original, losses),
         service=service,
         engine_log=engine_log,
         server_spec=server_spec,

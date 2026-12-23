@@ -7,7 +7,8 @@ from time import perf_counter
 
 import httpx
 
-from .config import Profile, machine
+from . import inventory
+from .config import Profile
 from .domain import Attempt, Run, digest
 from .workloads import marker, request, score_speed, speed_request
 
@@ -43,6 +44,7 @@ async def stability(
             a.metrics.update(dispatch_s=dispatched, completed_s=completed)
             a.metrics.setdefault("elapsed_s", completed - dispatched)
         if a.case == "cancel" and not reply.error:
+            a.status = "pass"
             a.checks["client_cancel"] = reply.finish == "client_cancel"
             if reply.finish != "client_cancel":
                 a.status, a.error = "fail", "finished_before_cancel"
@@ -94,8 +96,17 @@ async def stability(
         save()
     finally:
         run.duration_s = perf_counter() - start
-    if run.machine.get("memory.free") is not None:
-        run.machine["end_memory_free_mib"] = machine().get("memory.free")
+    if _memory_keys(run):
+        rows = inventory.probe(
+            "nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"
+        ).splitlines()
+        if len(rows) == len(_memory_keys(run)):
+            for i, row in enumerate(rows):
+                run.machine[f"end_gpu_{i}_memory.free"] = inventory.numeric(row.strip())
+
+
+def _memory_keys(r: Run):
+    return [k for k in r.machine if k.startswith("gpu_") and k.endswith("_memory.free")]
 
 
 def summary(r: Run) -> str:
@@ -104,7 +115,13 @@ def summary(r: Run) -> str:
 
     cancels = sum(a.case == "cancel" and a.status == "pass" for a in r.attempts)
     recovered = [v for a in r.attempts if (v := a.metrics.get("recovery_s")) is not None]
-    before, after = r.machine.get("memory.free"), r.machine.get("end_memory_free_mib")
+    memory = (
+        ", ".join(
+            f"GPU {key.split('_')[1]} {fmt(r.machine[key])} → {fmt(r.machine.get('end_' + key))}"
+            for key in _memory_keys(r)
+        )
+        or f"{fmt(r.machine.get('memory.free'))} → {fmt(r.machine.get('end_memory_free_mib'))}"
+    )
     errors = sum(a.status in ("fail", "error") for a in r.attempts)
     incomplete = sum(a.status in ("pending", "running", "interrupted") for a in r.attempts)
     out = [
@@ -118,7 +135,7 @@ def summary(r: Run) -> str:
         "",
         (
             f"Unexpected failures {errors} · incomplete requests {incomplete}. "
-            f"Local GPU free memory (MiB) {fmt(before)} → {fmt(after)}."
+            f"Local GPU free memory (MiB) {memory}."
         ),
         "",
         (

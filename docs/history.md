@@ -6,6 +6,12 @@ The [December import and regrading protocol](diagnostics.md#import-and-regrade-o
 
 The [machine inventory](systems.md) keeps client and server evidence distinct and highlights stable configuration changes. Validation records are excluded from promotion.
 
+## Comparison safeguards
+
+The [December review](implementation-review.md) defines the measurement version boundaries. A Pi task that exceeds its time, output or request budget is a failed attempt. Environment and adjudication errors stay unresolved. Keep reliability incidents visible even if every graded answer passed.
+
+Separate paired functional counts from eligible wall-time pairs. For standalone work, withhold wall-time changes on different stops, failed prefixes, missing or substantially different input lengths, changed cache evidence or a cached fraction gap above ten percentage points. Unknown reuse on both sides permits exploratory observations only. An invalid parallel workload suppresses per-job timing changes as well as dedicated loaded comparisons.
+
 ## What a run would remember
 
 | Record | Minimum useful details |

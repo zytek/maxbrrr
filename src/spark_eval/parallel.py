@@ -189,6 +189,8 @@ def valid_queue(r: Run):
         and all(
             a.status == "pass"
             and a.metrics.get("requests")
+            and a.metrics.get("input_tokens")
+            and a.metrics.get("output_tokens")
             and not {
                 "off_target",
                 "unknown_fill",
@@ -203,11 +205,11 @@ def valid_queue(r: Run):
 
 
 def foreground_change(x: Run, y: Run):
+    from .history import pair_issues
+
     def events(r):
         return {
-            (a.key, a.fixture, a.cap, a.target): a.metrics.get("useful_s")
-            for a in r.attempts
-            if "foreground" in a.flags
+            (a.key, a.fixture, a.cap, a.target): a for a in r.attempts if "foreground" in a.flags
         }
 
     left, right = events(x), events(y)
@@ -216,8 +218,12 @@ def foreground_change(x: Run, y: Run):
         and valid_queue(y)
         and len(left) == 4
         and left.keys() == right.keys()
-        and all(left.values())
-        and all(right.values())
+        and all(
+            not pair_issues(left[k], right[k])
+            and left[k].metrics.get("useful_s")
+            and right[k].metrics.get("useful_s")
+            for k in left
+        )
         and all(
             x.settings.get(k) == y.settings.get(k)
             for k in ("timing", "timeout_s", "usage", "purpose")
@@ -230,7 +236,10 @@ def foreground_change(x: Run, y: Run):
     for name in ("short", "tool"):
         keys = [key for key in left if key[0].startswith(name + ".")]
         if len(keys) == 2:
-            a, b = (median(float(side[k] or 0) for k in keys) for side in (left, right))
+            a, b = (
+                median(float(side[k].metrics["useful_s"] or 0) for k in keys)
+                for side in (left, right)
+            )
             out.append(f"{name} median A {a:.3f} s → B {b:.3f} s ({b / a:.2f}×).")
     return "\n\n".join(out)
 

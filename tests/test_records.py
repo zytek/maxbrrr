@@ -309,3 +309,108 @@ def test_exact_workspace_and_patch(tmp_path):
     tasks.save_patch(src, files, patch)
     subprocess.run(["git", "apply", patch], cwd=src, check=True)
     assert (src / "ok").read_bytes() == (work / "ok").read_bytes()
+
+
+@pytest.mark.parametrize("engine", ["ninfer", "hibana"])
+async def test_real_runtime_shapes(engine):
+    info = {
+        "hibana": {
+            "revision": "a" * 40,
+            "context_length": 131072,
+            "config": {"profile": "fast", "w3_decode": False, "model_path": "/private"},
+            "w3_warning": "missing /private",
+            "w3_target_identity": {"source": "/private"},
+            "speculative": {
+                "algorithm": "mtp",
+                "num_draft_tokens": 3,
+                "accept_default": {"accept_top_k": 2, "accept_margin": 0.2},
+            },
+            "kv_cache_dtype": "float8_e4m3fn",
+        },
+        "ninfer": {
+            "model": {"id": "m", "max_context": 131072, "kv_cache": "fp8", "max_concurrency": 4},
+            "configuration": {
+                "speculative.backend": "dflash",
+                "speculative.draft_tokens": 5,
+                "speculative.proposal_head": "full",
+                "context_cache.prefix_reuse": False,
+                "key": "/private",
+            },
+        },
+    }[engine]
+
+    def endpoint(req):
+        return httpx.Response(
+            200, json={"data": [{"id": "m"}]} if req.url.path == "/v1/models" else info
+        )
+
+    p = config.Profile(
+        url="http://test/v1", model="auto", engine=engine, weights="b" * 40, speculation="off"
+    )
+    async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as client:
+        obs = await config.discover(client, p)
+    assert "/private" not in str(obs) and obs["context"] == 131072
+    problems = config.conflicts(p, config.settings(p, True, 60), obs)
+    assert "speculation" in problems
+    if engine == "hibana":
+        assert "weights" in problems and "w3_fallback" in problems
+        assert obs["runtime_profile"] == "fast" and obs["runtime_accept_margin"] == 0.2
+        assert obs["runtime_w3_decode"] is False and len(obs["runtime_w3_digest"]) == 64
+    else:
+        assert obs["runtime_context_cache_prefix_reuse"] is False
+        assert obs["runtime_speculative_draft_tokens"] == 5 and obs["runtime_max_concurrency"] == 4
+    disabled = {"speculative": None, "configuration": {"speculative.backend": "none"}}
+    assert config.runtime_fields(engine, disabled)["speculation"] == "off"
+    assert config.runtime_fields(engine, {}) == {}
+
+
+def test_pi_budget_losses_and_infrastructure():
+    from spark_eval.pi import record_error
+
+    a, b = candidate(), candidate()
+    for r in (a, b):
+        r.protocol = "full-v1"
+        r.settings["timing"] = "pi-json-v1"
+        r.attempts = r.attempts[:1]
+    for error in ("pi_length", "pi_timeout", "pi_request_limit"):
+        record_error(b, b.attempts[0], error)
+        report = history.compare(a, b)
+        assert "lost 1" in report and error in report and "spark-eval recheck" in report
+    record_error(b, b.attempts[0], "pi_setup")
+    assert "unresolved 1" in history.compare(a, b)
+    b = a.model_copy(deep=True)
+    b.machine["engine_restarted"] = True
+    assert "Insufficient evidence" in history.compare(a, b)
+
+
+def test_runtime_conflicts_and_public_labels():
+    p = config.Profile(url="http://test/v1", model="m", engine="ninfer")
+    actual = {"runtime_context_cache_prefix_reuse": False, "runtime_speculative_backend": "dflash2"}
+    declared = {"cache": "on", "speculation": "mtp"}
+    assert set(config.conflicts(p, declared, actual | declared)) == {"cache", "speculation"}
+    assert not config.conflicts(p, {"cache": "off", "speculation": "dflash2"}, actual)
+    for label in ("sk-private", "HF_secret", "ghp_secret"):
+        with pytest.raises(ValueError):
+            config.Profile(url=p.url, model=p.model, weights=label)
+
+
+def test_incremental_stability_checkpoint(tmp_path):
+    r = candidate()
+    r.protocol = "stability-v1"
+    r.attempts = []
+    save = history.checkpointer(tmp_path, r)
+    path = tmp_path / ".local" / "running" / f"{r.id}.json"
+    save()
+    for trial in range(1, 6):
+        r.attempts.extend(
+            Attempt(case=case, trial=trial, status="pass") for case in ("cancel", "recovery")
+        )
+        save()
+        save()
+        assert Run.model_validate_json(path.read_bytes()).attempts == r.attempts[-2:]
+    assert [
+        Attempt.model_validate_json(row)
+        for row in path.with_suffix(".jsonl").read_text().splitlines()
+    ] == r.attempts[:-2]
+    history.finish(tmp_path, r)
+    assert not list(path.parent.iterdir()) and history.read(tmp_path, r.id) == r

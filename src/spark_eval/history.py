@@ -83,6 +83,28 @@ def checkpoint(root: Path, r: Run):
     atomic(root / ".local" / "running" / f"{valid_id(r.id)}.json", r.model_dump_json(indent=2))
 
 
+def checkpointer(root: Path, r: Run):
+    """Keep the live stability snapshot bounded. Archive finished trials once."""
+    first = 0
+
+    def save():
+        nonlocal first
+        if r.protocol != "stability-v1" or not r.attempts:
+            checkpoint(root, r)
+            return
+        current = r.attempts[-1].trial
+        if r.attempts[first].trial != current:
+            path = root / ".local" / "running" / f"{valid_id(r.id)}.jsonl"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as log:
+                while r.attempts[first].trial != current:
+                    log.write(r.attempts[first].model_dump_json() + "\n")
+                    first += 1
+        checkpoint(root, r.model_copy(update={"attempts": r.attempts[first:]}))
+
+    return save
+
+
 def finish(root: Path, r: Run):
     r.ended = utc()
     for a in [r.warmup, *r.attempts]:
@@ -92,7 +114,8 @@ def finish(root: Path, r: Run):
         root / "results" / f"{valid_id(r.id)}.json", r.model_dump_json(indent=2) + "\n", create=True
     )
     atomic(root / "reports" / f"{r.id}.md", report(r), create=True)
-    (root / ".local" / "running" / f"{r.id}.json").unlink(missing_ok=True)
+    for suffix in ("json", "jsonl"):
+        (root / ".local" / "running" / f"{r.id}.{suffix}").unlink(missing_ok=True)
 
 
 def incidents(r: Run) -> list[str]:
@@ -171,11 +194,11 @@ def eligibility(r: Run) -> list[str]:
     return reasons
 
 
-def pair_issues(a: Attempt, b: Attempt) -> list[str]:
+def pair_issues(a: Attempt, b: Attempt, *, variable_output: bool = False) -> list[str]:
     reasons = []
     if a.finish != b.finish:
         reasons.append("stop_changed")
-    for k in ("input_tokens", "output_tokens"):
+    for k in ("input_tokens",) if variable_output else ("input_tokens", "output_tokens"):
         x, y = a.metrics.get(k), b.metrics.get(k)
         if not x or not y:
             reasons.append(k + "_missing")
@@ -198,6 +221,8 @@ def pair_issues(a: Attempt, b: Attempt) -> list[str]:
         for a in (a, b)
         if a.metrics.get("input_tokens") and a.metrics.get("cached_tokens") is not None
     ]
+    if len(ratios) == 1:
+        reasons.append("reuse_counter_changed")
     if len(ratios) == 2 and abs(ratios[0] - ratios[1]) > 0.10:
         reasons.append("reuse_fraction_changed")
     return reasons
@@ -389,7 +414,7 @@ def report(r: Run) -> str:
 def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     if x.protocol != y.protocol or any(
         x.settings.get(k) != y.settings.get(k)
-        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s", "padding_k")
+        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s", "padding_k", "bridge")
     ):
         return []
 
@@ -448,18 +473,45 @@ def compare(x: Run, y: Run) -> str:
         )
     if any(r.settings.get("purpose") == "validation" for r in (x, y)):
         out.append("Validation only. Excluded from benchmark conclusions.")
+    invalid_queue = False
     if x.protocol == y.protocol and x.protocol in (
         "parallel-speed-v1",
         "parallel-agent-v1",
         "foreground-v1",
     ):
         from .parallel import summary as parallel_summary
+        from .parallel import valid_queue
+
+        invalid_queue = not (valid_queue(x) and valid_queue(y))
 
         out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])
         if x.protocol == "foreground-v1":
             from .parallel import foreground_change
 
             out.extend(["", foreground_change(x, y)])
+
+    def issues(a: Attempt, b: Attempt) -> list[str]:
+        if invalid_queue:
+            return ["invalid_queue"]
+        if x.protocol.startswith(("legacy-dec", "single-", "context-curve")):
+            return pair_issues(a, b, variable_output=True)
+        if x.protocol in (VERSION, "stability-v1", "parallel-speed-v1", "foreground-v1"):
+            reasons = pair_issues(a, b)
+            if (
+                x.protocol == "stability-v1"
+                and a.case in ("short", "edit")
+                and not all(item.metrics.get("client_overlap_s") for item in (a, b))
+            ):
+                reasons.append("unconfirmed_overlap")
+            return reasons
+        return []
+
+    excluded = {a.key: issues(a, b) for a, b in pairs}
+    timed = [(a, b) for a, b in pairs if not excluded[a.key]]
+    if len(timed) < len(pairs):
+        out.append(
+            "Incompatible measurements are descriptive only. Functional outcomes remain paired."
+        )
     if x.conflicts or y.conflicts:
         out.append("Profile conflicts — exploratory comparison only.")
     if x.protocol == y.protocol and x.protocol not in (
@@ -468,12 +520,12 @@ def compare(x: Run, y: Run) -> str:
         "parallel-speed-v1",
         "foreground-v1",
     ):
-        out.extend(["", quality.paired(x, y, pairs)])
+        out.extend(["", quality.paired(x, y, pairs, timed)])
         if (
             x.protocol.startswith(("legacy-dec", "single-", "context-curve"))
             or x.settings.get("timing") == "pi-json-v1"
         ):
-            out.extend(["", efficiency.paired(x, y, pairs)])
+            out.extend(["", efficiency.paired(x, y, timed)])
     out += [
         "",
         f"Matched {len(pairs)} cases. Missing A/B {len(x.attempts) - len(pairs)}/{len(y.attempts) - len(pairs)}.",
@@ -491,16 +543,12 @@ def compare(x: Run, y: Run) -> str:
                 if a.status == "pass" and b.status == "fail"
                 else "inconclusive or changed outcome"
             )
+            if a.error or b.error:
+                note += f" ({fmt(a.error)} → {fmt(b.error)})"
             out.append(f"| {a.key} | {state} | {note} | — | — | — |")
             continue
         flags = set(a.flags + b.flags)
-        exclusions = pair_issues(a, b) if x.protocol in (VERSION, "stability-v1") else []
-        if (
-            x.protocol == "stability-v1"
-            and a.case in ("short", "edit")
-            and not all(item.metrics.get("client_overlap_s") for item in (a, b))
-        ):
-            exclusions.append("unconfirmed_overlap")
+        exclusions = excluded[a.key]
         flags.update(exclusions)
         if a.finish != b.finish:
             out.append(f"| {a.key} | {state} | finish | {fmt(a.finish)} | {fmt(b.finish)} | — |")
