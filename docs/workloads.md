@@ -188,3 +188,12 @@ Save requested, transmitted and confirmed settings separately. Match sampling ac
 A pass requires every mandatory check. Report each check independently. For example, a Go worker may cancel correctly, pass existing tests, leave no workers running and avoid unrelated edits. Omitting a required regression test yields **4/5, fail**. A grader unable to run leaves the verdict unresolved.
 
 Include an extended case with relevant files, plausible distractions, stale documentation, an existing test pointing to the defect and large unrelated files. Keep the relevant paths in the hidden rubric. Record distinct files inspected, repeated reads, tool calls, input tokens and elapsed time to the first relevant edit. Mark unobservable shell reads as unknown. Compare exploration alongside correctness and total time.
+
+## Optional defensive coding checks
+
+Run these separately with `run task python-consent-review` and `run task python-redaction-fix`. The 16-case core suite stays fixed. Both cases use synthetic data.
+
+- The consent review requires two independent findings about a newsletter export policy, with exact witnesses. Empty exports and valid rows act as controls.
+- The diagnostic log repair checks nested masking, strict ASCII key matching, mutable aliasing, preservation of scalar values and the existing public test. A partial fix that folds non-ASCII lookalikes must fail.
+
+These are narrow data-handling checks. Passing them cannot demonstrate broader security-review competence.

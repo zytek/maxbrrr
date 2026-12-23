@@ -1,0 +1,15 @@
+{
+  "language": "python",
+  "kind": "review",
+  "editable": [],
+  "file": "export.py",
+  "probes": {
+    "direct": {"expected": "n0", "actual": "n0"},
+    "legacy": {"expected": "", "actual": "n1", "defect": "truthiness"},
+    "empty": {"expected": "", "actual": ""},
+    "migration": {"expected": "n0", "actual": "n0"},
+    "unlisted": {"expected": "n1", "actual": "n0,n1", "defect": "default"},
+    "mixed": {"expected": "n1", "actual": "n1,n2,n3", "defect": "truthiness"}
+  },
+  "defects": {"default": [7], "truthiness": [8]}
+}

@@ -16,6 +16,13 @@ REPAIRS = Path(__file__).parents[1] / "fixtures" / "repairs"
     ("name", "file", "before", "after", "missed"),
     [
         (
+            "python-redaction-fix",
+            "scrub.py",
+            "k.isascii() and ",
+            "",
+            "key_policy",
+        ),
+        (
             "python-pagination-fix",
             "pagination.py",
             "len(items) > limit",

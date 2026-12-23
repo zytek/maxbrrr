@@ -1,0 +1,8 @@
+Our support logs must not reveal private fields. Fix scrub in scrub.py only.
+Input is an ordinary JSON value with string keys and finite numbers, at most
+50 levels deep. In every object, match exactly token, cookie, or api-key,
+ignoring ASCII letter case only (no Unicode folding). Replace the entire
+value at each such key with "[hidden]", regardless of type. Preserve other
+keys, values, object order, list order and scalars. Do not parse strings as
+JSON. Keep the input unchanged and never share mutable containers with the
+output. Standard library only. Run python3 -m unittest.

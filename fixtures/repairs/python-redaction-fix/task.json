@@ -1,0 +1,5 @@
+{
+  "language": "python",
+  "editable": ["scrub.py"],
+  "checks": ["existing_tests", "nested", "key_policy", "independent_copy", "scalars"]
+}
