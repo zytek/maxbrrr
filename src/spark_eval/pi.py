@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import posixpath
+import re
 import socket
 import time
 from contextlib import suppress
@@ -53,6 +54,7 @@ def _provider(context: int, cap: int) -> dict:
                 "contextWindow": context,
                 "maxTokens": cap,
                 "reasoning": True,
+                "thinkingLevelMap": {"xhigh": "xhigh"},
                 "compat": {
                     "maxTokensField": "max_tokens",
                     "supportsStore": False,
@@ -256,6 +258,8 @@ def _summarize(
     }
     trace = result.stdout + b"\n--- stderr ---\n" + result.stderr
     rows, compactions = [], []
+    failed_test = None
+    test_calls = set()
     active = {}
     seen = set()
     inspected = set()
@@ -309,7 +313,12 @@ def _summarize(
                 path = event["args"].get("path")
                 if path:
                     path = posixpath.normpath(posixpath.join("/work", path))
-                active[event["toolCallId"]] = (t, name, path)
+                if name == "bash" and re.search(
+                    r"(?:^|\s)(?:pytest|go test|npm test|python3? -m unittest|make test|vitest|bash test\S*)(?:\s|$)",
+                    event["args"].get("command") or "",
+                ):
+                    test_calls.add(event["toolCallId"])
+                active[event["toolCallId"]] = (t, name, path, len(rows))
                 if name in _TOOLS:
                     key = f"{name}_calls"
                     metrics[key] = (metrics.get(key) or 0) + 1
@@ -321,7 +330,16 @@ def _summarize(
                         seen.add(item)
             elif kind == "tool_execution_end":
                 metrics["last_tool_end_s"] = t
-                began, name, path = active.pop(event["toolCallId"])
+                began, name, path, turn = active.pop(event["toolCallId"])
+                if event["isError"] and event["toolCallId"] in test_calls and failed_test is None:
+                    failed_test = len(rows)
+                if (
+                    not event["isError"]
+                    and name in _TOOLS
+                    and began < (metrics.get("first_useful_s") or float("inf"))
+                ):
+                    metrics["first_useful_s"] = began
+                    metrics["before_tool_reasoning"] = _usage(rows[:turn])["reasoning_tokens"]
                 metrics["tool_s"] += t - began
                 if event["isError"]:
                     metrics["tool_errors"] += 1
@@ -346,6 +364,10 @@ def _summarize(
                 else:
                     error = "pi_model"
         metrics.update(_usage(rows + compactions))
+        if last and finish in ("stop", "length"):
+            metrics["empty_answer"] = int(not answer.strip())
+        if failed_test is not None:
+            metrics["after_failure_reasoning"] = _usage(rows[failed_test:])["reasoning_tokens"]
         if compactions:
             metrics.update({"compaction_" + key: v for key, v in _usage(compactions).items()})
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
@@ -387,7 +409,10 @@ async def run_pi(
     persist: bool = False,
     forbidden: str | None = None,
 ) -> PiResult:
-    if reasoning not in ("off", "medium", "high") or set(sampling or {}) - _SAMPLING:
+    if (
+        reasoning not in ("off", "low", "medium", "high", "xhigh")
+        or set(sampling or {}) - _SAMPLING
+    ):
         raise ValueError("invalid Pi profile")
     cap = min(16384, context // 4)
     fixed = {

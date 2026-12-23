@@ -1,0 +1,12 @@
+engine = "vllm"
+url = "http://127.0.0.1:8000/v1"
+model = "qwen4"
+context = 262144
+weights = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+reasoning = "high"
+policy = "custom"
+
+[sampling]
+temperature = 0.6
+top_p = 0.95
+seed = 42

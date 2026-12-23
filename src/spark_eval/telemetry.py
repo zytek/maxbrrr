@@ -121,10 +121,17 @@ def _prom(engine: str, body: bytes, series: dict[str, str | None]) -> Numbers:
             }.get(labels)
         if labels and (pos := re.search(r'(?:^|,)position="(\d{1,2})"(?:,|$)', labels)):
             if engine == "vllm" and name in {
+                "vllm:spec_decode_num_draft_tokens_per_pos_total",
                 "vllm:spec_decode_num_accepted_tokens_per_pos_total",
                 "vllm:spec_decode_num_verified_tokens_per_pos_total",
             }:
-                key = "accepted" if "_accepted_" in name else "verified"
+                key = (
+                    "drafted"
+                    if "_draft_" in name
+                    else "accepted"
+                    if "_accepted_" in name
+                    else "verified"
+                )
                 key += "_pos_" + pos[1]
             if engine == "ninfer" and name == "ninfer_spec_decode_position_tokens_total":
                 kind = re.search(r'(?:^|,)kind="(attempted|accepted)"(?:,|$)', labels)
@@ -168,7 +175,8 @@ def _rates(engine: str, counts: Numbers):
         if key.startswith("accepted_pos_"):
             pos = key.removeprefix("accepted_pos_")
             if engine == "vllm":
-                ratio("per_draft_pos_" + pos, key, "draft_rounds")
+                ratio("per_round_pos_" + pos, key, "draft_rounds")
+                ratio("per_draft_pos_" + pos, key, "drafted_pos_" + pos)
             elif engine == "ninfer":
                 ratio("per_attempt_pos_" + pos, key, "attempted_pos_" + pos)
 
@@ -486,6 +494,9 @@ async def monitor(
                 result["service_inactive"] = bool(totals.pop("inactive_max"))
             result[name + "_samples"] = window.samples
             result.update({name + "_" + k: v for k, v in totals.items()})
+        for stage, sample in (("before", host.first), ("after", host.last)):
+            if sample and "available_kib_min" in sample:
+                result["host_available_kib_" + stage] = sample["available_kib_min"]
         if None in series.values():
             result["engine_ambiguous_series"] = True
         if log:

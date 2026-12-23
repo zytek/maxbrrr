@@ -22,7 +22,7 @@ CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", 
 
 
 class Profile(Record):
-    engine: Literal["vllm", "ninfer", "hibana", "generic"] = "generic"
+    engine: Literal["vllm", "ninfer", "hibana", "sglang", "generic"] = "generic"
     url: str
     model: str
     context: int | None = Field(default=None, ge=512)
@@ -32,7 +32,7 @@ class Profile(Record):
     speculation: Label | None = None
     card: Label | None = None
     policy: Literal["recommended", "custom"] = "custom"
-    reasoning: Literal["off", "medium", "high"] = "medium"
+    reasoning: Literal["off", "low", "medium", "high", "xhigh"] = "medium"
     sampling: dict[
         Literal[
             "temperature",
@@ -215,7 +215,8 @@ def conflicts(p: Profile, intended: dict, evidence: dict) -> list[str]:
         for k in CRITICAL
         if intended.get(k) is not None
         and evidence.get(k) is not None
-        and intended[k] != evidence[k]
+        and (intended.get("mapped_effort", intended[k]) if k == "reasoning" else intended[k])
+        != evidence[k]
     ]
     if evidence.get("runtime_context", evidence.get("context")) != evidence.get("context"):
         result.append("runtime_context")

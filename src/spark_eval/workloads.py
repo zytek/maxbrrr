@@ -162,6 +162,11 @@ def score_speed(a: Attempt, r: Response) -> None:
         a.flags.append("over_cap")
     if a.metrics.get("decode_tps") is None and a.case != "tool":
         a.flags.append("unverified_decode")
+    cache_flags(a)
+
+
+def cache_flags(a: Attempt):
+    count = a.metrics.get("input_tokens")
     if a.metrics.get("cached_tokens") is None:
         a.flags.append("cache_unknown")
     elif a.cache == "reuse" and not a.metrics.get("cached_tokens"):

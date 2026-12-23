@@ -49,6 +49,7 @@ process_start_time_seconds 1693371100.0
 vllm:spec_decode_num_drafts_total{{model_name="private"}} {5 + shift * 2}
 vllm:spec_decode_num_draft_tokens_total {30 + shift * 6}
 vllm:spec_decode_num_accepted_tokens_total {15 + shift * 3}
+vllm:spec_decode_num_draft_tokens_per_pos_total{{engine="0",position="1"}} {8 + shift}
 vllm:spec_decode_num_accepted_tokens_per_pos_total{{engine="0",position="1"}} {8 + shift}
 vllm:spec_decode_num_verified_tokens_per_pos_total{{position="1",engine="0"}} {8 + shift * 2}
 vllm:request_prefill_time_seconds_sum 1.{shift}
@@ -78,7 +79,8 @@ vllm:private 1337
     data = run.machine
     assert data["engine_accepted_per_drafted"] == 0.5
     assert data["engine_mean_acceptance_length"] == 2.5
-    assert data["engine_per_draft_pos_1"] == 0.5
+    assert data["engine_per_draft_pos_1"] == 1
+    assert data["engine_per_round_pos_1"] == 0.5
     assert data["engine_verified_pos_1"] == 2
     assert data["engine_request_prefill_s"] == pytest.approx(0.1)
     assert data["engine_request_decode_s"] == pytest.approx(0.1)
@@ -214,6 +216,7 @@ async def test_local_pressure_and_service(run, tmp_path, monkeypatch):
         sample(2)
     data = run.machine
     assert data["host_available_kib_min"] == 98 and data["host_swap_used_kib_max"] == 2
+    assert data["host_available_kib_before"] == 99 and data["host_available_kib_after"] == 98
     assert data["host_memory_psi_some_us"] == 1 and data["host_memory_psi_full_us"] == 0
     assert data["host_pgmajfault"] == data["host_pswpin"] == data["host_pswpout"] == 1
     assert data["host_disk_read_bytes"] == 512 and data["host_disk_write_bytes"] == 1024

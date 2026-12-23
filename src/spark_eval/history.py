@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import quality
+from . import efficiency, quality
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -15,6 +15,7 @@ from .workloads import speed_plan, speed_request
 PI_COLUMNS = {
     "input_tokens": "In",
     "output_tokens": "Out",
+    "reasoning_tokens": "Reason",
     "agent_tps": "Output/wall tok/s",
     "startup_s": "Start s",
     "first_visible_s": "Visible s",
@@ -29,6 +30,7 @@ PI_COLUMNS = {
 STREAM_COLUMNS = {
     "input_tokens": "In",
     "output_tokens": "Out",
+    "reasoning_tokens": "Reason",
     "ttft_s": "TTFT s",
     "visible_s": "Visible s",
     "tool_s": "Actionable s",
@@ -88,6 +90,21 @@ def finish(root: Path, r: Run):
     (root / ".local" / "running" / f"{r.id}.json").unlink(missing_ok=True)
 
 
+def incidents(r: Run) -> list[str]:
+    return [
+        k
+        for k in (
+            "engine_restarted",
+            "service_restarted",
+            "service_oom",
+            "service_oom_kill",
+            "service_oom_result_max",
+            "service_inactive",
+        )
+        if r.machine.get(k)
+    ]
+
+
 def eligibility(r: Run) -> list[str]:
     reasons = []
     if r.protocol != VERSION:
@@ -102,6 +119,7 @@ def eligibility(r: Run) -> list[str]:
         reasons.append("incomplete campaign or warmup")
     if r.conflicts:
         reasons.append("profile conflicts")
+    reasons.extend(incidents(r))
     for key in (*CRITICAL, "model", "operator_source"):
         if r.evidence.get(key) in (None, "", "unknown"):
             reasons.append("unverified " + key)
@@ -190,7 +208,10 @@ def reference(root: Path, r: Run, engine: bool) -> Run | None:
         return None
     record = json.loads(path.read_text())[-1]
     ref = read(root, record["id"])
-    if digest(ref.model_dump()) != record["hash"]:
+    if (
+        digest(ref.model_dump()) != record["hash"]
+        and digest(ref.model_dump(exclude_unset=True)) != record["hash"]
+    ):
         raise ValueError("baseline evidence was modified")
     return ref
 
@@ -246,6 +267,15 @@ def report(r: Run) -> str:
         cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
+    if pi or r.protocol.startswith(("single-", "context-curve", "legacy-dec")):
+        out.extend(["", efficiency.summary(r)])
+    if r.parent:
+        out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
+    if r.machine.get("telemetry_version"):
+        from .telemetry import summary as telemetry_summary
+
+        if data := telemetry_summary(r):
+            out.extend(["", data])
     if pi:
         out.append(
             "\nTime from Pi launch. Overlapping tool durations are summed. Validation runs separately."
@@ -389,10 +419,23 @@ def compare(x: Run, y: Run) -> str:
         [f"- {k} · {fmt(da.get(k))} → {fmt(db.get(k))}" for k in changes]
         or ["No recorded changes."]
     )
+    for label, run in (("A", x), ("B", y)):
+        warnings = incidents(run) + [
+            k
+            for k in ("engine_counter_reset", "engine_unreachable", "service_counter_reset")
+            if run.machine.get(k)
+        ]
+        if warnings:
+            out.append(label + " reliability warnings — " + ", ".join(warnings))
     if x.conflicts or y.conflicts:
         out.append("Profile conflicts — exploratory comparison only.")
     if x.protocol == y.protocol and x.protocol not in (VERSION, "stability-v1"):
         out.extend(["", quality.paired(x, y, pairs)])
+        if (
+            x.protocol.startswith(("legacy-dec", "single-", "context-curve"))
+            or x.settings.get("timing") == "pi-json-v1"
+        ):
+            out.extend(["", efficiency.paired(x, y, pairs)])
     out += [
         "",
         f"Matched {len(pairs)} cases. Missing A/B {len(x.attempts) - len(pairs)}/{len(y.attempts) - len(pairs)}.",

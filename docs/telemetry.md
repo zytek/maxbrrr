@@ -12,7 +12,7 @@ The monitor reads once at each boundary, then approximately every five seconds b
 
 | Engine and read-only route | Speculative accounting | Other evidence where exported |
 |---|---|---|
-| vLLM `/metrics` | `accepted_per_drafted` uses drafted tokens. Mean acceptance length includes the bonus token, `1 + accepted / draft_rounds`. Per-position acceptance uses all draft rounds, even when verification depths vary. Verified counts are separate. | Prefix hit and query tokens, cached and generated tokens, KV occupancy fraction, queue and running maxima, preemptions, sums of request prefill and decode seconds |
+| vLLM `/metrics` | `accepted_per_drafted` uses drafted tokens. Mean acceptance length includes the bonus token, `1 + accepted / draft_rounds`. Per-position acceptance uses drafts at that position. Per-round yield separately uses all rounds. Verified counts are separate. | Prefix hit and query tokens, cached and generated tokens, KV occupancy fraction, queue and running maxima, preemptions, sums of request prefill and decode seconds |
 | ninfer `/metrics` | Proposed candidates precede narrowing. Verified tokens are drafts evaluated by the target. Accepted drafts and committed drafts can differ at stops. Per-position acceptance uses attempts at that position. Decode tokens per row-round uses all decode rows, including ordinary decode. | Checkpoint-reused and computed prefill tokens, generation and decode counters, KV page groups, queue, preemptions, accumulated execution exposure by phase |
 | Hibana `/get_server_info` | `spec_stats` reports accepted and proposed tokens before stop truncation. Emitted tokens per batch round uses actual emissions, potentially from several rows. | Scheduler prefill and decode tokens, retractions, queue, radix hits and misses, cached token occupancy |
 | SGLang `/metrics` | Latest exported acceptance length and rate gauges where enabled. Rounded interval values cannot establish proposed counts or rounds. | Prompt and generation counters, queue, token usage and cache hit gauges where enabled |
@@ -29,7 +29,7 @@ For vLLM, the monitor sums printed accepted, drafted and verified counts. It rec
 
 ## GB10 and local service pressure
 
-- `host_available_kib_min` is the minimum sampled Linux MemAvailable on the evaluator host. On shared-memory systems, report this alongside GPU observations. It includes pressure from unrelated work.
+- `host_available_kib_min` is the minimum sampled Linux MemAvailable alongside boundary readings `host_available_kib_before` and `host_available_kib_after` on the evaluator host. On shared-memory systems, report this alongside GPU observations. It includes pressure from unrelated work.
 - Peak swap used is in KiB. `pswpin` and `pswpout` count pages. `pgmajfault` and `oom_kill` are system-wide event counts. Memory and I/O pressure stall information uses differences in `some` and `full` totals in microseconds.
 - Disk bytes use 512-byte sectors from whole NVMe, sd, vd and MMC devices in `/proc/diskstats`. Partitions and device-mapper layers are excluded.
 - `service_sampled_bytes_max` and `service_swap_bytes_max` are sampled cgroup maxima. `service_lifetime_peak_bytes_max` can include work before the run. Service OOM and OOM-kill counts come from `memory.events` when available at both boundaries. The systemd OOM result flag can survive cgroup removal. An inactive state and an unavailable unit query are reported separately.

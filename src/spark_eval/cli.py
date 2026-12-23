@@ -1,4 +1,4 @@
-"""Client-only commands. Only inspect, record and run contact an endpoint."""
+"""Client-only commands. Only inspect, record, sweep and run contact an endpoint."""
 
 import asyncio
 import json
@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 
-from . import config, history, sessions, tasks, workloads
+from . import config, history, sessions, single, tasks, workloads
 from .domain import Run, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
@@ -62,6 +62,13 @@ async def execute(
     trials=None,
     seconds=None,
     retry=None,
+    telemetry=False,
+    service=None,
+    engine_log=None,
+    limit=8192,
+    sizes=None,
+    level=None,
+    sweeping=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
     speed = suite in ("speed", "stability")
@@ -76,10 +83,37 @@ async def execute(
         intended["usage"] = (
             "openai-completion" if suite in ("speed", "agent-probe", "stability") else "pi-message"
         )
+        if suite in single.SUITES:
+            requested = level or p.reasoning
+            mapped = single.effort(p, requested)
+            known = any(
+                q in p.model.lower().replace("-", "").replace(".", "") for q in ("qwen4", "qwen38")
+            )
+            if not mapped and sweeping and level:
+                return None
+            if not mapped and (level or (known and p.engine != "generic")):
+                fail("Unsupported reasoning level for this engine and model.")
+            intended.update(
+                timing="sse-read-v1",
+                usage="openai-completion",
+                grader="python-v2",
+                reasoning=requested,
+                mapped_effort=mapped or requested,
+                mapping="known" if mapped else "unverified",
+                limit=limit,
+            )
+            if suite == "context-curve":
+                intended["sizes_k"] = ",".join(
+                    str(int(n)) for n in (sizes or single.DEFAULT_SIZES).split(",")
+                )
         if suite in (*tasks.SUITES, "task", "sessions", "diagnostic"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
+        if telemetry or service or engine_log:
+            intended.update(
+                telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
+            )
         problems = config.conflicts(p, intended, observed)
         if suite is None:
             typer.echo(
@@ -123,6 +157,8 @@ async def execute(
             ]
             if any(a.fixture != losses[a.case] for a in attempts):
                 fail("Diagnostic case has changed.")
+        elif suite in single.SUITES:
+            attempts = single.plan(suite, trials or 1, limit, sizes)
         elif suite == "stability":
             intended.update(concurrency=2, budget_s=seconds or 600)
             attempts = []
@@ -160,18 +196,30 @@ async def execute(
         save()
         start = time.perf_counter()
         try:
-            if suite == "stability":
-                from .stability import stability
+            from contextlib import AsyncExitStack
 
-                await stability(r, http, p, timeout, save, seconds or 600)
-            elif suite == "sessions":
-                await sessions.run(root, r, p, timeout, save)
-            elif speed:
-                await workloads.speed(r, http, p, timeout, save)
-            elif suite == "agent-probe":
-                await workloads.probe(r, http, p, timeout, save)
-            else:
-                await tasks.agent(root, r, p, timeout, save)
+            async with AsyncExitStack() as stack:
+                if telemetry or service or engine_log:
+                    from .telemetry import monitor
+
+                    await stack.enter_async_context(monitor(r, http, p, service, engine_log))
+                start = time.perf_counter()
+                if suite in single.SUITES:
+                    await single.run(root, r, http, p, timeout, save)
+                elif suite == "stability":
+                    from .stability import stability
+
+                    await stability(r, http, p, timeout, save, seconds or 600)
+                elif suite == "sessions":
+                    await sessions.run(root, r, p, timeout, save)
+                elif speed:
+                    await workloads.speed(r, http, p, timeout, save)
+                elif suite == "agent-probe":
+                    await workloads.probe(r, http, p, timeout, save)
+                else:
+                    await tasks.agent(root, r, p, timeout, save)
+                if r.duration_s is None:
+                    r.duration_s = time.perf_counter() - start
         except BaseException:
             r.interrupted = True
             raise
@@ -179,14 +227,18 @@ async def execute(
             if r.duration_s is None:
                 r.duration_s = time.perf_counter() - start
             history.finish(root, r)
+        if sweeping:
+            return r
         display(history.report(r))
-        if not r.attempts or any(a.status != "pass" for a in r.attempts):
+        if not r.attempts or any(a.status != "pass" for a in r.attempts) or history.incidents(r):
+            raise typer.Exit(1)
+        if suite in single.SUITES and r.conflicts:
             raise typer.Exit(1)
 
 
-def dispatch(*args):
+def dispatch(*args, **kwargs):
     try:
-        asyncio.run(execute(*args))
+        return asyncio.run(execute(*args, **kwargs))
     except (ValueError, KeyError, OSError) as exc:
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
@@ -231,14 +283,23 @@ def run(
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     parent: str | None = typer.Option(None, help="Link a rerun to its original run ID"),
     trials: int | None = typer.Option(
-        None, min=1, max=20, help="Pi workload repetitions, confirmation needs at least two"
+        None, min=1, max=20, help="Workload repetitions, confirmation needs at least two"
     ),
     seconds: int | None = typer.Option(
         None, min=1, max=86400, help="Stability duration, default 600"
     ),
+    limit: int | None = typer.Option(None, min=1, max=131072),
+    sizes: str | None = typer.Option(None, help="Comma-separated input targets in Ki tokens"),
+    telemetry: bool = False,
+    service: str | None = None,
+    engine_log: Path | None = None,
 ):
-    """Run speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full or confirmation."""
-    coding = suite in (*tasks.SUITES, "task")
+    """Run speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
+        fail("--sizes applies to context-curve and --limit to standalone suites only.")
+    if suite == "single-repair":
+        suite = "single-repair-quick"
+    coding = suite in (*tasks.SUITES, "task", *single.SUITES)
     if (not coding and suite not in ("speed", "agent-probe", "sessions", "stability")) or (
         suite == "task"
     ) != bool(task):
@@ -264,6 +325,11 @@ def run(
         parent,
         trials,
         seconds,
+        telemetry=telemetry,
+        service=service,
+        engine_log=engine_log,
+        limit=limit or 8192,
+        sizes=sizes,
     )
 
 
@@ -423,3 +489,130 @@ def recheck(
         None,
         (original, losses),
     )
+
+
+@app.command("import")
+def import_reports(ctx: typer.Context, kind: str, source: Path = typer.Option(...)):
+    """Import December legacy-vllm envelopes and retain matched answers privately."""
+    from .legacy import import_legacy
+
+    if kind != "legacy-vllm":
+        fail("Supported import format is legacy-vllm.")
+    try:
+        for r in import_legacy(ctx.obj, source):
+            typer.echo(history.summary(r))
+    except (ValueError, OSError, KeyError):
+        fail("Invalid or conflicting December archive.")
+
+
+@app.command()
+def regrade(ctx: typer.Context, id: str, grader: str = "python-v2"):
+    """Regrade a standalone run or all original December imports offline."""
+    from . import grading
+
+    root = ctx.obj
+    if grader != grading.VERSION:
+        fail("Unsupported grader.")
+    try:
+        originals = (
+            [
+                history.read(root, path.stem)
+                for path in sorted((root / "results").glob("legacy-dec-*.json"))
+            ]
+            if id == "all"
+            else [history.read(root, id)]
+        )
+        if not originals:
+            fail("No matching records.")
+        results = []
+        for original in originals:
+            r = asyncio.run(grading.regrade(root, original))
+            results.append(r)
+            typer.echo(history.summary(r))
+        if id == "all":
+            from .efficiency import archive
+
+            report = archive(results)
+            history.atomic(root / "reports" / f"archive-{results[0].id}.md", report, create=True)
+            display(report)
+        else:
+            display(history.report(results[0]))
+        if any(a.status == "error" for r in results for a in r.attempts):
+            raise typer.Exit(1)
+    except (ValueError, OSError, KeyError):
+        fail("Missing or unsupported record, fixture or answer archive.")
+
+
+@app.command()
+def sweep(
+    ctx: typer.Context,
+    axis: str,
+    profile: str = typer.Option(...),
+    suite: str = "single-repair-quick",
+    levels: str | None = None,
+    limits: str | None = None,
+    timeout: float = typer.Option(600, min=0.01, max=7200),
+    trials: int = typer.Option(1, min=1, max=20),
+    telemetry: bool = False,
+    service: str | None = None,
+    engine_log: Path | None = None,
+    evidence: Evidence = None,
+):
+    """Repeat one standalone suite, varying reasoning effort or completion budget."""
+    from . import efficiency
+    from .domain import identifier
+
+    if (
+        axis not in ("reasoning", "budget")
+        or suite not in single.SUITES
+        or (levels and axis != "reasoning")
+        or (limits and axis != "budget")
+    ):
+        fail("Use reasoning --levels or budget --limits with a standalone suite.")
+    if suite == "single-repair":
+        suite = "single-repair-quick"
+    points = (
+        (levels or "off,low,high,xhigh").split(",")
+        if axis == "reasoning"
+        else (limits or "2048,4096,8192,16384").split(",")
+    )
+    if (
+        len(set(points)) != len(points)
+        or len(points) > 20
+        or any(
+            (
+                v not in ("off", "low", "medium", "high", "xhigh")
+                if axis == "reasoning"
+                else not v.isdecimal() or len(v) > 6 or not 1 <= int(v) <= 131072
+            )
+            for v in points
+        )
+    ):
+        fail("Invalid or duplicate sweep points.")
+    results = []
+    for point in points:
+        r = dispatch(
+            ctx.obj,
+            profile,
+            None,
+            None,
+            evidence,
+            suite,
+            timeout=timeout,
+            trials=trials,
+            telemetry=telemetry,
+            service=service,
+            engine_log=engine_log,
+            level=point if axis == "reasoning" else None,
+            limit=int(point) if axis == "budget" else 8192,
+            sweeping=True,
+        )
+        results.append(r)
+    report = efficiency.sweep(axis, points, results)
+    history.atomic(ctx.obj / "reports" / f"sweep-{identifier()}.md", report, create=True)
+    display(report)
+    if any(
+        not r or r.conflicts or history.incidents(r) or any(a.status != "pass" for a in r.attempts)
+        for r in results
+    ):
+        raise typer.Exit(1)

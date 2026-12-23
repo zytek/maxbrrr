@@ -53,6 +53,9 @@ class Attempt(Record):
     finish: Label | None = None
     metrics: Metrics = Field(default_factory=dict)
     checks: dict[Label, bool] = Field(default_factory=dict)
+    answer_hash: str | None = None
+    family: Label | None = None
+    outcomes: dict[Label, Label] = Field(default_factory=dict)
     flags: list[Label] = Field(default_factory=list)
 
     @property

@@ -2,7 +2,7 @@
 
 import pytest
 
-from spark_eval import sandbox
+from spark_eval import grading
 from spark_eval.extra_repairs import EXTRA
 
 REFERENCE = {
@@ -190,20 +190,10 @@ def with_handles(factories, use):
 
 
 @pytest.mark.parametrize("name", REFERENCE)
-async def test_extra_repair(tmp_path, name):
+async def test_extra_repair(name):
     assert list(EXTRA) == list(REFERENCE)
     prompt, checks = EXTRA[name]
     _, broken = prompt.split("\n\n", 1)
 
-    async def grade(code):
-        script = code + "\n" + checks
-        result = await sandbox.run(
-            tmp_path, ["python3", "-I", "-S", "-c", script], timeout=5, discard=True
-        )
-        assert not result.timed_out and not result.truncated, result
-        return result
-
-    original = await grade(broken)
-    assert original.returncode == 1 and b"AssertionError" in original.stderr, original
-    repaired = await grade(REFERENCE[name])
-    assert repaired.returncode == 0, repaired
+    assert (await grading.execute(broken, checks))[0] == "assertion"
+    assert (await grading.execute(REFERENCE[name], checks))[0] == "pass"

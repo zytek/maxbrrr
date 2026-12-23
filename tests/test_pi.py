@@ -12,7 +12,8 @@ from spark_eval import _pi_child, pi, sandbox
 
 
 @pytest.mark.parametrize(
-    ("reasoning", "limited"), [("off", False), ("high", False), ("medium", True)]
+    ("reasoning", "limited"),
+    [("off", False), ("high", False), ("medium", True), ("low", False), ("xhigh", False)],
 )
 async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limited):
     if limited:
