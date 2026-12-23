@@ -1,1 +1,15 @@
-{"language":"typescript","editable":["config.ts"]}
+{
+  "language": "typescript",
+  "editable": [
+    "config.ts"
+  ],
+  "checks": [
+    "existing_tests",
+    "exported_types",
+    "explicit_flags",
+    "explicit_profile",
+    "inherited_values",
+    "unknown_profile",
+    "fresh_defaults"
+  ]
+}

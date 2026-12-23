@@ -91,15 +91,27 @@ func TestBlockedOutput(t *testing.T) {
 """
 
 
-def tests(files):
-    status, output = run(files, "go", "test", "-json", "-count=1", "-timeout=5s", ".")
+def tests(files, *, original=False):
+    # On the original worker run just the requested regression. The timeout
+    # applies to the test binary, excluding the cold build and unrelated tests.
+    flags = ["-run=^TestRegression$", "-timeout=2s"] if original else ["-timeout=5s"]
+    status, output = run(files, "go", "test", "-json", "-count=1", *flags, ".")
     outcomes = {}
     for line in output.splitlines():
         try:
             event = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        if isinstance(event, dict) and isinstance(event.get("Test"), str):
+        if not isinstance(event, dict):
+            continue
+        if original and str(event.get("Output", "")).startswith(("panic:", "fatal error:")):
+            # Go may report a failed test before printing a panic or a suite timeout.
+            return status, {}
+        if isinstance(event.get("Test"), str):
+            if original and event.get("Action") == "fail":
+                elapsed = event.get("Elapsed")
+                if type(elapsed) not in (int, float) or not 0 <= elapsed <= 2:
+                    continue
             outcomes[event["Test"]] = event.get("Action")
     return status, outcomes
 
@@ -118,7 +130,7 @@ red_green = False
 if extra:
     candidate = {**base, "regression_test.go": extra}
     green, fixed = tests(candidate)
-    red, broken = tests({**candidate, "worker.go": original})
+    red, broken = tests({**candidate, "worker.go": original}, original=True)
     red_green = (
         green == 0
         and fixed.get("TestRegression") == "pass"

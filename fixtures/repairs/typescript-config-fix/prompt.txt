@@ -7,6 +7,7 @@ the command line, then the named profile, then project defaults, then
 the built-in defaults. Missing profiles are fine. Only undefined counts
 as absent, so false, 0 and the empty string are all explicit choices.
 
-Preserve the exported API. Each call must return a fresh options object
-without mutating the inputs or changing the defaults used in future calls.
+Preserve the exported API, including the Options and Project types. Each
+call must return a fresh options object without mutating the inputs or
+changing the defaults used in future calls.
 Check your fix with node test_config.ts using native TypeScript support.

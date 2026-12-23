@@ -1,1 +1,15 @@
-{"language":"go","editable":["worker.go","regression_test.go"]}
+{
+  "language": "go",
+  "editable": [
+    "worker.go",
+    "regression_test.go"
+  ],
+  "checks": [
+    "existing_tests",
+    "canceled_before_start",
+    "idle_input",
+    "blocked_output",
+    "suite_exit",
+    "regression_test"
+  ]
+}
