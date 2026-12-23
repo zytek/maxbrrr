@@ -1,0 +1,178 @@
+import hashlib
+
+import httpx
+import pytest
+
+from spark_eval import config, history, tasks, workloads
+from spark_eval.domain import Attempt, Run
+from spark_eval.stream import Response
+
+
+def candidate():
+    cases = workloads.speed_plan()
+    for a in cases:
+        a.status = "pass"
+        a.checks = {"ok": True}
+        a.fixture = "case"
+        a.finish = "stop"
+        a.metrics = {
+            "input_tokens": a.target,
+            "output_tokens": a.cap,
+            "elapsed_s": 5.0,
+            "decode_tps": 100.0,
+            "e2e_tps": 90.0,
+            "ttft_s": 0.25,
+            "tool_s": 0.35,
+            "visible_s": 0.3,
+        }
+    return Run(
+        profile="test",
+        engine="generic",
+        model="model",
+        evaluator="test",
+        protocol="speed-v1",
+        settings={"concurrency": 1, "timeout_s": 60},
+        evidence={k: "known" for k in (*config.CRITICAL, "model")},
+        warmup=Attempt(case="warmup", status="pass"),
+        attempts=cases,
+        ended="2026-01-01",
+        duration_s=50.0,
+    )
+
+
+def test_matrix_and_marker_scope():
+    plan = workloads.speed_plan()
+    assert len(plan) == 10
+    assert sum(a.cap for a in plan) == 4608
+    first = workloads.speed_request(plan[5], "v1")["messages"][0]["content"]
+    second = workloads.speed_request(plan[6], "v1")["messages"][0]["content"]
+    assert first != second and first[:50000] == second[:50000]
+    assert not workloads.speed_request(plan[5], "v2")["messages"][0]["content"].startswith(
+        first[:10]
+    )
+
+
+async def test_discovery_only_exports_safe_settings():
+    p = config.Profile(url="http://test/v1", model="auto", engine="ninfer", context=262144)
+
+    def server(req):
+        if req.url.path == "/v1/models":
+            return httpx.Response(
+                200, json={"data": [{"id": "alias", "max_model_len": 131072, "secret": "omit"}]}
+            )
+        assert req.url.path == "/monitor/info"
+        return httpx.Response(200, json={"version": "abc", "path": "/home/secret"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(server)) as client:
+        obs = await config.discover(client, p)
+        assert p.model == "alias"
+        assert obs == {
+            "model": "alias",
+            "context": 131072,
+            "runtime_version": "abc",
+            "runtime_info": True,
+        }
+        assert config.conflicts(p, config.settings(p, True, 60), obs) == ["context"]
+        p.model = "other"
+        with pytest.raises(ValueError, match="model mismatch"):
+            await config.discover(client, p)
+
+
+def test_runtime_snapshot(tmp_path):
+    p = config.Profile(url="http://test/v1", model="alias")
+    path = tmp_path / "proof.toml"
+    log = tmp_path / "local.log"
+    log.write_text("private")
+    path.write_text(
+        f'model="alias"\nengine="generic"\nsource="local.log"\nsource_sha256="{hashlib.sha256(log.read_bytes()).hexdigest()}"\nweights="rev"\n'
+    )
+    obs = {}
+    config.attest(path, p, obs)
+    assert obs["weights"] == "rev" and "private" not in str(obs)
+    log.write_text("different")
+    with pytest.raises(ValueError, match="changed"):
+        config.attest(path, p, obs)
+
+
+def test_immutable_records_and_baseline(tmp_path):
+    a = candidate()
+    history.checkpoint(tmp_path, a)
+    history.finish(tmp_path, a)
+    assert history.read(tmp_path, a.id) == a
+    assert not list((tmp_path / ".local/running").iterdir())
+    assert history.reference(tmp_path, a, False) is None
+    assert history.promote(tmp_path, a, False) is None
+    assert history.reference(tmp_path, a, True) is None
+    b = candidate()
+    history.finish(tmp_path, b)
+    assert history.promote(tmp_path, b, False) == a.id
+    assert history.reference(tmp_path, b, False) == b
+    with pytest.raises(FileExistsError):
+        history.finish(tmp_path, a)
+    (tmp_path / "results" / (b.id + ".json")).write_text(
+        b.model_copy(update={"evaluator": "changed"}).model_dump_json()
+    )
+    with pytest.raises(ValueError, match="modified"):
+        history.reference(tmp_path, b, False)
+    with pytest.raises(ValueError):
+        history.read(tmp_path, "../../etc")
+
+
+def test_promotion_gates():
+    a = candidate()
+    assert not history.eligibility(a)
+    for mutation in [
+        lambda r: r.evidence.pop("weights"),
+        lambda r: r.conflicts.append("model"),
+        lambda r: r.attempts.pop(),
+        lambda r: r.attempts[0].checks.update(ok=False),
+        lambda r: r.attempts[0].metrics.pop("ttft_s"),
+        lambda r: r.attempts[-1].metrics.pop("tool_s"),
+        lambda r: r.attempts[0].flags.append("off_target"),
+    ]:
+        b = a.model_copy(deep=True)
+        mutation(b)
+        assert history.eligibility(b)
+
+
+def test_compare_excludes_mismatches_and_buffered_decode():
+    a, b = candidate(), candidate()
+    b.attempts[0].metrics.update(decode_tps=90, ttft_s=0.30)
+    b.attempts[1].status = "fail"
+    b.attempts[2].metrics.update(decode_tps=None, estimated_tps=51100)
+    b.attempts[3].finish = "length"
+    b.attempts[4].fixture = "x"
+    report = history.compare(a, b)
+    assert "-10.0% candidate" in report and "+20.0% warning" in report
+    assert "new failure" in report and "51100" not in report
+    assert "Matched 9" in report
+    assert "| edit.1 | pass → pass | decode_tps | 100 | 100 | — |" in report
+    b.protocol = "other"
+    assert not history.matched(a, b)
+
+
+def test_interrupted(tmp_path):
+    a = candidate()
+    a.interrupted = True
+    a.attempts[3].status = "running"
+    history.finish(tmp_path, a)
+    assert history.read(tmp_path, a.id).attempts[3].status == "interrupted"
+    assert history.eligibility(a)
+
+
+def test_workspace_transfer(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    (src / "ok").write_text("before")
+    (work / "ok").write_text("after")
+    assert tasks.collect(src, work, ["ok"]) == ({"ok": "after"}, True)
+    (work / "bad").symlink_to("/etc/hosts")
+    assert tasks.collect(src, work, ["ok", "bad"]) == ({"ok": "after"}, False)
+
+
+def test_thinking_in_speed_rejected():
+    a = workloads.speed_plan()[0]
+    workloads.score_speed(a, Response(text="yes", reasoning="thinking", finish="stop"))
+    assert a.status == "fail"
