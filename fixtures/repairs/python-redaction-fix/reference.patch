@@ -1,8 +1,6 @@
 --- a/scrub.py
 +++ b/scrub.py
-@@ -2,6 +2,13 @@
- 
- 
+@@ -4,4 +4,11 @@
  def scrub(value):
 -    if not isinstance(value, dict):
 -        return value
