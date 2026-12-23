@@ -63,7 +63,11 @@ def _request(raw: bytes, fixed: dict) -> dict:
         raise ValueError
     request = fixed.copy()
     messages = body["messages"]
+    if not isinstance(messages, list) or not messages:
+        raise ValueError
     for msg in messages:
+        if msg["role"] not in ("system", "user", "assistant", "tool"):
+            raise ValueError
         content = msg.get("content")
         if isinstance(content, list):
             if any(
@@ -104,19 +108,17 @@ async def _bridge(listener: socket.socket, http: httpx.AsyncClient, url: str, fi
                     writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
                     await writer.drain()
                 writer.write(b"0\r\n\r\n")
-        except (
-            ValueError,
-            TypeError,
-            KeyError,
-            AttributeError,
-            RecursionError,
-            httpx.HTTPError,
-            OSError,
-            EOFError,
-        ):
+        except httpx.HTTPStatusError:
+            return "pi_http"
+        except (httpx.HTTPError, OSError, EOFError):
+            return "pi_transport"
+        except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
+            return "pi_request"
+        finally:
+            # Give Pi an opaque non-retryable response. If streaming has begun,
+            # closing without the final zero chunk marks the stream incomplete.
             if not started:
                 writer.write(b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n")
-        finally:
             writer.close()
 
 
@@ -154,10 +156,14 @@ def _usage(rows: list[dict]) -> Metrics:
     }
 
 
-def _summarize(result: sandbox.Result, start: int, elapsed: float) -> PiResult:
+def _summarize(
+    result: sandbox.Result, start: int, elapsed: float, bridge_error: str | None = None
+) -> PiResult:
     """Use final assistant messages, never cumulative deltas, turn_end or agent_end copies."""
     metrics: Metrics = {
         "exit_s": elapsed,
+        "input_tokens": None,
+        "output_tokens": None,
         "tool_calls": 0,
         "tool_errors": 0,
         "tool_s": 0.0,
@@ -201,6 +207,7 @@ def _summarize(result: sandbox.Result, start: int, elapsed: float) -> PiResult:
                 last = event["message"]
                 rows.append(last.get("usage") or {})
                 answer = "".join(p["text"] for p in last["content"] if p["type"] == "text")
+                answer = answer.encode(errors="replace").decode()
             elif kind == "tool_execution_start":
                 metrics.setdefault("first_tool_start_s", t)
                 active[event["toolCallId"]] = t
@@ -245,8 +252,13 @@ def _summarize(result: sandbox.Result, start: int, elapsed: float) -> PiResult:
         error = "pi_timeout"
     elif result.truncated:
         error = "pi_truncated"
+    elif bridge_error:
+        error = bridge_error
     elif result.returncode:
-        error = "pi_process" if not rows or not error else error
+        if "startup_s" not in metrics:
+            error = "pi_setup"
+        elif not rows or not error:
+            error = "pi_process"
     return PiResult(error, metrics, answer, trace)
 
 
@@ -308,6 +320,7 @@ async def run_pi(
                 elapsed = (time.monotonic_ns() - start) / 1e9
             finally:
                 bridge.cancel()
+                bridge_error = None
                 with suppress(asyncio.CancelledError):
-                    await bridge
-    return _summarize(result, start, elapsed)
+                    bridge_error = await bridge
+    return _summarize(result, start, elapsed, bridge_error)

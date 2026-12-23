@@ -139,7 +139,7 @@ async def test_redirect_is_never_followed(tmp_path):
             tmp_path, "hello", url=url, model="mock", context=131072, reasoning="medium", timeout=15
         )
     assert paths == [b"/v1/chat/completions"]
-    assert result.error == "pi_model"
+    assert result.error == "pi_http"
     assert b"private-server-error" not in result.trace
 
 
@@ -161,6 +161,7 @@ def test_untrusted_input_is_rebuilt():
 
 def test_requires_settlement_and_successful_exit():
     out = (
+        b'1\t{"type":"session"}\n'
         b'10\t{"type":"message_end","message":{"role":"assistant","stopReason":"stop",'
         b'"content":[{"type":"text","text":"ok"}],"usage":{"input":0,"output":0}}}\n'
         b'11\t{"type":"agent_end","willRetry":true}\n'
