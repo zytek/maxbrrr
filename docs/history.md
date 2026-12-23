@@ -36,7 +36,7 @@ Start each selected task once. When a formerly passing task fails, schedule two 
 
 ## Proposed storage and comparison
 
-- Commit compact manifests, sanitized per-case records and named baseline references in Git. Keep bulky raw traces, telemetry, generated patches and sandbox output local with a documented retention policy. A report should remain readable if those files expire. Terminal and Markdown reports share the same saved JSON evidence. A later offline HTML viewer should consume it without rerunning the benchmark.
+- Commit compact manifests, sanitized per-case records and named baseline references in Git. Keep bulky raw traces, telemetry, generated patches and sandbox output local with a documented retention policy. A report should remain readable if those files expire. Terminal and Markdown reports share the same saved JSON evidence. The [offline HTML viewer](viewer.md) consumes it without rerunning the benchmark.
 - Preserve each attempt. A rerun gets a new identity linked to the earlier attempt. Mark incomplete campaigns and display missing cases. Never rewrite a failing attempt into a success after retrying.
 - Select an explicit reference per use case, such as interactive Pi or four-agent work. Preserve the previous reference when a human promotes a replacement. Engine upgrades, weights and parameter changes are comparison dimensions.
 - Match on task, grader, protocol, limits, concurrency, cache state and trial where meaningful. Show every changed dimension before a delta. Multiple changed settings permit a whole-setup comparison but cannot isolate one cause.

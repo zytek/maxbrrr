@@ -1,12 +1,20 @@
 # spark-eval
 
-Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
+Which setup finishes Pi coding work fastest on this machine, and what gets worse when we change it?
 
 **Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. A [one-model live validation](docs/concurrency.md#live-validation-on-23-december-2026) exercised vLLM and Pi. These checks are excluded from engine rankings.
 
 Every run records [hardware and software inventory](docs/systems.md). Use `uv run spark-eval machine` to inspect it. The [concurrency guide](docs/concurrency.md) covers foreground latency, Pi queues and compaction.
 
 The [December archive](reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 historical configurations regraded offline. Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
+
+## Open a comparison
+
+This example uses two checked-in Qwen4 runs from the December archive. Open the printed HTML file locally to compare losses, wall time and token rates.
+
+```sh
+uv run spark-eval html 20261223T193958Z-11f02c8a2f0e 20261223T194000Z-2cecd27938e5
+```
 
 ## Start offline
 
@@ -32,6 +40,9 @@ The evaluator never starts or replaces a server. Measurements need an idle machi
 
 | I want to… | Read |
 |---|---|
+| Graph one run or compare two from saved JSON | [Offline HTML reports](docs/viewer.md) |
+| Capture a real bug from a local Git project | [Private repair capture](docs/capture.md) |
+| Request an optional second opinion on a Pi result | [Blinded Codex review](docs/judge.md) |
 | Walk through a comparison and see the first milestone | [Implementation plan](docs/implementation.md) |
 | Decide what belongs in the first version | [Design and decision tree](docs/design.md) |
 | See what a short run or a Pi task would measure | [Workloads and scoring](docs/workloads.md) |

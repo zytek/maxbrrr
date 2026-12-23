@@ -22,6 +22,7 @@ from . import (
     single,
     tasks,
     upstream,
+    viewer,
     workloads,
 )
 from .domain import Run, safe_alias
@@ -29,6 +30,7 @@ from .domain import Run, safe_alias
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
+viewer.register(app)
 judge.register(app)
 capture.register(app)
 upstream.register(app)

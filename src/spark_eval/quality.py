@@ -41,6 +41,19 @@ def outcomes(r: Run) -> str:
     return "\n".join(out)
 
 
+def wall_change(timed: list[tuple[Attempt, Attempt]]) -> str | None:
+    ratios = [
+        float(b.metrics["elapsed_s"] or 0) / float(a.metrics["elapsed_s"] or 1)
+        for a, b in timed
+        if a.status == b.status == "pass"
+        and a.metrics.get("elapsed_s")
+        and b.metrics.get("elapsed_s")
+    ]
+    if ratios:
+        return f"Paired successful wall-time change, n={len(ratios)} · median {median(ratios) - 1:+.1%} · range {min(ratios) - 1:+.1%} to {max(ratios) - 1:+.1%}."
+    return None
+
+
 def paired(
     x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]], timed: list[tuple[Attempt, Attempt]]
 ) -> str:
@@ -62,17 +75,8 @@ def paired(
         out.append("Gained — " + ", ".join(sorted(set(wins))))
     if losses:
         out.append("Lost — " + ", ".join(sorted(set(losses))))
-    ratios = [
-        float(b.metrics["elapsed_s"] or 0) / float(a.metrics["elapsed_s"] or 1)
-        for a, b in timed
-        if a.status == b.status == "pass"
-        and a.metrics.get("elapsed_s")
-        and b.metrics.get("elapsed_s")
-    ]
-    if ratios:
-        out.append(
-            f"Paired successful wall-time change, n={len(ratios)} · median {median(ratios) - 1:+.1%} · range {min(ratios) - 1:+.1%} to {max(ratios) - 1:+.1%}."
-        )
+    if change := wall_change(timed):
+        out.append(change)
     incomplete = bool(
         not pairs
         or unresolved

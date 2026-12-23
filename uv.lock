@@ -361,6 +361,7 @@ source = { editable = "." }
 dependencies = [
     { name = "httpcore" },
     { name = "httpx" },
+    { name = "markdown-it-py" },
     { name = "pydantic" },
     { name = "rich" },
     { name = "typer" },
@@ -378,6 +379,7 @@ dev = [
 requires-dist = [
     { name = "httpcore", specifier = "==1.0.9" },
     { name = "httpx", specifier = ">=0.28,<0.29" },
+    { name = "markdown-it-py", specifier = ">=3,<5" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "rich", specifier = ">=13" },
     { name = "typer", specifier = ">=0.15" },

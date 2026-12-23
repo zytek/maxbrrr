@@ -107,3 +107,14 @@ uv run --offline pytest -q
 ```
 
 The slow tests use real language toolchains in isolation. Simulators bind ephemeral loopback ports. No test needs an inference server. See [development rules](../AGENTS.md).
+
+
+## Optional workflows
+
+| Command | Scope |
+|---|---|
+| [`capture`](capture.md) | Validate a local Git repair and add a private task. Explicitly select it with `run task`. |
+| [`judge`](judge.md) | Preview one blinded submission offline. Only the approved digest authorizes a Codex call. |
+| [`upstream run`](upstream.md#run-the-pinned-http-subset) | Contact a running NInfer endpoint for the adapted subset. |
+| [`upstream import`](upstream.md#import-native-evidence-offline) | Read a pinned native NInfer point or Hibana scorecard offline. |
+| [`html A [B]`](viewer.md) | Produce a standalone local report from saved results. |

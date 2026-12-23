@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. [M4 queues and compaction](concurrency.md) have offline coverage and a one-model live pilot. Full multi-engine validation, M5 and M6 remain planned.
+The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. [M4 queues and compaction](concurrency.md) have offline coverage and a one-model live pilot. M5 and M6 have offline coverage. Live validation across engines remains open.
 
 See the [implementation review](implementation-review.md) for fixes, compatibility boundaries and remaining validation.
 
@@ -44,6 +44,13 @@ spark-eval run confirmation --profile ninfer-qwen4 --trials 2
 | M4 | Scheduled C1/C2/C4 queues, foreground contention and long context | Verify overlap and separate loaded latency from unattended throughput. Use the [context curve](workloads.md#context-curve) and paired Pi trials to evaluate compaction thresholds. |
 | M5 | Optional Codex judging, upstream adapters and real-project capture | Reproduce a pinned [upstream check](upstream.md) separately and validate a captured case against its reference fix. |
 | M6 | Offline HTML comparison viewer | Open a comparison from sanitized history without the endpoint or private traces. |
+
+## M5 and M6 verification
+
+- [Private capture](capture.md) replayed a real spark-eval compaction fix. The base failed two expected checks and the reference passed all three in isolation. Keep private cases out of default suites.
+- [Codex review](judge.md) uses local previews and approval tied to each packet. Simulated responses exercised grading safeguards. No code was submitted to a judge during validation.
+- [Upstream checks](upstream.md#run-the-pinned-http-subset) used the installed NInfer prompts against an HTTP simulator and tested both native import schemas. Live upstream reproduction remains open.
+- [HTML reports](viewer.md) rendered all 48 archived and 10 local pilot records offline. The Qwen4 comparison was opened in Chrome at desktop and mobile widths. A public site and unattended scheduling are separate future work.
 
 ## M1 acceptance checks
 

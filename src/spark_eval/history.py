@@ -414,7 +414,16 @@ def report(r: Run) -> str:
 def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     if x.protocol != y.protocol or any(
         x.settings.get(k) != y.settings.get(k)
-        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s", "padding_k", "bridge")
+        for k in (
+            "concurrency",
+            "timeout_s",
+            "timing",
+            "usage",
+            "budget_s",
+            "padding_k",
+            "bridge",
+            "grader",
+        )
     ):
         return []
 
@@ -429,6 +438,50 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     return [(a, right[key(a)]) for a in x.attempts if key(a) in right]
 
 
+def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> dict[str, list[str]]:
+    """One timing policy for the CLI, Markdown and offline charts."""
+    invalid_queue = False
+    if x.protocol == y.protocol and x.protocol in (
+        "parallel-speed-v1",
+        "parallel-agent-v1",
+        "foreground-v1",
+    ):
+        from .parallel import valid_queue
+
+        invalid_queue = not (valid_queue(x) and valid_queue(y))
+
+    def issues(a: Attempt, b: Attempt) -> list[str]:
+        if invalid_queue:
+            return ["invalid_queue"]
+        if x.protocol.startswith(("legacy-dec", "single-", "context-curve")):
+            return pair_issues(a, b, variable_output=True)
+        if x.protocol in (VERSION, "stability-v1", "parallel-speed-v1", "foreground-v1"):
+            reasons = pair_issues(a, b)
+            if (
+                x.protocol == "stability-v1"
+                and a.case in ("short", "edit")
+                and not all(item.metrics.get("client_overlap_s") for item in (a, b))
+            ):
+                reasons.append("unconfirmed_overlap")
+            return reasons
+        return []
+
+    return {a.key: issues(a, b) for a, b in pairs}
+
+
+def dimensions(r: Run):
+    return {
+        **r.settings,
+        **{"observed." + k: v for k, v in r.evidence.items()},
+        "engine": r.engine,
+        "model": r.model,
+        "protocol": r.protocol,
+        "evaluator": r.evaluator,
+        "machine": r.machine.get("host_id"),
+        **{"machine." + k: v for k, v in inventory.dimensions(r.machine).items()},
+    }
+
+
 def compare(x: Run, y: Run) -> str:
     pairs = matched(x, y)
     out = [
@@ -441,19 +494,7 @@ def compare(x: Run, y: Run) -> str:
         "",
     ]
 
-    def dims(r):
-        return {
-            **r.settings,
-            **{"observed." + k: v for k, v in r.evidence.items()},
-            "engine": r.engine,
-            "model": r.model,
-            "protocol": r.protocol,
-            "evaluator": r.evaluator,
-            "machine": r.machine.get("host_id"),
-            **{"machine." + k: v for k, v in inventory.dimensions(r.machine).items()},
-        }
-
-    da, db = dims(x), dims(y)
+    da, db = dimensions(x), dimensions(y)
     changes = [k for k in sorted(set(da) | set(db)) if da.get(k) != db.get(k)]
     out.extend(
         [f"- {k} · {fmt(da.get(k))} → {fmt(db.get(k))}" for k in changes]
@@ -473,16 +514,12 @@ def compare(x: Run, y: Run) -> str:
         )
     if any(r.settings.get("purpose") == "validation" for r in (x, y)):
         out.append("Validation only. Excluded from benchmark conclusions.")
-    invalid_queue = False
     if x.protocol == y.protocol and x.protocol in (
         "parallel-speed-v1",
         "parallel-agent-v1",
         "foreground-v1",
     ):
         from .parallel import summary as parallel_summary
-        from .parallel import valid_queue
-
-        invalid_queue = not (valid_queue(x) and valid_queue(y))
 
         out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])
         if x.protocol == "foreground-v1":
@@ -490,23 +527,7 @@ def compare(x: Run, y: Run) -> str:
 
             out.extend(["", foreground_change(x, y)])
 
-    def issues(a: Attempt, b: Attempt) -> list[str]:
-        if invalid_queue:
-            return ["invalid_queue"]
-        if x.protocol.startswith(("legacy-dec", "single-", "context-curve")):
-            return pair_issues(a, b, variable_output=True)
-        if x.protocol in (VERSION, "stability-v1", "parallel-speed-v1", "foreground-v1"):
-            reasons = pair_issues(a, b)
-            if (
-                x.protocol == "stability-v1"
-                and a.case in ("short", "edit")
-                and not all(item.metrics.get("client_overlap_s") for item in (a, b))
-            ):
-                reasons.append("unconfirmed_overlap")
-            return reasons
-        return []
-
-    excluded = {a.key: issues(a, b) for a, b in pairs}
+    excluded = timing_exclusions(x, y, pairs)
     timed = [(a, b) for a, b in pairs if not excluded[a.key]]
     if len(timed) < len(pairs):
         out.append(
