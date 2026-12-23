@@ -1,0 +1,13 @@
+Our audit log export loses events when several share a timestamp. Repair
+page() in pagination.py. Only edit that file.
+
+Rows are unique (unix_seconds, event_id) integer tuples already sorted in
+ascending tuple order. A cursor has the same shape and means strictly after
+that tuple, even if the corresponding event has since been deleted.
+None starts at the beginning. Return (items, next_cursor), where items is
+a list of at most limit rows in order. Return the final emitted tuple as
+next_cursor only if more rows remain, otherwise return None.
+
+Keep support for single-pass iterators, consuming at most one row beyond
+the returned page. Keep rejecting nonpositive limits with ValueError before
+reading the input. Run the existing tests with python3 -m unittest.

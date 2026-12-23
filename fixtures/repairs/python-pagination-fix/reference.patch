@@ -1,0 +1,18 @@
+diff --git a/pagination.py b/pagination.py
+--- a/pagination.py
++++ b/pagination.py
+@@ -12,7 +12,9 @@
+     if limit <= 0:
+         raise ValueError("limit must be positive")
+-
+-    remaining = (row for row in rows if cursor is None or row[0] > cursor[0])
+-    items = list(islice(remaining, limit))
+-    next_cursor = items[-1] if len(items) == limit else None
+-    return items, next_cursor
++
++    remaining = (row for row in rows if cursor is None or row > cursor)
++    items = list(islice(remaining, limit + 1))
++    if len(items) > limit:
++        items.pop()
++        return items, items[-1]
++    return items, None

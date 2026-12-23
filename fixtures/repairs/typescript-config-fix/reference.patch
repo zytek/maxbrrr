@@ -1,0 +1,19 @@
+diff --git a/config.ts b/config.ts
+--- a/config.ts
++++ b/config.ts
+@@ -16,10 +16,11 @@
+   name: string,
+   flags: Partial<Options>,
+ ): Options {
+-  const values = project.profiles?.[name] ?? project.defaults ?? {};
++  const profile = project.profiles?.[name];
++  const defaults = project.defaults;
+   return {
+-    color: flags.color || values.color || builtIn.color,
+-    retries: flags.retries || values.retries || builtIn.retries,
+-    label: flags.label || values.label || builtIn.label,
++    color: flags.color ?? profile?.color ?? defaults?.color ?? builtIn.color,
++    retries: flags.retries ?? profile?.retries ?? defaults?.retries ?? builtIn.retries,
++    label: flags.label ?? profile?.label ?? defaults?.label ?? builtIn.label,
+   };
+ }

@@ -1,0 +1,70 @@
+diff --git a/worker.go b/worker.go
+--- a/worker.go
++++ b/worker.go
+@@ -6,13 +6,21 @@
+ func Forward(ctx context.Context, in <-chan int, out chan<- int) error {
+-	defer close(out)
+-	for {
+-		if err := ctx.Err(); err != nil {
+-			return err
+-		}
+-		value, ok := <-in
+-		if !ok {
+-			return nil
+-		}
+-		out <- value
+-	}
++	defer close(out)
++	for {
++		if err := ctx.Err(); err != nil {
++			return err
++		}
++		select {
++		case <-ctx.Done():
++			return ctx.Err()
++		case value, ok := <-in:
++			if !ok {
++				return nil
++			}
++			select {
++			case <-ctx.Done():
++				return ctx.Err()
++			case out <- value:
++			}
++		}
++	}
+ }
+diff --git a/regression_test.go b/regression_test.go
+new file mode 100644
+--- /dev/null
++++ b/regression_test.go
+@@ -0,0 +1,29 @@
++package pipeline
++
++import (
++	"context"
++	"testing"
++	"time"
++)
++
++func TestRegression(t *testing.T) {
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	in, out := make(chan int), make(chan int)
++	done := make(chan error, 1)
++	go func() { done <- Forward(ctx, in, out) }()
++	select {
++	case in <- 1:
++	case <-time.After(500 * time.Millisecond):
++		t.Fatal("no receiver")
++	}
++	cancel()
++	select {
++	case err := <-done:
++		if err != context.Canceled {
++			t.Fatalf("got %v, want context.Canceled", err)
++		}
++	case <-time.After(500 * time.Millisecond):
++		t.Fatal("forwarder still waiting for a consumer")
++	}
++}

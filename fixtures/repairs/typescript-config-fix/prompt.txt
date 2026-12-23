@@ -1,0 +1,12 @@
+The release CLI ignores --no-color for some profiles, and a profile
+that changes retries can reset the inherited color setting. Fix
+resolveOptions in config.ts. Only edit that file.
+
+Resolve color, retries and label independently. For each value prefer
+the command line, then the named profile, then project defaults, then
+the built-in defaults. Missing profiles are fine. Only undefined counts
+as absent, so false, 0 and the empty string are all explicit choices.
+
+Preserve the exported API. Each call must return a fresh options object
+without mutating the inputs or changing the defaults used in future calls.
+Check your fix with node test_config.ts using native TypeScript support.

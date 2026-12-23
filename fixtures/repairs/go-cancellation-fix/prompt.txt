@@ -1,0 +1,12 @@
+During shutdown our event forwarder can hang when an input producer goes
+idle or an output consumer stops reading. Fix Forward in worker.go so
+cancellation interrupts either wait and returns ctx.Err(). If the context
+is already canceled, return without consuming input. On normal input
+closure, finish forwarding in order and return nil. Close out before
+returning in every case and leave ownership of in with the caller.
+Preserve the signature and avoid background workers that outlive the call.
+
+Add a Go test named TestRegression in regression_test.go that fails on
+the original implementation and passes after your repair. Make it fail
+with a test assertion within two seconds rather than hanging the suite.
+Edit only worker.go and regression_test.go. Run go test ./... to check.
