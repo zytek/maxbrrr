@@ -78,7 +78,7 @@ def text(value: str | None):
         not value
         or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9 ._+():,@-]{0,191}", value)
         or re.search(
-            r"(sk-|hf_|Bearer |\S@\S|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-f0-9]{24,})",
+            r"(sk-|hf_|Bearer |(?:[a-f0-9]{2}[:-]){5}[a-f0-9]{2}|\S@\S|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-f0-9]{24,})",
             value,
             re.IGNORECASE,
         )

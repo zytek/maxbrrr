@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 import tomllib
@@ -14,7 +15,7 @@ import httpx
 from pydantic import Field, field_validator
 
 from . import inventory
-from .domain import Label, Record, Value, safe_alias
+from .domain import Label, Record, Value, digest, safe_alias
 from .transport import transport
 
 CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", "sampling")
@@ -44,6 +45,13 @@ class Profile(Record):
         ],
         float | int,
     ] = Field(default_factory=dict)
+
+    @field_validator("build", "weights", "cache", "speculation", "card")
+    @classmethod
+    def public_label(cls, value):
+        if value is not None and safe_alias(value) != value:
+            raise ValueError("invalid public label")
+        return value
 
     # Runtime evidence is supplied separately and never inferred from declarations.
     @field_validator("url")
@@ -86,8 +94,72 @@ def client(timeout: float) -> httpx.AsyncClient:
     )
 
 
+def runtime_fields(engine: str, info: dict) -> dict[str, Value]:
+    """Project only stable, typed fields. Both endpoints include private paths."""
+    out: dict[str, Value] = {}
+
+    def child(data, key):
+        value = data.get(key)
+        return value if isinstance(value, dict) else {}
+
+    def copy(data, *keys, kind=str):
+        for key in keys:
+            value = data.get(key)
+            if type(value) is kind and (kind is not int or value >= 0):
+                out["runtime_" + key.replace(".", "_")] = (
+                    safe_alias(value) if kind is str else value
+                )
+
+    if engine == "ninfer":
+        model = child(info, "model")
+        copy(model, "kv_cache", "swa_kv_cache", "linear_state_dtype")
+        copy(model, "max_concurrency", "prefill_chunk", "context_token_capacity_estimate", kind=int)
+        limit = model.get("max_context")
+        if type(limit) is int and limit > 0:
+            out["runtime_context"] = limit
+        config = child(info, "configuration")
+        copy(config, "speculative.backend", "speculative.proposal_head")
+        copy(config, "speculative.draft_tokens", kind=int)
+        copy(config, "context_cache.prefix_reuse", kind=bool)
+        if config.get("speculative.backend") == "none":
+            out["speculation"] = "off"
+    elif engine == "hibana":
+        revision = info.get("revision")
+        if isinstance(revision, str) and re.fullmatch("[0-9a-f]{40,64}", revision):
+            out["weights"] = revision
+        copy(info, "kv_cache_dtype", "mamba_ssm_dtype", "attention_backend", "gdn_backend")
+        copy(
+            info,
+            "max_running_requests",
+            "tp_size",
+            "kv_pages",
+            "state_slots",
+            "chunked_prefill_size",
+            kind=int,
+        )
+        config = child(info, "config")
+        copy(config, "profile")
+        copy(config, "w3_decode", kind=bool)
+        if info.get("w3_target_identity") is not None:
+            out["runtime_w3_digest"] = digest(info["w3_target_identity"])
+        if "w3_warning" in info:
+            out["runtime_w3_warning"] = bool(info["w3_warning"])
+        if "speculative" in info and info["speculative"] is None:
+            out["speculation"] = "off"
+        spec = child(info, "speculative")
+        copy(spec, "algorithm", "draft_precision")
+        copy(spec, "num_draft_tokens", kind=int)
+        accept = child(spec, "accept_default")
+        copy(accept, "accept_top_k", kind=int)
+        copy(accept, "accept_soft", kind=bool)
+        margin = accept.get("accept_margin")
+        if type(margin) in (float, int) and 0 <= margin < 1e9:
+            out["runtime_accept_margin"] = margin
+    return out
+
+
 async def discover(http: httpx.AsyncClient, p: Profile) -> dict[str, Value]:
-    """Only copy numeric capacity, known build identifier and selected alias."""
+    """Resolve the selected alias and allowlisted runtime observations."""
     result: dict[str, Value] = {}
 
     async def get(url):
@@ -132,15 +204,16 @@ async def discover(http: httpx.AsyncClient, p: Profile) -> dict[str, Value]:
     if path:
         info = await get(p.url.removesuffix("/v1") + path)
         result["runtime_info"] = bool(info)
+        result.update(runtime_fields(p.engine, info))
         for key in ("version", "git_commit", "commit"):
             if isinstance(info.get(key), str):
                 result["runtime_" + key] = safe_alias(info[key])
         for key in ("max_model_len", "context_length", "max_context_len"):
             if type(info.get(key)) is int and info[key] > 0:
                 result["runtime_context"] = info[key]
-                if "context" not in result:
-                    result["context"] = info[key]
                 break
+        if "runtime_context" in result:
+            result.setdefault("context", result["runtime_context"])
     return result
 
 
@@ -219,6 +292,25 @@ def conflicts(p: Profile, intended: dict, evidence: dict) -> list[str]:
     ]
     if evidence.get("runtime_context", evidence.get("context")) != evidence.get("context"):
         result.append("runtime_context")
+    if evidence.get("runtime_w3_warning"):
+        result.append("w3_fallback")
+    reuse = evidence.get("runtime_context_cache_prefix_reuse")
+    backend = str(
+        evidence.get("runtime_speculative_backend")
+        or evidence.get("runtime_algorithm")
+        or "unknown"
+    ).lower()
+    for source in (intended, evidence):
+        cache = str(source.get("cache")).lower()
+        speculation = str(source.get("speculation", "")).lower()
+        if type(reuse) is bool and cache == ("off" if reuse else "on") and "cache" not in result:
+            result.append("cache")
+        if backend != "unknown" and "speculation" not in result:
+            enabled = backend not in ("none", "off")
+            if speculation == ("off" if enabled else "on") or (
+                speculation in ("mtp", "dflash", "dflash2", "dspark") and speculation != backend
+            ):
+                result.append("speculation")
     return result
 
 

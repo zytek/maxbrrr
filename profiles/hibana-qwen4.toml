@@ -4,7 +4,7 @@ model = "auto"
 context = 131072
 card = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
 # Declared target only. Runtime identity must be verified before promotion.
-weights = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+weights = "7d83fac3c8f038eebf69d6373e332853fb5001a7"
 reasoning = "high"
 policy = "recommended"
 

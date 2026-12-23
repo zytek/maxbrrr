@@ -29,8 +29,8 @@ def identifier() -> str:
 
 
 def safe_alias(value: str) -> str:
-    if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}", value) and not value.startswith(
-        ("sk-", "hf_")
+    if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,95}", value) and not value.lower().startswith(
+        ("sk-", "hf_", "ghp_", "github_pat_", "glpat-")
     ):
         return value
     return "id-" + digest(value)[:16]

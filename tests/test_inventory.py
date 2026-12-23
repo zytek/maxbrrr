@@ -104,3 +104,8 @@ def test_drift():
     b.machine["driver_version"] = "620.2"
     assert "machine.driver_version" in history.compare(r, b)
     assert "validation only" in history.eligibility(r)
+
+
+def test_mac_addresses_are_private():
+    for value in ("aa:bb:cc:dd:ee:ff", "NIC 00-11-22-33-44-55"):
+        assert inventory.text(value) is None
