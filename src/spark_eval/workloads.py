@@ -100,7 +100,13 @@ def marker() -> str:
 
 
 async def request(
-    http: httpx.AsyncClient, p: Profile, a: Attempt, body: dict, timeout: float
+    http: httpx.AsyncClient,
+    p: Profile,
+    a: Attempt,
+    body: dict,
+    timeout: float,
+    *,
+    cancel_after_payload: bool = False,
 ) -> Response:
     payload = {**body, "model": p.model, "stream": True, "stream_options": {"include_usage": True}}
     req = http.build_request("POST", p.url + "/chat/completions", json=payload)
@@ -110,7 +116,9 @@ async def request(
     start = perf_counter()
     try:
         async with asyncio.timeout(timeout):
-            result = await stream(http, str(req.url), payload)
+            result = await stream(
+                http, str(req.url), payload, cancel_after_payload=cancel_after_payload
+            )
     except TimeoutError:
         result = Response(error="timeout", metrics={"elapsed_s": perf_counter() - start})
     a.metrics = result.metrics

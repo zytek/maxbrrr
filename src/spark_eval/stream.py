@@ -315,7 +315,9 @@ class _Stream:
         return result
 
 
-async def stream(client: httpx.AsyncClient, url: str, payload: dict) -> Response:
+async def stream(
+    client: httpx.AsyncClient, url: str, payload: dict, *, cancel_after_payload: bool = False
+) -> Response:
     """POST one streaming request. Propagate cancellation to the run coordinator.
 
     Use the server's cumulative completion_tokens, including any reasoning tokens,
@@ -340,6 +342,10 @@ async def stream(client: httpx.AsyncClient, url: str, payload: dict) -> Response
                         raise ValueError
                     break
                 state.event(_object(json.loads(data)), arrival, payload.get("model"))
+                if cancel_after_payload and state.times and not state.result.finish:
+                    # Only the client close is observable. The server may continue generating.
+                    state.result.finish = "client_cancel"
+                    break
             else:
                 raise _Failure("disconnect")
     except _Failure as exc:
