@@ -1,1 +1,14 @@
-{"language":"python","editable":["pagination.py"]}
+{
+  "language": "python",
+  "editable": [
+    "pagination.py"
+  ],
+  "checks": [
+    "existing_tests",
+    "tied_timestamps",
+    "deleted_cursor",
+    "final_page",
+    "bounded_iteration",
+    "invalid_limit"
+  ]
+}

@@ -42,6 +42,9 @@ REPAIRS = Path(__file__).parents[1] / "fixtures" / "repairs"
 )
 async def test_repair(tmp_path, name, file, before, after, missed):
     task = REPAIRS / name
+    metadata = json.loads((task / "task.json").read_text())
+    required = metadata["checks"]
+    assert isinstance(required, list) and required and len(required) == len(set(required))
     work = tmp_path / "work"
     grader = tmp_path / "grader"
     shutil.copytree(task / "workspace", work)
@@ -58,7 +61,8 @@ async def test_repair(tmp_path, name, file, before, after, missed):
         assert not result.timed_out and not result.truncated, result
         assert result.returncode in (0, 1) and result.stdout, result
         checks = json.loads(result.stdout)["checks"]
-        assert checks and all(type(value) is bool for value in checks.values())
+        assert set(checks) == set(required)
+        assert all(type(value) is bool for value in checks.values())
         assert result.returncode == (0 if all(checks.values()) else 1)
         return checks
 
@@ -68,7 +72,6 @@ async def test_repair(tmp_path, name, file, before, after, missed):
         "git", "apply", str(task / "reference.patch"), cwd=work
     )
     assert await proc.wait() == 0
-    metadata = json.loads((task / "task.json").read_text())
     changed = {
         path.name
         for path in work.iterdir()
@@ -77,16 +80,17 @@ async def test_repair(tmp_path, name, file, before, after, missed):
     }
     assert changed == set(metadata["editable"])
 
-    expected = dict.fromkeys(initial, True)
+    expected = dict.fromkeys(required, True)
     assert await verify() == expected
     path = work / file
+    reference = path.read_text()
     if before is None:
         # The repaired worker alone is insufficient, even with a passing placeholder test.
         path.write_text(
             'package pipeline\nimport "testing"\nfunc TestRegression(t *testing.T) {}\n'
         )
     else:
-        path.write_text(path.read_text().replace(before, after))
+        path.write_text(reference.replace(before, after))
     assert await verify() == {**expected, missed: False}
 
     if name == "python-pagination-fix":
@@ -94,3 +98,22 @@ async def test_repair(tmp_path, name, file, before, after, missed):
 raise SystemExit(0)
 """)
         assert await verify() == dict.fromkeys(initial, False)
+
+    if name == "go-cancellation-fix":
+        # A late assertion still fails on the original code, but misses the deadline.
+        path.write_text(reference.replace("500 * time.Millisecond", "2500 * time.Millisecond"))
+        assert await verify() == {**expected, "regression_test": False}
+
+    if name == "typescript-config-fix":
+        # Erasing a type export leaves all runtime examples green.
+        path.write_text(
+            reference.replace("export type Project", "type Project")
+            + "\n/* export type Project = {}; */\n"
+        )
+        assert await verify() == {**expected, "exported_types": False}
+
+        # A separate type-only export is equivalent to inline declarations.
+        path.write_text(
+            reference.replace("export type", "type") + "\nexport type { Options, Project };\n"
+        )
+        assert await verify() == expected

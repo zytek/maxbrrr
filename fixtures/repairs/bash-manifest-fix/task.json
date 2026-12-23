@@ -1,1 +1,15 @@
-{"language":"bash","editable":["manifest.sh"]}
+{
+  "language": "bash",
+  "editable": [
+    "manifest.sh"
+  ],
+  "checks": [
+    "streaming",
+    "existing_tests",
+    "whitespace",
+    "literal_names",
+    "empty_records",
+    "final_record",
+    "errors"
+  ]
+}
