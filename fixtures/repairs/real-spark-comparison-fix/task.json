@@ -1,0 +1,15 @@
+{
+  "kind": "real",
+  "language": "python",
+  "editable": ["history.py"],
+  "checks": [
+    "existing_tests",
+    "early_stop",
+    "finish_changed",
+    "missing_output",
+    "input_mismatch",
+    "workload_flags",
+    "reuse_evidence",
+    "compatible_pair"
+  ]
+}

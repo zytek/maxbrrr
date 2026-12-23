@@ -1,0 +1,27 @@
+Repair compare() in history.py. Only edit that file. A response that emits
+one token instead of 512 can look 98% faster in elapsed_s. On the other
+hand, missing output usage can hide a valid time-to-first-token comparison.
+
+For each matched pair of passing speed attempts, add these reasons to the
+existing sorted, deduplicated flags row when applicable.
+
+* Different finish reasons add stop_changed. Also show a finish row before
+  the metrics with the two reasons and a dash for the change.
+* For input_tokens and output_tokens independently, append _missing to the
+  metric name if either count is absent, None or zero, or _changed if the
+  smaller count is below 90% of the larger one.
+* Any off_target, over_cap, failed_prefix or unexpected_reuse flag adds
+  workload_changed.
+* If either no_reuse or cache_unknown is present on only one side, add
+  reuse_evidence_changed.
+
+Show input_tokens before output_tokens. Keep raw values visible and use
+the existing em dash for unavailable changes. Any added reason blocks
+elapsed_s, tool_s and both rates. Changes for ttft_s, visible_s and the
+two token counts are still valid if the only reasons concern finish or
+output count. Original flags such as missing_usage do not independently
+block comparisons.
+
+Preserve the other behavior, including Markdown layout, warning thresholds,
+failed attempts, missing values and the guard against decode comparisons
+when reasoning tokens are present. Run python3 -m unittest.

@@ -1,0 +1,60 @@
+diff --git a/history.py b/history.py
+--- a/history.py
++++ b/history.py
+@@ -16,6 +16,25 @@
+     return "—" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v)
+
+
++def pair_issues(a: Attempt, b: Attempt) -> list[str]:
++    reasons = []
++    if a.finish != b.finish:
++        reasons.append("stop_changed")
++    for k in ("input_tokens", "output_tokens"):
++        x, y = a.metrics.get(k), b.metrics.get(k)
++        if not x or not y:
++            reasons.append(k + "_missing")
++        elif min(x, y) < 0.9 * max(x, y):
++            reasons.append(k + "_changed")
++    if set(a.flags + b.flags) & {"off_target", "over_cap", "failed_prefix", "unexpected_reuse"}:
++        reasons.append("workload_changed")
++    if ("no_reuse" in a.flags) != ("no_reuse" in b.flags) or ("cache_unknown" in a.flags) != (
++        "cache_unknown" in b.flags
++    ):
++        reasons.append("reuse_evidence_changed")
++    return reasons
++
++
+ def compare(pairs: list[tuple[Attempt, Attempt]]) -> str:
+     out = []
+     for a, b in pairs:
+@@ -28,11 +47,13 @@
+             )
+             out.append(f"| {a.key} | {state} | {note} | — | — | — |")
+             continue
+-        counts = a.metrics.get("output_tokens"), b.metrics.get("output_tokens")
+         flags = set(a.flags + b.flags)
+-        comparable = not (flags - {"cache_unknown", "unverified_decode"})
+-        lengths = all(counts) and min(v or 0 for v in counts) >= 0.9 * max(v or 0 for v in counts)
++        exclusions = pair_issues(a, b)
++        flags.update(exclusions)
++        if a.finish != b.finish:
++            out.append(f"| {a.key} | {state} | finish | {fmt(a.finish)} | {fmt(b.finish)} | — |")
+         for k in (
++            "input_tokens",
+             "output_tokens",
+             "ttft_s",
+             "visible_s",
+@@ -45,7 +66,10 @@
+             if v is None and w is None:
+                 continue
+             delta = "—"
+-            ok = comparable
+-            if k.endswith("_tps"):
+-                ok = ok and lengths and a.finish == b.finish
++            ok = not exclusions
++            if k in ("ttft_s", "visible_s", "input_tokens", "output_tokens"):
++                ok = not (
++                    set(exclusions)
++                    - {"stop_changed", "output_tokens_missing", "output_tokens_changed"}
++                )
+             if k == "decode_tps":
