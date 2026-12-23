@@ -1,0 +1,24 @@
+[project]
+name = "spark-eval"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["httpx>=0.28", "typer>=0.15", "rich>=13", "pydantic>=2.10"]
+
+[project.scripts]
+spark-eval = "spark_eval.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.9,<0.13"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-asyncio>=0.25", "ruff", "ty"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+[tool.ruff]
+line-length = 100
+[tool.ruff.lint]
+extend-select = ["I","UP","B"]
+ignore = ["B008"]
