@@ -1,0 +1,53 @@
+# How the authors evaluate their engines
+
+Reviewed 23 December 2026. These findings describe published experiments and the source snapshots installed locally. They are external references. Do not mix them into measured Spark history.
+
+## NInfer
+
+Reviewed [06013e64](https://github.com/Neroued/ninfer/tree/06013e643f84b02ed73b3b01a21ff26dfb3aa224). The published runs used other revisions. The [serving methodology](https://github.com/Neroued/ninfer/blob/06013e643f84b02ed73b3b01a21ff26dfb3aa224/docs/performance/methodology.md) separates startup and warmup from timed requests. Public HTTP runs use loopback Chat Completions, non-streaming responses and disabled prefix reuse. These boundaries differ from a streaming Pi session with a reused prefix.
+
+| Qwen4 test on a single GB10 | What the authors measured | Interpretation |
+|---|---|---|
+| JSONL saturation | 251.3 / 536.6 / 771.3 tok/s at C1 / C4 / C8 | Predictable output, thinking off, 8,192 output tokens. Useful for draft acceptance. |
+| C++ copy-edit saturation | 168.2 / 385.9 / 553.3 tok/s | A fixed transformation with natural stops. No repository tests. |
+| 75-request corpus | 143.5 / 272.3 / 343.8 tok/s | Includes admission, prefill and drain. Math uses thinking. Code, translation, stories and structured output use thinking off. |
+| Long retrieval prompts | About 8,574 prefill tok/s at 7.7K and 7,010 at 260K | Server TTFT increased from 1.03 to 37.14 seconds. Score retrieval separately from latency. |
+
+C means concurrent requests. C4 and C8 are aggregate rates. The [Qwen4 performance report](https://github.com/Neroued/ninfer/blob/06013e643f84b02ed73b3b01a21ff26dfb3aa224/docs/performance/qwen4-35b-a3b.md) reports zero request, CUDA or allocation failures and zero repetitive suffixes across 466 single-Spark requests. At C1, 14 of 15 code samples reached the output cap. The 177 tok/s code figure comes from these thinking-off samples. Neither a normal HTTP response nor a high decode rate establishes patch correctness.
+
+### Accuracy and numerical checks
+
+The [model card](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer#evaluation) uses EvalScope 1.10.0, zero-shot rule scoring, high reasoning and sampled answers. GPQA Diamond 87.12% (690/792), AIME 2026 94.44% (85/90), AIME 2025 96.67% (87/90), MMMU-Pro 76.30% (1,320/1,730), IFBench strict 45.67% (137/300). Repeats contribute to mean accuracy. A best-of-several score would answer a different question.
+
+Those 3,002 samples ran on an **RTX 5090 with the full draft head**. The GB10 speed run used the optimized Q4 proposal head. Neither run establishes Pi tool reliability on this Spark. The [perplexity tool](https://github.com/Neroued/ninfer/blob/06013e643f84b02ed73b3b01a21ff26dfb3aa224/docs/perplexity.md) can isolate lookup-table precision effects. It cannot certify code correctness.
+
+### What to reuse
+
+Inspect `~/git/local/ninfer/tools/bench/` for the HTTP corpus, concurrency and TTFT clients. Verify fixture availability and server lifecycle first. One published copy-edit command points to an author's temporary file. Label a replacement fixture as a local variant. Preserve the native report and its timing definition. Reserve full corpus runs for diagnosis since the published C1 run alone took about 84 minutes. The native CTest suite requires a development build.
+
+## Hibana
+
+Reviewed [bf8805dd](https://github.com/sharar-project/hibana/tree/bf8805dd6ffa41e9bbc38cbfe343f035bf27e80c). The [evaluation guide](https://github.com/sharar-project/hibana/blob/bf8805dd6ffa41e9bbc38cbfe343f035bf27e80c/docs/evaluation.md) describes `tools/evaluate.py` for one managed build, `tools/h2h_pr.py` for speed comparisons and `tools/lossy_gate.py` for optimizations that can change answers.
+
+The [lossy-change test](https://github.com/sharar-project/hibana/blob/bf8805dd6ffa41e9bbc38cbfe343f035bf27e80c/tools/lossy_gate.py) has three stages.
+
+1. Score fixed continuations from 28 prompts. Measure top-token agreement and KL divergence against the reference. Vary reference batch shape to estimate normal numerical drift.
+2. Pair prompts and measure tokens accepted per verification round, cost per round and decode rate. Confirm the speed gain exceeds noise.
+3. Score the same tasks on both HTTP servers. Compare wins and losses item by item using McNemar's test. The authors reject insufficient speed evidence, significant regressions or pooled accuracy loss over two percentage points. Their speed rule requires the lower confidence bound of the ratio to exceed 1.035. Those thresholds need much more evidence than a few Pi tasks can give.
+
+The [Qwen4 report](https://github.com/sharar-project/hibana/blob/bf8805dd6ffa41e9bbc38cbfe343f035bf27e80c/docs/qwen4.md) reports 63.9 sampled tok/s for exact DFlash2 and 102.0 for fast at C1, with thinking enabled over 18 prompts. Fast reached 236.8 aggregate at C4. On 200 items each, greedy exact vs fast scored 98.5% vs 99% on GSM8K and 83.5% vs 82% on MMLU-Pro. These samples did not establish a significant difference.
+
+**Why test W3 separately?** A calibration of both trunk and experts reached 202.7 tok/s in-process on math but lost 8.5 HumanEval points (p = 0.003). Our [external W3 pack](https://huggingface.co/prestonlogan/Qwen4-35B-A3B-Experts-W3-GPTQ-Hibana) covers routed experts only. Test exact, fast without W3, then fast with W3 under the same acceptance settings to isolate the effect of those weights. Confirm the actual loaded profile to catch silent fallback.
+
+The authors also run CPU and GPU checks on GB10 and periodic performance and quality comparisons. Record the tested target for each result. A green check for Flash-Next does not cover Qwen4.
+
+## Small external checks worth considering
+
+| Candidate | Proposed use | Limits |
+|---|---|---|
+| [Preston Logan's frozen suite](https://github.com/prestonlogan/Qwen4-35B-Single-DGX-Spark/tree/main/bench) | Replay simulated agent turns and tool-call checks on each endpoint | The 195.8 tok/s claim used a fork and scripted turns. Track live Pi tasks separately. |
+| [HumanEval](https://github.com/openai/human-eval) or [MBPP](https://github.com/google-research/google-research/tree/master/mbpp) | Small pinned subset of executable function tasks as a coding cross-check | Review license and tests first. Run generated code in isolation. Label subsets by item IDs and avoid claims about the full benchmark. |
+| [sharar-eval](https://github.com/sharar-project/sharar-eval) | Selected HTTP tasks or comparable AIPerf inputs after checking dependency cost | Hibana's optional eval group is separate from the serving install. Full suites, gated datasets and long runs stay optional. |
+| Terminal-Bench through Harbor | Reference for realistic task design | Image builds and many hours of runtime exceed the routine budget. Prefer small local Pi tasks initially. |
+
+For every import record upstream revision, task IDs, actual request parameters, scoring version, deviations and omissions. Keep a distinct label for official reproductions, adapted subsets and original tasks.
