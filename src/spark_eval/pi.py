@@ -127,7 +127,34 @@ def _request(raw: bytes, fixed: dict) -> dict:
     return request
 
 
-async def _bridge(listener: socket.socket, http: httpx.AsyncClient, url: str, fixed: dict):
+async def leaked(data: bytes, secret: str) -> bool:
+    """Check all assistant channels before trace reduction, even split JSON arguments."""
+    from .stream import _events
+
+    channels: dict[str, list[str]] = {}
+    async for raw, _, _ in _events(httpx.Response(200, content=data), 0):
+        if raw.strip() == "[DONE]":
+            break
+        for choice in json.loads(raw).get("choices", []):
+            delta = choice.get("delta") or {}
+            for key in ("content", "reasoning", "reasoning_content"):
+                if isinstance(delta.get(key), str):
+                    channels.setdefault(key, []).append(delta[key])
+            for call in delta.get("tool_calls") or []:
+                for key in ("name", "arguments"):
+                    value = call.get("function", {}).get(key)
+                    if isinstance(value, str):
+                        channels.setdefault(f"{call.get('index', 0)}-{key}", []).append(value)
+    return any(secret in "".join(parts) for parts in channels.values())
+
+
+async def _bridge(
+    listener: socket.socket,
+    http: httpx.AsyncClient,
+    url: str,
+    fixed: dict,
+    forbidden: str | None = None,
+):
     """Serve one request at a time. Never forward a path, headers, redirects or error body."""
     loop = asyncio.get_running_loop()
     while True:
@@ -146,9 +173,16 @@ async def _bridge(listener: socket.socket, http: httpx.AsyncClient, url: str, fi
                     b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
                     b"Connection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
                 )
+                capture = bytearray()
                 async for block in response.aiter_bytes():
+                    if forbidden:
+                        if len(capture) + len(block) > 16 * 1024**2:
+                            return "pi_truncated"
+                        capture.extend(block)
                     writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
                     await writer.drain()
+                if forbidden and await leaked(bytes(capture), forbidden):
+                    return "session_leak"
                 writer.write(b"0\r\n\r\n")
         except _RequestLimit:
             return "pi_request_limit"
@@ -351,6 +385,7 @@ async def run_pi(
     api_key: str | None = None,
     sampling: dict | None = None,
     persist: bool = False,
+    forbidden: str | None = None,
 ) -> PiResult:
     if reasoning not in ("off", "medium", "high") or set(sampling or {}) - _SAMPLING:
         raise ValueError("invalid Pi profile")
@@ -397,7 +432,7 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            bridge = asyncio.create_task(_bridge(listener, http, url, fixed))
+            bridge = asyncio.create_task(_bridge(listener, http, url, fixed, forbidden))
             try:
                 start = time.monotonic_ns()
                 result = await sandbox.run(

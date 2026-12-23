@@ -60,19 +60,24 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             api_key=os.getenv("SPARK_EVAL_API_KEY"),
             sampling=dict(p.sampling),
             persist=True,
+            forbidden=values["b" if s == "a" else "a"],
         )
         a.request_hash = result.request_hash
         a.finish = result.finish
         a.metrics = result.metrics
+        n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")
+        a.metrics["agent_tps"] = n / t if n and t else None
         (parent / (a.case + ".trace")).write_bytes(result.trace)
         if result.error:
             a.error = result.error
-            a.status = "error"
+            a.status = "fail" if a.error == "session_leak" else "error"
             continue
         if p.reasoning == "off" and (
             a.metrics.get("reasoning_tokens") or a.metrics.get("first_reasoning_s") is not None
         ):
             a.flags.append("reasoning_mismatch")
+            if "reasoning" not in r.conflicts:
+                r.conflicts.append("reasoning")
         other = values["b" if s == "a" else "a"]
         a.checks = {
             "answer": result.text.strip() == ("128" if step == "compete" else values[s]),

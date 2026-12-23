@@ -236,3 +236,76 @@ def test_discovery_contradicts_commit(tmp_path):
     )
     with pytest.raises(ValueError, match="conflicting"):
         config.attest(wrapper, p, {"model": "alias", "runtime_commit": "B"})
+
+
+def test_equal_pass_rates_hide_regressions():
+    a, b = candidate(), candidate()
+    for r in (a, b):
+        r.protocol = "full-v1"
+        r.settings["timing"] = "pi-json-v1"
+    a.attempts[2].status = "fail"
+    b.attempts[0].status = "fail"
+    text = history.compare(a, b)
+    assert "gained 1 · lost 1" in text
+    b.attempts[1].status = "fail"
+    text = history.compare(a, b)
+    assert "intermittent failure" in text and "reproduced regression" not in text
+    a.conflicts.append("weights")
+    assert "Insufficient evidence" in history.compare(a, b)
+
+
+def test_stability_needs_overlap():
+    a, b = candidate(), candidate()
+    for r in (a, b):
+        r.protocol = "stability-v1"
+    text = history.compare(a, b)
+    assert "unconfirmed_overlap" in text
+    assert "Paired successful wall-time" not in text
+    b.settings["budget_s"] = 30
+    assert not history.matched(a, b)
+
+
+def test_frozen_plan():
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    core = tasks.select(root, "full", None, None)
+    assert len({a.fixture for a in core}) == 16
+    assert len(tasks.select(root, "confirmation", None, None)) == 34
+    assert len(tasks.select(root, "agent", None, None)) == 3
+
+
+def test_duplicate_args_and_partial_cache():
+    reply = Response(
+        calls=[
+            {
+                "id": "a",
+                "type": "function",
+                "function": {"name": "read_file", "arguments": '{"path":"bad","path":"ok"}'},
+            }
+        ]
+    )
+    assert not workloads.exact_call(reply, "read_file", {"path": "ok"})
+    a, b = candidate().attempts[6], candidate().attempts[6]
+    for row, hits in [(a, 16), (b, 32000)]:
+        row.metrics["cached_tokens"] = hits
+        workloads.score_speed(row, Response(text="ok", finish="stop"))
+    assert "partial_reuse" in a.flags
+    assert "reuse_fraction_changed" in history.pair_issues(a, b)
+
+
+def test_exact_workspace_and_patch(tmp_path):
+    import subprocess
+
+    src = tmp_path / "base"
+    src.mkdir()
+    work = tmp_path / "work"
+    work.mkdir()
+    (src / "ok").write_bytes(b"one\n")
+    (work / "ok").write_bytes(b"one\r\ntwo")
+    files, allowed = tasks.collect(src, work, [])
+    assert not allowed
+    patch = tmp_path / "change.patch"
+    tasks.save_patch(src, files, patch)
+    subprocess.run(["git", "apply", patch], cwd=src, check=True)
+    assert (src / "ok").read_bytes() == (work / "ok").read_bytes()

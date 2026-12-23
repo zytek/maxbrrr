@@ -48,6 +48,13 @@ def tool(name: str, arg: str) -> list[dict]:
     ]
 
 
+def _unique(items):
+    result = dict(items)
+    if len(result) != len(items):
+        raise ValueError("duplicate argument")
+    return result
+
+
 def exact_call(reply: Response, name: str, args: dict) -> bool:
     try:
         if len(reply.calls) != 1:
@@ -57,9 +64,9 @@ def exact_call(reply: Response, name: str, args: dict) -> bool:
             bool(call.get("id"))
             and call.get("type") == "function"
             and call["function"]["name"] == name
-            and json.loads(call["function"]["arguments"]) == args
+            and json.loads(call["function"]["arguments"], object_pairs_hook=_unique) == args
         )
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, RecursionError):
         return False
 
 
@@ -159,6 +166,8 @@ def score_speed(a: Attempt, r: Response) -> None:
         a.flags.append("cache_unknown")
     elif a.cache == "reuse" and not a.metrics.get("cached_tokens"):
         a.flags.append("no_reuse")
+    elif a.cache == "reuse" and count and (a.metrics.get("cached_tokens") or 0) < count * 0.8:
+        a.flags.append("partial_reuse")
     elif a.cache == "fresh" and count and (a.metrics.get("cached_tokens") or 0) > count * 0.2:
         a.flags.append("unexpected_reuse")
 
@@ -191,7 +200,7 @@ async def speed(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
 
 def probe_plan() -> list[Attempt]:
     return [
-        Attempt(case=f"{step}-{session}", cache=cache, cap=256)
+        Attempt(case=f"{step}-{session}", cache=cache, cap=2048)
         for step, cache in (("read", "fresh"), ("edit", "reuse"), ("resume", "resume"))
         for session in ("a", "b")
     ]
@@ -216,7 +225,7 @@ async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
         msgs.append({"role": "user", "content": prompt})
         body = {
             "messages": msgs,
-            "max_tokens": 256,
+            "max_tokens": a.cap,
             **p.sampling,
             "chat_template_kwargs": {"enable_thinking": p.reasoning != "off"},
         }

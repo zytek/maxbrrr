@@ -2,3 +2,15 @@ engine = "vllm"
 url = "http://127.0.0.1:8000/v1"
 model = "qwen4"
 context = 262144
+card = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+# Declared target only. Runtime identity must be verified before promotion.
+weights = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+reasoning = "high"
+policy = "recommended"
+
+[sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 0.0

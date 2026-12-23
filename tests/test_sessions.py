@@ -77,3 +77,16 @@ async def test_two_pi_sessions_resume(tmp_path):
         if a.status != "pass"
     ] == []
     assert all(value not in r.model_dump_json() for value in seen)
+
+
+async def test_hidden_reasoning_leak():
+    from spark_eval.pi import leaked
+
+    def event(value):
+        return (
+            "data: " + json.dumps({"choices": [{"delta": {"reasoning_content": value}}]}) + "\n\n"
+        ).encode()
+
+    payload = event("my ") + event("secret") + event("-a") + b"data: [DONE]\n\n"
+    assert await leaked(payload, "secret-a")
+    assert not await leaked(payload, "secret-b")

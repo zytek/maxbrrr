@@ -356,3 +356,53 @@ def test_private_replay_is_offline(tmp_path, peer):
     assert json.loads(cli(tmp_path, "replay", str(path)))["visible"]
     assert len(peer.posts) == 1
     assert not (tmp_path / "results").exists()
+
+
+def test_review_diagnostic_runs_are_separate(tmp_path, peer, monkeypatch):
+    from pathlib import Path
+    from shutil import copytree
+
+    from spark_eval import pi, tasks
+
+    name = "go-leases-clean"
+    src = Path(__file__).parents[1] / "fixtures" / "analysis" / name
+    copytree(src, tmp_path / "fixtures" / "analysis" / name)
+    peer.routes["/v1/models"]["data"][0]["max_model_len"] = 131072
+    replies = iter(['{"verdict":"clean","findings":[]}', "bad", "bad", "bad"])
+
+    async def simulated_pi(*args, **kwargs):
+        return pi.PiResult(None, {"elapsed_s": 1, "output_tokens": 5}, next(replies), b"")
+
+    async def ready(language):
+        return True
+
+    monkeypatch.setattr(pi, "run_pi", simulated_pi)
+    monkeypatch.setattr(tasks, "ready", ready)
+    args = ["run", "task", name, *peer.args]
+    cli(tmp_path, *args)
+    a = saved(tmp_path)[0]["id"]
+    cli(tmp_path, *args, success=False)
+    b = saved(tmp_path, previous=a)[0]["id"]
+    assert "recheck" in cli(tmp_path, "compare", a, b)
+    cli(tmp_path, "recheck", a, b, "--side", "candidate", *peer.args, success=False)
+    campaigns = [json.loads(path.read_text()) for path in (tmp_path / "results").glob("*.json")]
+    (diagnostic,) = [r for r in campaigns if r["parent"] == b]
+    assert diagnostic["protocol"] == "diagnostic-v1"
+    assert [a["trial"] for a in diagnostic["attempts"]] == [1, 2]
+    assert all(a["status"] == "fail" for a in diagnostic["attempts"])
+
+
+def test_failed_requests_are_never_silently_retried(tmp_path, peer):
+    def fallback(i):
+        if i in (6, 9):
+            return event(error={"message": "retry without tools or reduce context"}) + DONE
+        return speed(i)
+
+    peer.reply = fallback
+    cli(tmp_path, "run", "speed", *peer.args, success=False)
+    r, _ = saved(tmp_path)
+    assert len(peer.posts) == 11
+    assert len(peer.posts[6]["messages"][0]["content"]) > 50000
+    assert "tools" in peer.posts[9]
+    assert [a["case"] for a in r["attempts"] if a["status"] != "pass"] == ["analysis", "tool"]
+    assert "failed_prefix" in r["attempts"][6]["flags"]

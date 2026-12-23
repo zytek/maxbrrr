@@ -82,13 +82,14 @@ def plan(task: Path) -> Attempt:
     else:
         files.extend([Path(__file__).with_name("_grader.py"), task / "verify.py"])
     return Attempt(
-        case=valid_id(task.name), fixture=digest([(f.name, f.read_text()) for f in files])
+        case=valid_id(task.name),
+        fixture=digest([(f.name, f.read_bytes().decode("utf-8")) for f in files]),
     )
 
 
 def collect(src: Path, workspace: Path, allowed: list[str]) -> tuple[dict[str, str], bool]:
     # Only flat fixtures in v1. Never read arbitrary paths, links or devices.
-    before = {f.name: f.read_text() for f in src.iterdir()}
+    before = {f.name: f.read_bytes().decode("utf-8") for f in src.iterdir()}
     done = {}
     scope = True
     for f in workspace.iterdir():
@@ -104,7 +105,7 @@ def collect(src: Path, workspace: Path, allowed: list[str]) -> tuple[dict[str, s
             scope = False
             continue
         try:
-            done[f.name] = f.read_text()
+            done[f.name] = f.read_bytes().decode("utf-8")
         except UnicodeError:
             scope = False
     changes = {k for k in done.keys() | before.keys() if done.get(k) != before.get(k)}
@@ -115,14 +116,15 @@ def save_patch(base: Path, files: dict[str, str], path: Path):
     with path.open("w") as out:
         for name in sorted(files):
             old = base / name
-            out.writelines(
-                difflib.unified_diff(
-                    old.read_text().splitlines(True) if old.exists() else [],
-                    files[name].splitlines(True),
-                    "a/" + name if old.exists() else "/dev/null",
-                    "b/" + name,
-                )
-            )
+            for line in difflib.unified_diff(
+                old.read_bytes().decode("utf-8").splitlines(True) if old.exists() else [],
+                files[name].splitlines(True),
+                "a/" + name if old.exists() else "/dev/null",
+                "b/" + name,
+            ):
+                out.write(line)
+                if not line.endswith("\n"):
+                    out.write("\n\\ No newline at end of file\n")
 
 
 async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
@@ -209,6 +211,8 @@ async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             sampling=dict(p.sampling),
         )
         a.metrics.update(result.metrics)
+        n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")
+        a.metrics["agent_tps"] = n / t if n and t else None
         a.request_hash = getattr(result, "request_hash", None)
         a.finish = getattr(result, "finish", None)
         if p.reasoning == "off" and (

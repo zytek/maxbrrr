@@ -15,6 +15,7 @@ from .workloads import speed_plan, speed_request
 PI_COLUMNS = {
     "input_tokens": "In",
     "output_tokens": "Out",
+    "agent_tps": "Output/wall tok/s",
     "startup_s": "Start s",
     "first_visible_s": "Visible s",
     "first_tool_call_s": "First call s",
@@ -155,12 +156,25 @@ def pair_issues(a: Attempt, b: Attempt) -> list[str]:
             reasons.append(k + "_missing")
         elif min(x, y) < 0.9 * max(x, y):
             reasons.append(k + "_changed")
-    if set(a.flags + b.flags) & {"off_target", "over_cap", "failed_prefix", "unexpected_reuse"}:
+    if set(a.flags + b.flags) & {
+        "off_target",
+        "over_cap",
+        "failed_prefix",
+        "unexpected_reuse",
+        "partial_reuse",
+    }:
         reasons.append("workload_changed")
     if ("no_reuse" in a.flags) != ("no_reuse" in b.flags) or ("cache_unknown" in a.flags) != (
         "cache_unknown" in b.flags
     ):
         reasons.append("reuse_evidence_changed")
+    ratios = [
+        float(a.metrics["cached_tokens"] or 0) / float(a.metrics["input_tokens"] or 1)
+        for a in (a, b)
+        if a.metrics.get("input_tokens") and a.metrics.get("cached_tokens") is not None
+    ]
+    if len(ratios) == 2 and abs(ratios[0] - ratios[1]) > 0.10:
+        reasons.append("reuse_fraction_changed")
     return reasons
 
 
@@ -256,6 +270,20 @@ def report(r: Run) -> str:
                 + (", ".join(k for k, v in a.checks.items() if not v) or "none")
             )
     if r.protocol == VERSION:
+        out.extend(
+            [
+                "",
+                "## Prefix and draft counters",
+                "",
+                "| Case | Cached / input | Draft accepted / proposed | Largest gap s |",
+                "|---|---:|---:|---:|",
+            ]
+        )
+        for attempt in r.attempts:
+            m = attempt.metrics
+            out.append(
+                f"| {attempt.key} | {fmt(m.get('cached_tokens'))} / {fmt(m.get('input_tokens'))} | {fmt(m.get('accepted_draft_tokens'))} / {fmt(m.get('draft_tokens'))} | {fmt(m.get('max_gap_s'))} |"
+            )
         counts = [a.metrics.get("output_tokens") for a in r.attempts]
         if (
             len(counts) == 10
@@ -297,6 +325,8 @@ def report(r: Run) -> str:
         ]
     if pi:
         out.extend(["", quality.outcomes(r)])
+        if r.protocol == "diagnostic-v1":
+            out.append(f"Diagnostic trials of {r.parent}. Excluded from confirmation totals.")
     if r.protocol == "stability-v1":
         from .stability import summary as stability_summary
 
@@ -315,7 +345,7 @@ def report(r: Run) -> str:
 def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     if x.protocol != y.protocol or any(
         x.settings.get(k) != y.settings.get(k)
-        for k in ("concurrency", "timeout_s", "timing", "usage")
+        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s")
     ):
         return []
 
@@ -361,7 +391,7 @@ def compare(x: Run, y: Run) -> str:
     )
     if x.conflicts or y.conflicts:
         out.append("Profile conflicts — exploratory comparison only.")
-    if x.protocol == y.protocol and x.protocol != VERSION:
+    if x.protocol == y.protocol and x.protocol not in (VERSION, "stability-v1"):
         out.extend(["", quality.paired(x, y, pairs)])
     out += [
         "",
@@ -383,7 +413,13 @@ def compare(x: Run, y: Run) -> str:
             out.append(f"| {a.key} | {state} | {note} | — | — | — |")
             continue
         flags = set(a.flags + b.flags)
-        exclusions = pair_issues(a, b) if x.protocol == VERSION else []
+        exclusions = pair_issues(a, b) if x.protocol in (VERSION, "stability-v1") else []
+        if (
+            x.protocol == "stability-v1"
+            and a.case in ("short", "edit")
+            and not all(item.metrics.get("client_overlap_s") for item in (a, b))
+        ):
+            exclusions.append("unconfirmed_overlap")
         flags.update(exclusions)
         if a.finish != b.finish:
             out.append(f"| {a.key} | {state} | finish | {fmt(a.finish)} | {fmt(b.finish)} | — |")

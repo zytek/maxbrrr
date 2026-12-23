@@ -2,3 +2,15 @@ engine = "ninfer"
 url = "http://127.0.0.1:8080/v1"
 model = "qwen4-35b-a3b"
 context = 131072
+card = "c2c71ee14785204f649d88cf44e292bbbc1ed898"
+# Declared target only. Runtime identity must be verified before promotion.
+weights = "c2c71ee14785204f649d88cf44e292bbbc1ed898"
+reasoning = "high"
+policy = "recommended"
+
+[sampling]
+temperature = 1.0
+top_p = 0.95
+top_k = 20
+min_p = 0.0
+presence_penalty = 0.0

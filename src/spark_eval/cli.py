@@ -61,6 +61,7 @@ async def execute(
     parent=None,
     trials=None,
     seconds=None,
+    retry=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
     speed = suite in ("speed", "stability")
@@ -75,7 +76,7 @@ async def execute(
         intended["usage"] = (
             "openai-completion" if suite in ("speed", "agent-probe", "stability") else "pi-message"
         )
-        if suite in (*tasks.SUITES, "task", "sessions"):
+        if suite in (*tasks.SUITES, "task", "sessions", "diagnostic"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -96,7 +97,33 @@ async def execute(
                 )
             )
             return
-        if suite == "stability":
+        if retry:
+            original, losses = retry
+            if (name, p.engine, safe_alias(p.model), intended) != (
+                original.profile,
+                original.engine,
+                original.model,
+                original.settings,
+            ):
+                fail("Diagnostic profile has changed. Run a fresh comparison.")
+            for key in (
+                *config.CRITICAL,
+                "runtime_version",
+                "runtime_git_commit",
+                "runtime_commit",
+            ):
+                if original.evidence.get(key) is not None and original.evidence[
+                    key
+                ] != observed.get(key):
+                    fail("Diagnostic runtime evidence has changed.")
+            attempts = [
+                tasks.select(root, "task", case, 1)[0].model_copy(update={"trial": i})
+                for i in (1, 2)
+                for case in sorted(losses)
+            ]
+            if any(a.fixture != losses[a.case] for a in attempts):
+                fail("Diagnostic case has changed.")
+        elif suite == "stability":
             intended.update(concurrency=2, budget_s=seconds or 600)
             attempts = []
         elif suite == "sessions":
@@ -164,6 +191,7 @@ def dispatch(*args):
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
             "model mismatch",
+            "model discovery unreachable",
             "empty model listing",
             "auto requires one advertised model",
             "runtime evidence changed",
@@ -349,3 +377,49 @@ def replay(path: Path):
         typer.echo(json.dumps(asyncio.run(check(path))))
     except (ValueError, TypeError, KeyError, OSError):
         fail("Recording unreadable or parser behavior changed.")
+
+
+@app.command()
+def recheck(
+    ctx: typer.Context,
+    reference: str,
+    candidate: str,
+    side: str = typer.Option(...),
+    url: URL = None,
+    model: Model = None,
+    evidence: Evidence = None,
+):
+    """Rerun paired Pi losses twice on the selected, already available side."""
+    try:
+        x = history.read(ctx.obj, reference)
+        y = history.read(ctx.obj, candidate)
+    except (OSError, ValueError):
+        fail("Missing comparison records.")
+    if side not in ("reference", "candidate") or x.protocol not in {
+        s + "-v1" for s in (*tasks.SUITES, "task")
+    }:
+        fail("Use --side reference or --side candidate on a Pi task comparison.")
+    losses = {
+        a.case: a.fixture
+        for a, b in history.matched(x, y)
+        if a.status == "pass" and b.status == "fail"
+    }
+    if not losses:
+        fail("No matched Pi losses to recheck.")
+    original = x if side == "reference" else y
+    profile = None if original.profile == "adhoc" else original.profile
+    dispatch(
+        ctx.obj,
+        profile,
+        url,
+        model,
+        evidence,
+        "diagnostic",
+        None,
+        original.settings["timeout_s"],
+        "diagnostic",
+        original.id,
+        None,
+        None,
+        (original, losses),
+    )

@@ -31,6 +31,7 @@ class Profile(Record):
     cache: Label | None = None
     speculation: Label | None = None
     card: Label | None = None
+    policy: Literal["recommended", "custom"] = "custom"
     reasoning: Literal["off", "medium", "high"] = "medium"
     sampling: dict[
         Literal[
@@ -97,7 +98,10 @@ async def discover(http: httpx.AsyncClient, p: Profile) -> dict[str, Value]:
                 data = r.json()
                 if isinstance(data, dict):
                     return data
-        except (httpx.HTTPError, ValueError):
+        except httpx.HTTPError:
+            if url == p.url + "/models":
+                raise ValueError("model discovery unreachable") from None
+        except ValueError:
             pass
         return {}
 
@@ -147,7 +151,7 @@ def settings(p: Profile, speed: bool, timeout: float) -> dict[str, Value]:
     }
     data.update(
         reasoning="off" if speed else p.reasoning,
-        sampling="greedy" if speed else ("custom" if p.sampling else "provider-default"),
+        sampling="greedy" if speed else (p.policy if p.sampling else "provider-default"),
         timeout_s=timeout,
         concurrency=1,
     )

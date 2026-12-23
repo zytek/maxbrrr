@@ -69,9 +69,7 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
         out.append(
             f"Paired successful wall-time change, n={len(ratios)} · median {median(ratios) - 1:+.1%} · range {min(ratios) - 1:+.1%} to {max(ratios) - 1:+.1%}."
         )
-    if any(a.error == "session_leak" for a in y.attempts):
-        out.append("Isolation failure. Block promotion.")
-    elif (
+    incomplete = bool(
         not pairs
         or unresolved
         or x.interrupted
@@ -80,7 +78,26 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
         or y.conflicts
         or len(x.attempts) != len(pairs)
         or len(y.attempts) != len(pairs)
-    ):
+    )
+    for case in sorted(set(losses)):
+        matched = [(a, b) for a, b in pairs if a.case == case]
+        bad = sum(a.status == "pass" and b.status == "fail" for a, b in matched)
+        if incomplete:
+            continue
+        if len({a.status for a, _ in matched}) > 1 or len({b.status for _, b in matched}) > 1:
+            out.append(f"{case} — intermittent failure. Keep the decision open.")
+        elif bad >= 2:
+            out.append(f"{case} — reproduced regression on {bad} paired trials.")
+        elif x.settings.get("timing") == "pi-json-v1" and x.protocol not in (
+            "sessions-v1",
+            "diagnostic-v1",
+        ):
+            out.append(
+                f"{case} — first loss. Schedule two diagnostic trials on each available profile with `spark-eval recheck {x.id} {y.id} --side candidate` or `--side reference`."
+            )
+    if any(a.error == "session_leak" for a in y.attempts):
+        out.append("Isolation failure. Block promotion.")
+    elif incomplete:
         out.append("Insufficient evidence. Resolve incomplete or conflicting observations.")
     elif losses:
         out.append("Investigate every loss. Keep diagnostic reruns separate from confirmation.")
