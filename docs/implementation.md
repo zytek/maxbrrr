@@ -22,6 +22,8 @@ The first ID is the reference. Baseline selection follows the [workload and engi
 Later milestones extend the same workflow.
 
 ```sh
+spark-eval run agent-probe --profile ninfer-qwen4
+spark-eval run context-curve --profile ninfer-qwen4
 spark-eval run quality --profile ninfer-qwen4
 spark-eval run agent --profile ninfer-qwen4
 spark-eval run task python-pagination-fix --profile ninfer-qwen4
@@ -34,9 +36,9 @@ spark-eval run parallel --profile ninfer-qwen4 --concurrency 4
 | Stage | Deliverable | Demonstration |
 |---|---|---|
 | M1 | Python CLI with uv, profiles, discovery, speed, cache controls, recorded engine fixtures, JSON history and references | Replay three engine protocols offline. Compare saved runs in terminal and Markdown. Explain excluded measurements and rejected promotions. |
-| M2 | Pi harness, Bubblewrap isolation, four coding tasks and a short session correctness probe | Complete one representative repair end to end and reject a broken fix with hidden tests. Then cover all four languages and verify two sessions resume independently. |
-| M3 | All 16 tasks, review scoring, screening, paired confirmation, regression detection and stability | Catch a missed bug, false positive and failed repair. Separate retries from confirmation. Check recovery under sustained use. |
-| M4 | Scheduled C1/C2/C4 queues, foreground contention and long context | Verify actual overlap, report both rankings and repeat session checks near capacity and across compaction. |
+| M2 | Pi harness, Bubblewrap isolation, four coding tasks and an independent [agent-probe](workloads.md#agent-probe) | Complete one representative repair end to end and reject a broken fix with hidden tests. Then cover all four languages and verify that each resumed session uses its own tool result. |
+| M3 | All 16 tasks, review scoring, screening, paired confirmation, regression detection and stability | Catch a missed bug, false positive and failed repair. Separate retries from confirmation. Include a manually pinned real repair and check recovery under sustained use. |
+| M4 | Scheduled C1/C2/C4 queues, foreground contention and long context | Verify overlap and separate loaded latency from unattended throughput. Use the [context curve](workloads.md#context-curve) and paired Pi trials to evaluate compaction thresholds. |
 | M5 | Optional Codex judging, upstream adapters and real-project capture | Reproduce a pinned [upstream check](upstream.md) separately and validate a captured case against its reference fix. |
 | M6 | Offline HTML comparison viewer | Open a comparison from sanitized history without the endpoint or private traces. |
 
@@ -51,6 +53,7 @@ These are proposed implementation details for the first milestone. Test the clie
 5. **Compare offline.** Match suite revision, case, trial, canonical prompt hash, cache scenario, concurrency and limits. Show settings and measurement-source differences before deltas. Flag unmatched cases and incompatible counters. Use 100 × (candidate / reference − 1) for comparable nonzero references. Show the unit and whether higher or lower is better.
 6. **Protect references.** Test missing, ambiguous and explicitly selected references. Apply [measurement eligibility](history.md#measurement-eligibility). Include a negative test where all ten requests finish but one tool response is malformed, and another where incompatible counters prevent a decode comparison. Keep a record of the previous selection.
 7. **Replay recorded protocols.** For vLLM, NInfer and Hibana, use sanitized recordings of discovery, text, reasoning, tool calls, usage and errors from controlled public prompts. Preserve event order, chunk boundaries, relative timings, engine revision and expected parser results. Review allowlisted fields before tracking fixtures. Mark missing or unsupported cases explicitly. Keep simulated examples distinct from actual recordings and exclude replays from performance history.
+8. **Reject misleading comparisons.** Simulate a stream delivering 511 tokens together and the final token 10 ms later. The apparent 51,100 tok/s must be ineligible for decode comparison while elapsed time remains available. Test changed reasoning accounting and incompatible stop conditions. Replay a reduced context and a dropped tool after failure. Verify each fallback has a separate identity and the original failures remain visible.
 
 For the first live pilot, measure the same warm configuration twice with independent prefixes to check the protocol. Calibrate variation over additional unchanged runs. Then change one setting externally and repeat. Keep other GPU workloads out of the measured interval where possible and flag interference. M1 never starts or reconfigures a server.
 

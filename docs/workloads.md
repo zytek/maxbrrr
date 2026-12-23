@@ -5,6 +5,8 @@ Time targets apply per already-warm profile, excluding engine startup. The optio
 | Check | Time target | What it answers | Coverage |
 |---|---:|---|---|
 | Speed | 2–3 min | Did this parameter affect serving? | Warmup followed by [ten measured requests](#speed-protocol) at C1. |
+| Agent probe | 2–5 min pilot target | Does the next action use the tool result? | [Scripted turns](#agent-probe) with interleaved sessions. |
+| Context curve | Variable | How does the same turn behave as context grows? | [Fixed operation](#context-curve) across seven sizes. |
 | Quality | 5–10 min | Did easy-to-score behavior break? | A few short repairs, one exact tool-call test, one constrained edit and one clean review control. |
 | Agent (Pi) | 20–30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
 | Parallel | 30–45 min | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
@@ -85,12 +87,20 @@ Installed Pi 1.11.0 documents JSON mode in `/usr/lib/pi-coding-agent/docs/json.m
 |---|---|
 | Advertised limit | Requested server limit, actual server setting, Pi's model metadata and output reserve |
 | Active context | Short tasks, 8K/32K repository text and optional 128K or near-limit retrieval |
-| Cache | Cold unique prefix, deliberately reused prefix and post-compaction session |
+| Cache | Fresh unique prefix, deliberately reused prefix and post-compaction session |
 | Parallel capacity | Combined KV and recurrent state across active slots, queueing, preemption and memory pressure |
 
 The prepared NInfer and Hibana launchers currently default to **131,072**. Validate 262,144 before using that label. A single large request fitting does not guarantee four full windows fit. Start with short active contexts at the agreed ceiling. Run near-limit verification separately, using a prompt small enough to allow the answer.
 
 Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K active contexts across routine runs, with 128K and 240K as separate stress cases. Compare 128K and 256K serving ceilings with the same shorter inputs to measure reservation cost. Keep early compaction experiments distinct.
+
+## Context curve
+
+Run `context-curve` separately from the M1 speed suite. Target 4K, 8K, 32K, 64K, 128K, 192K and 240K active input tokens (K = 1,024). Optional 50,000 and 100,000 token points use the same local protocol. Hold the operation, relevant facts and their placement rule, expected answer, serving ceiling, sampling, cache protocol and output reserve constant. Vary only the surrounding filler, apart from the prescribed cache markers.
+
+For each point show target and actual templated input length, serving ceiling, cache evidence, trial count, TTFT, visible and actionable latency, eligible decode rate, wall time and correctness. Distinguish unsupported size, memory exhaustion, rejection, timeout, truncation, incorrect retrieval and verified success. Unknown actual length leaves capacity unverified. Keep [fallbacks](history.md#fallbacks) separate.
+
+Use sustained latency degradation or retrieval losses to select candidate compaction points. Replay the same Pi conversation with default and earlier compaction, including summary time and subsequent turns. Recommend a threshold only when repeated trials preserve constraints and correctness and improve total time or avoid a demonstrated failure. Record the engine, weights, Pi settings, serving ceiling, output reserve and tested trigger. Leave the recommendation open if evidence is inconclusive.
 
 ## Cache scenarios
 
@@ -106,13 +116,23 @@ Use equivalent marker variants of fixed token length under the tested tokenizer.
 
 In M2 give sessions A and B conflicting, unique project constraints early in short conversations. Have B process unrelated text, then resume both. Require exact answers for each session's own facts and reject leakage of the other's facts. Check actual input size after templating where available. In M4 repeat around forced compaction and near the supported ceiling. Report accepted length, retrieval accuracy, isolation and concurrent capacity independently.
 
+## Agent probe
+
+Run `agent-probe` independently in M2 against the endpoint with a scripted client. Keep these results separate from live Pi scores. Reuse the same fixture in the Pi session correctness check.
+
+1. Supply synthetic repository context and ask for the relevant file. Require a specific read operation and validate the tool name, JSON schema, path and argument values.
+2. Return a unique session-specific value available only from that tool result. Require a proposed edit that uses it and validate the edit deterministically.
+3. Interleave a second session with a different value. Resume both and require each to use its own value again without exposing the other one.
+
+Score each step, including the follow-up and isolation checks. Record time to a valid call and total time. A call alone cannot pass the probe.
+
 ## Concurrency scenarios
 
 Run each experiment at C1, C2 and C4 with C8 optional. Freeze the same ordered queue across configurations and concurrency levels. Use enough short jobs for multiple waves at C4. Dispatch up to C jobs together and immediately refill freed slots until the queue drains. Measure from first dispatch through final completion, including ramp-up and drain. Record actual overlapping inference requests from dispatch and completion timestamps. Distinguish client overlap from server execution when queueing is unknown.
 
 - **Raw serving.** Use a fixed HTTP queue and report aggregate tok/s and per-stream latency.
 - **Independent Pi work.** Give each job a fresh workspace. Report successful tasks/hour including time spent on failures and validation. This determines the unattended ranking.
-- **Foreground under load.** Repeat the same interactive turn alone and with one or three background sessions. Coordinate dispatch with a large background prefill. Record overlap evidence and flag unconfirmed contention. Compare foreground first visible output, first actionable tool call and completion time against C1. After quality and reliability checks, prioritize lower foreground slowdown for interactive use.
+- **Foreground under load.** Repeat the same interactive turn alone and with one or three background sessions. Coordinate dispatch with a large background prefill. Record overlap evidence and flag unconfirmed contention. Compare foreground first visible output, first actionable tool call and completion time against C1. Before testing, select the useful event per turn type, such as first visible answer for a text turn or first valid actionable call for a tool turn. After quality and reliability checks, rank absolute time to that event under load. Report C1 slowdown as a diagnostic. Require valid background work and observed overlap of foreground and background inference requests for a loaded ranking. Pi process lifetimes alone are insufficient. Only claim prefill overlap with supporting server evidence.
 
 Pilot short tasks to fit the 30–45 minute target. If the full matrix exceeds it, report the actual duration and define a smaller versioned queue for future runs. Preserve incomplete runs.
 

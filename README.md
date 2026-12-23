@@ -2,7 +2,7 @@
 
 Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
 
-**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The [design review decisions](docs/design.md#design-review-decisions) are accepted. Implementation is on hold until explicitly requested.
+**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The [second review](docs/design.md#round-6-decisions) records decisions through Q46. Implementation is on hold until explicitly requested.
 
 | I want to… | Read |
 |---|---|
@@ -14,7 +14,7 @@ Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets
 
 ## Target use
 
-- Pick a daily driver for one interactive Pi session. Check two and four simultaneous sessions separately. Rank interactive use by foreground responsiveness and unattended work by successful tasks per hour. Eight is optional.
+- Pick a daily driver for one interactive Pi session. Check two and four simultaneous sessions separately. Rank interactive use by absolute foreground latency under load and unattended work by successful tasks per hour. Eight is optional.
 - Recheck engine revisions, weight snapshots and setting changes against a known baseline.
 - Measure generated tokens per second, time to useful output and time to a correct result. Keep coding quality and reliability visible beside speed.
 - Exercise code review, bug finding, repair and longer changes. Keep routine checks small enough to run during tuning.

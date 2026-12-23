@@ -41,6 +41,12 @@ The [Qwen4 report](https://github.com/sharar-project/hibana/blob/bf8805dd6ffa41e
 
 The authors also run CPU and GPU checks on GB10 and periodic performance and quality comparisons. Record the tested target for each result. A green check for Flash-Next does not cover Qwen4.
 
+## SparkBench
+
+The [SparkBench standard](https://github.com/shawnmarck/sparkbench/blob/c532d6f3beb384f21e418d7e15df44b8fc3532f4/docs/reference/benchmark-standard.md) inspired two local experiments. Borrow the sequence of tool call, result and follow-up for [agent-probe](workloads.md#agent-probe). Borrow the repeated operation at fixed context sizes for [context-curve](workloads.md#context-curve).
+
+Our probe checks that the result changes the next action. Our curve measures streaming events separately from full request duration. The [v2 implementation](https://github.com/shawnmarck/sparkbench/blob/c532d6f3beb384f21e418d7e15df44b8fc3532f4/scripts/spark-inference-bench-v2.py#L204-L296) sums whole follow-up request times. Keep published rates out of local decode comparisons. Q44 excludes both v2 and PBM adapters, including in M5.
+
 ## Small external checks worth considering
 
 | Candidate | Proposed use | Limits |

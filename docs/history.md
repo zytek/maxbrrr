@@ -33,12 +33,17 @@ Start each selected task once. When a formerly passing task fails, schedule two 
 - Run a short pilot twice on the same setup to check the protocol. Calibrate normal variation over repeated unchanged runs. Alternate the order of baseline and candidate when practical. Prefer paired wall-time ratios for identical successful cases. Show individual results when there are too few observations for meaningful percentiles.
 - Flag a new failed repair, unsupported critical finding, malformed call, timeout or lost constraint for inspection. Repeat disputed cases on both profiles. Distinguish reproduced regressions from noise, infrastructure failures and insufficient evidence. Apply the thresholds below. Only explicit approval can promote a baseline.
 
+## Fallbacks
+
+Preserve the original failure, requested parameters, observed parameters and reason for any retry. A change to context, tools, sampling or workload creates a separate linked case. Never count that result toward the original case or substitute it in a paired comparison. For example, a 50K success after a 100K rejection leaves the 100K attempt failed. Flag unexpected server-side changes even when the response completed normally.
+
 ## Measurement eligibility
 
 Report attempted, completed, valid and comparable counts separately. Keep every failure visible. Apply the following rules per case and metric before calculating deltas.
 
 - Require a successful response with valid content or schema-valid tool arguments as appropriate. Record actual output length and stop reason. Separate natural stops from forced-length trials and flag materially different lengths. Retain valid timing observations even when a fixed-length comparison is unavailable.
-- Use authoritative completion counts and compatible timing boundaries. A client decode estimate requires at least two generated tokens and distinct first and last payload times. Label batched chunks as estimates. Never equate chunks with tokens or compare a client estimate directly with server decode. Tool-only replies can have actionable latency without visible-text latency.
+- Before measuring, specify the timing source, token accounting including reasoning, acceptable output length range and stop reasons for each case. Exclude mismatched counts, lengths or stops from controlled decode comparisons.
+- Use authoritative completion counts and compatible timing boundaries. A client decode estimate requires at least two generated tokens and distinct first and last payload times. Those minima alone cannot establish trustworthy timing. Label batched estimates and keep opaque buffering descriptive only. Exclude affected rates from decode deltas and promotion while preserving usable end-to-end timings. Never equate chunks with tokens or compare a client estimate directly with server decode. Tool-only replies can have actionable latency without visible-text latency.
 - Match on canonical workload and [cache protocol](workloads.md#cache-scenarios). Record exact request hashes separately. Unknown reuse permits exploratory timing. Claims about the effect of cache hits require confirmed comparable state.
 - For trusted raw-speed promotion require all ten valid responses and usable measurements for the claimed metrics. A completed queue with invalid calls, unusable required timings or missing required counters cannot qualify. Show exclusion reasons and preserve other usable evidence.
 
@@ -100,7 +105,13 @@ The installed NInfer and Hibana documentation describes health and model discove
 
 ## Baseline selection
 
-Keep independent references for `interactive-coding`, `parallel-coding-c2`, `parallel-coding-c4`, `code-review`, `long-context` and `raw-speed`. Within each workload distinguish the overall reference from an engine-specific one. For example, compare a Hibana upgrade to the previous Hibana build before comparing it to the preferred C4 setup. A faster C4 result leaves the interactive reference unchanged.
+Keep independent references for `interactive-c1`, `interactive-c2`, `interactive-c4`, `unattended-c2`, `unattended-c4`, `code-review`, `long-context` and `raw-speed`. Within each workload distinguish the overall reference from an engine-specific one. For example, compare a Hibana upgrade to the previous Hibana build before comparing it to the preferred C4 setup. A faster C4 result leaves the interactive reference unchanged.
+
+An eligible first reference may be set explicitly without a superiority claim. Replacements require matched evidence against the existing reference. For coding recommendations apply these rules.
+
+- Show both passed, both failed, newly passed and newly failed by task and trial. Equal totals can hide a lost repair. Investigate every newly failed task before promotion. Unresolved intermittent failures leave the decision inconclusive.
+- Require the short session correctness check. Confirmed cross-session leakage vetoes promotion. Validate a daily driver with the personal Pi profile alongside controlled evidence.
+- Require [verified load](workloads.md#concurrency-scenarios) at the advertised concurrency for each concurrent recommendation. Keep interactive latency and unattended successful tasks/hour separate.
 
 Classify each setting as **verified** by runtime evidence, **declared** in a profile or **unknown**. Preserve both sides of any conflict. Allow exploratory runs. Block trusted promotion for missing critical information or contradictory evidence. Critical settings include engine build, weight identity, context, sampling, reasoning and applicable cache and speculation controls. Distinguish an explicit disabled setting from missing evidence. A profile declaration documents intent. A declared-only critical setting leaves the run exploratory until corroborated. Require runtime evidence for claims about actual settings, especially the parameter being tested. Show declared-only settings in reports and restrict claims to what the evidence supports. Apply [measurement eligibility](#measurement-eligibility) before promotion.
 

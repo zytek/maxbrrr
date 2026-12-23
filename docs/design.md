@@ -81,6 +81,20 @@ Q35 asked for confirmation after the initial design walkthrough at `65b1c07`. Th
 | Q38 | After correctness and reliability checks, prioritize foreground responsiveness for interactive C2/C4. Rank unattended work separately by validated tasks per hour. |
 | Q39 | Adopt the [revised milestones](implementation.md#milestones). Establish one representative Pi repair before expanding the task set. Keep optional judging, automatic capture, upstream integrations and HTML later. |
 
+## Round 6 decisions
+
+Following the second Astra review and SparkBench comparison, the user accepted Q40–Q43 and Q45–Q46 and declined Q44.
+
+| ID | Decision |
+|---|---|
+| Q40 | Rank absolute [foreground latency under load](workloads.md#concurrency-scenarios). Tighten [promotion rules](history.md#baseline-selection) and [decode eligibility](history.md#measurement-eligibility). |
+| Q41 | Add an independently runnable [agent-probe](workloads.md#agent-probe) in M2. |
+| Q42 | Add a [context-curve](workloads.md#context-curve) in M4 using the same operation at seven active context sizes. |
+| Q43 | Use the curve and paired Pi compaction trials to recommend earlier compaction per configuration. |
+| Q44 | **Declined.** Keep [SparkBench](upstream.md#sparkbench) as a methodology reference only. Exclude v2 and PBM integrations from the roadmap. |
+| Q45 | Never silently change the workload after failure. Record [fallbacks](history.md#fallbacks) as separate cases. |
+| Q46 | Keep the six milestones in order and the ten measured M1 requests unchanged. Implementation remains on hold. |
+
 ## Boundaries
 
 A shared record connects streaming requests, Pi tasks and later upstream imports. Independent checks evaluate task outcomes. Comparisons consume saved evidence offline. Engine installation, lifecycle management, upgrades and model downloads stay outside the evaluator. The [worked example](implementation.md#worked-example) illustrates how evidence changes the decision.
