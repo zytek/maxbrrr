@@ -1,0 +1,12 @@
+{
+  "language": "typescript",
+  "kind": "investigation",
+  "editable": [],
+  "file": "prices.ts",
+  "trigger": "stall",
+  "expected": "egg:9,12|tea:7",
+  "actual": "egg:100,12|tea:7",
+  "line": 13,
+  "cause": "text-order",
+  "trace": "100,12,9"
+}

@@ -1,0 +1,23 @@
+Review the proposed implementation in quota.ts. Do not edit or create files.
+
+admit must start each call with an independent budget per group name (any string),
+initialized from its override or the common fallback. Costs and budgets are nonnegative
+safe integers. In order, grant each request that fits and debit only granted requests.
+Return zero-based indices of grants joined by commas. Leave the policy intact.
+
+The supplied probes print label=value. You can run them with `node quota.ts`. Use just
+the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Report only reproducible contract violations. If clean, return
+{"verdict":"clean","findings":[]}. Otherwise use verdict "defects" with one finding per
+distinct root cause, even if several probes fail.
+
+Each finding has the form
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"..."}.
+Use a failing probe label as trigger. Only if no supplied probe exposes that defect, use
+"other:" followed by concrete input for manual review.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.

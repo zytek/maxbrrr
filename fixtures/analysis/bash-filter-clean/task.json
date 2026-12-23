@@ -1,0 +1,25 @@
+{
+  "language": "bash",
+  "kind": "clean",
+  "editable": [],
+  "file": "filter.sh",
+  "probes": {
+    "tree": {
+      "expected": "lib|.data",
+      "actual": "lib|.data"
+    },
+    "space": {
+      "expected": "a b| file ",
+      "actual": "a b| file "
+    },
+    "star": {
+      "expected": "b|?|b",
+      "actual": "b|?|b"
+    },
+    "empty": {
+      "expected": "",
+      "actual": ""
+    }
+  },
+  "defects": {}
+}

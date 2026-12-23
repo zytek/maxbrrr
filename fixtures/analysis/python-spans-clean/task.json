@@ -1,0 +1,25 @@
+{
+  "language": "python",
+  "kind": "clean",
+  "editable": [],
+  "file": "spans.py",
+  "probes": {
+    "nested": {
+      "expected": "1/8",
+      "actual": "1/8"
+    },
+    "touch": {
+      "expected": "2/4",
+      "actual": "2/4"
+    },
+    "repeat": {
+      "expected": "1/1",
+      "actual": "1/1"
+    },
+    "idle": {
+      "expected": "0/0",
+      "actual": "0/0"
+    }
+  },
+  "defects": {}
+}

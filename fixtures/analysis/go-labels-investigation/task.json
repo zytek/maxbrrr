@@ -1,0 +1,12 @@
+{
+  "language": "go",
+  "kind": "investigation",
+  "editable": [],
+  "file": "labels.go",
+  "trigger": "bike",
+  "expected": "Łódź > A",
+  "actual": "Łódź+ > A",
+  "line": 13,
+  "cause": "byte-limit",
+  "trace": "7/4"
+}

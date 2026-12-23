@@ -1,0 +1,22 @@
+Review the proposed implementation in snapshots.go. Do not edit or create files.
+
+History receives one uppercase letter per arrival. After each arrival record the last
+two letters in arrival order, or just the first letter if only one has arrived. Return
+all snapshots joined by /.
+
+The supplied probes print label=value. You can run them with `go run snapshots.go`. Use
+just the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Report only reproducible contract violations. If clean, return
+{"verdict":"clean","findings":[]}. Otherwise use verdict "defects" with one finding per
+distinct root cause, even if several probes fail.
+
+Each finding has the form
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"..."}.
+Use a failing probe label as trigger. Only if no supplied probe exposes that defect, use
+"other:" followed by concrete input for manual review.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.

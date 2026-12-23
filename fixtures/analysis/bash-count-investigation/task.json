@@ -1,0 +1,12 @@
+{
+  "language": "bash",
+  "kind": "investigation",
+  "editable": [],
+  "file": "count.sh",
+  "trigger": "queue",
+  "expected": "2/8",
+  "actual": "0/0",
+  "line": 6,
+  "cause": "pipeline-scope",
+  "trace": "2/8"
+}

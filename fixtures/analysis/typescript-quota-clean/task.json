@@ -1,0 +1,21 @@
+{
+  "language": "typescript",
+  "kind": "clean",
+  "editable": [],
+  "file": "quota.ts",
+  "probes": {
+    "deploy": {
+      "expected": "1,2",
+      "actual": "1,2"
+    },
+    "retry": {
+      "expected": "1,2",
+      "actual": "1,2"
+    },
+    "default": {
+      "expected": "0,1",
+      "actual": "0,1"
+    }
+  },
+  "defects": {}
+}

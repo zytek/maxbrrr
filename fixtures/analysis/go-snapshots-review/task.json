@@ -1,0 +1,32 @@
+{
+  "language": "go",
+  "kind": "review",
+  "editable": [],
+  "file": "snapshots.go",
+  "probes": {
+    "local": {
+      "expected": "A/AB",
+      "actual": "A/AB"
+    },
+    "shuttle": {
+      "expected": "N/NN/NN",
+      "actual": "N/NN/NN"
+    },
+    "loop": {
+      "expected": "B/BA/AB",
+      "actual": "A/AB/AB",
+      "defect": "alias"
+    },
+    "express": {
+      "expected": "P/PQ/QR/RS",
+      "actual": "R/RS/RS/RS",
+      "defect": "alias"
+    }
+  },
+  "defects": {
+    "alias": [
+      18,
+      14
+    ]
+  }
+}

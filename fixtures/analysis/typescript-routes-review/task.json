@@ -1,0 +1,34 @@
+{
+  "language": "typescript",
+  "kind": "review",
+  "editable": [],
+  "file": "routes.ts",
+  "probes": {
+    "parks": {
+      "expected": "2@8",
+      "actual": "2@8"
+    },
+    "ridge": {
+      "expected": "1@0",
+      "actual": "1@0"
+    },
+    "harbor": {
+      "expected": "2@13",
+      "actual": "1@5",
+      "defect": "identity"
+    },
+    "civic": {
+      "expected": "1@0",
+      "actual": "1@6",
+      "defect": "fare"
+    }
+  },
+  "defects": {
+    "identity": [
+      7
+    ],
+    "fare": [
+      9
+    ]
+  }
+}

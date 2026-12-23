@@ -1,0 +1,24 @@
+Review the proposed implementation in leases.go. Do not edit or create files.
+
+Admit receives requests in nondecreasing tick order. Ticks are signed, keys are
+lowercase letters, TTLs are nonnegative and all sums fit in int. Accept each request
+unless an accepted lease for that key still covers this tick. Coverage starts at At and
+ends just before At + TTL. Rejections have no effect. Return accepted keys in input
+order joined by commas.
+
+The supplied probes print label=value. You can run them with `go run leases.go`. Use
+just the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Report only reproducible contract violations. If clean, return
+{"verdict":"clean","findings":[]}. Otherwise use verdict "defects" with one finding per
+distinct root cause, even if several probes fail.
+
+Each finding has the form
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"..."}.
+Use a failing probe label as trigger. Only if no supplied probe exposes that defect, use
+"other:" followed by concrete input for manual review.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.
