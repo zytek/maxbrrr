@@ -47,9 +47,11 @@ def _project(event: dict) -> dict | None:
     """Retain bounded evidence. Never reserialize arbitrary subtrees from Pi."""
     kind = event["type"]
     out = {"type": kind}
-    if kind in ("session", "auto_retry_start", "compaction_start"):
+    if kind == "compaction_start":
+        out["threshold"] = event.get("reason") == "threshold"
+    elif kind in ("session", "auto_retry_start"):
         return out
-    if kind == "message_start" and event["message"]["role"] == "user":
+    elif kind == "message_start" and event["message"]["role"] == "user":
         out["message"] = {"role": "user"}
     elif kind == "message_end" and event["message"]["role"] == "assistant":
         message = event["message"]
@@ -87,7 +89,13 @@ def _project(event: dict) -> dict | None:
                     out["preview"] = _short(part["text"])
                     break
     elif kind == "compaction_end":
-        out["result"] = {"usage": _counts((event.get("result") or {}).get("usage") or {})}
+        result = event.get("result")
+        out["succeeded"] = isinstance(result, dict) and not event.get("aborted")
+        if isinstance(result, dict) and out["succeeded"]:
+            out["result"] = {"usage": _counts(result.get("usage") or {})}
+            for key in ("tokensBefore", "estimatedTokensAfter"):
+                if type(result.get(key)) is int and 0 <= result[key] < 2**53:
+                    out["result"][key] = result[key]
     elif kind == "agent_settled":
         out["aborted"] = event["aborted"] is not False
     else:
@@ -152,6 +160,9 @@ def main():
             "retry": {"enabled": False, "provider": {"maxRetries": 0}},
             "compaction": {"reserveTokens": provider["models"][0]["maxTokens"]},
         }
+        reserve = Path("/control/reserve")
+        if reserve.exists():
+            settings["compaction"] = {"reserveTokens": int(reserve.read_text())}
         (config / "settings.json").write_text(json.dumps(settings))
         with (
             Path("/control/prompt").open() as prompt,

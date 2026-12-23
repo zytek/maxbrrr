@@ -62,6 +62,7 @@ async def record(root: Path, profile: str, kind: str) -> Path:
             "model": safe_alias(p.model),
             "kind": kind,
             "evidence": evidence,
+            "machine": config.machine(),
             "chunks": rows,
         }
 
@@ -81,8 +82,10 @@ async def record(root: Path, profile: str, kind: str) -> Path:
         body = speed_request(a, marker())
         body.update(model=p.model, stream=True, stream_options={"include_usage": True})
         if kind == "reasoning":
-            body["chat_template_kwargs"] = {"enable_thinking": True}
-            body["reasoning_effort"] = "medium"
+            kwargs: dict = {"enable_thinking": True}
+            body["chat_template_kwargs"] = kwargs
+            if p.reasoning not in ("off", "template"):
+                kwargs["reasoning_effort"] = p.reasoning
         async with asyncio.timeout(90):
             response = await stream(client, p.url + "/chat/completions", body)
         if "status" not in metadata or response.error in (

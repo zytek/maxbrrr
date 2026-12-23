@@ -2,7 +2,9 @@
 
 Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
 
-**Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. No live engine performance or coding quality is claimed yet.
+**Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. A [one-model live validation](docs/concurrency.md#live-validation-on-23-december-2026) exercised vLLM and Pi. These checks are excluded from engine rankings.
+
+Every run records [hardware and software inventory](docs/systems.md). Use `uv run spark-eval machine` to inspect it. The [concurrency guide](docs/concurrency.md) covers foreground latency, Pi queues and compaction.
 
 The [December archive](reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 historical configurations regraded offline. Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
 

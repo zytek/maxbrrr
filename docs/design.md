@@ -97,7 +97,7 @@ Following the second Astra review and SparkBench comparison, the user accepted Q
 
 ## Implementation authorization
 
-The user subsequently authorized M1 and M2 and allowed M3 work during the wait for the separate vLLM upgrade. Live M1 validation must wait until that work finishes. The [operator guide](operations.md) describes the current CLI. Later milestones remain design targets.
+The user subsequently authorized M1 and M2 and allowed M3 work during the wait for the separate vLLM upgrade. The upgrade finished before the [live smoke test](concurrency.md#live-validation-on-23-december-2026). The [operator guide](operations.md) describes the current CLI. Later milestones remain design targets.
 
 ## Boundaries
 

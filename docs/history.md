@@ -4,6 +4,8 @@
 
 The [December import and regrading protocol](diagnostics.md#import-and-regrade-offline) retains original request metrics, linked corrections and privately stored answers. The [telemetry guide](telemetry.md) defines the optional run-wide counters.
 
+The [machine inventory](systems.md) keeps client and server evidence distinct and highlights stable configuration changes. Validation records are excluded from promotion.
+
 ## What a run would remember
 
 | Record | Minimum useful details |

@@ -21,10 +21,36 @@ STEPS = {
 }
 
 
-def plan():
+def prompt_for(case: str, padding: int):
+    prompt = STEPS[case]
+    if case == "compete-b" and padding:
+        prompt += "".join(
+            f"def item_{n:06}(x): return x + {(n * 37) % 900 + 100}\n"
+            for n in range(padding * 1024 // 19)
+        )
+    return prompt
+
+
+def verified_compaction(attempts: list[Attempt]) -> bool:
+    # Pi may compact at settlement of the padded turn or before the next reply.
+    return any(
+        a.status == "pass"
+        and (
+            (a.case == "compete-b" and a.metrics.get("threshold_after_answer"))
+            or (a.case == "resume-b" and a.metrics.get("threshold_before_answer"))
+        )
+        for a in attempts
+    )
+
+
+def plan(padding: int = 0):
     return [
-        Attempt(case=k, fixture=digest([k, v]), cache="fresh" if k.startswith("read") else "resume")
-        for k, v in STEPS.items()
+        Attempt(
+            case=k,
+            fixture=digest([k, prompt_for(k, padding)]),
+            cache="fresh" if k.startswith("read") else "resume",
+        )
+        for k in STEPS
     ]
 
 
@@ -44,7 +70,9 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             continue
         a.cap = min(16384, ctx // 4)
         work = parent / s
-        prompt = STEPS[a.case]
+        padding = r.settings.get("padding_k")
+        prompt = prompt_for(a.case, padding if type(padding) is int else 0)
+        threshold = r.settings.get("compact_at")
         if step == "read":
             work.mkdir()
             (work / "release.txt").write_text(values[s] + "\n")
@@ -60,6 +88,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             api_key=os.getenv("SPARK_EVAL_API_KEY"),
             sampling=dict(p.sampling),
             persist=True,
+            compact_at=threshold if type(threshold) is int else None,
             forbidden=values["b" if s == "a" else "a"],
         )
         a.request_hash = result.request_hash
@@ -92,6 +121,8 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         elif step == "read":
             ready.add(s)
         save()
+    if r.settings.get("compact_at") and not verified_compaction(r.attempts):
+        r.conflicts.append("compaction_unobserved")
     if all(a.status == "pass" for a in r.attempts):
         for s in values:
             shutil.rmtree(parent / s)

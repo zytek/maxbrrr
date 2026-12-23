@@ -3,8 +3,6 @@
 import hashlib
 import json
 import os
-import platform
-import shutil
 import subprocess
 import time
 import tomllib
@@ -15,7 +13,8 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import Field, field_validator
 
-from .domain import Label, Record, Value, digest, safe_alias
+from . import inventory
+from .domain import Label, Record, Value, safe_alias
 from .transport import transport
 
 CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", "sampling")
@@ -239,29 +238,6 @@ def revision() -> str:
         return "unknown"
 
 
-def machine() -> dict[str, Value]:
-    info: dict[str, Value] = {
-        "arch": platform.machine(),
-        "kernel": platform.release(),
-        "host_id": digest(platform.node())[:12],
-    }
-    if shutil.which("nvidia-smi"):
-        fields = "driver_version,temperature.gpu,utilization.gpu,memory.free,power.draw,clocks.sm"
-        try:
-            out = subprocess.check_output(
-                ["nvidia-smi", "--query-gpu=" + fields, "--format=csv,noheader,nounits"],
-                stderr=subprocess.DEVNULL,
-                text=True,
-                timeout=3,
-            )
-            for k, v in zip(fields.split(","), out.splitlines()[0].split(","), strict=True):
-                if v.strip().replace(".", "").isdigit():
-                    info[k] = v.strip()
-        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
-            pass
-    return info
-
-
 def pi_version() -> str:
     try:
         version = subprocess.check_output(
@@ -274,3 +250,7 @@ def pi_version() -> str:
         return safe_alias(version)
     except (OSError, subprocess.SubprocessError):
         return "unknown"
+
+
+def machine() -> dict[str, Value]:
+    return inventory.machine()

@@ -9,6 +9,8 @@ from time import perf_counter
 
 import httpx
 
+from . import intervals
+
 _FINISH = {"stop", "length", "tool_calls", "function_call", "content_filter", "abort", "error"}
 
 
@@ -328,7 +330,7 @@ async def stream(
     state = _Stream()
     start = perf_counter()
     try:
-        async with client.stream("POST", url, json=payload) as response:
+        async with intervals.post(client, url, payload) as response:
             state.result.metrics["http_status"] = response.status_code
             if not response.is_success:
                 raise _Failure("http_error")

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import sandbox
+from . import intervals, sandbox
 
 _MAX_REQUESTS = 64
 _TOOLS = ("read", "bash", "edit", "write")
@@ -73,6 +73,15 @@ def _request(raw: bytes, fixed: dict) -> dict:
     if body.get("reasoning_effort") != fixed.get("reasoning_effort"):
         raise ValueError
     request = fixed.copy()
+    # Pi may shrink its requested allowance to fit a summary. It cannot raise
+    # the operator's limit, change the destination, or override sampling.
+    if (
+        not body.get("tools")
+        and type(body.get("max_tokens")) is int
+        and "max_tokens" in fixed
+        and 0 < body["max_tokens"] < fixed["max_tokens"]
+    ):
+        request["max_tokens"] = body["max_tokens"]
     messages = body["messages"]
     if not isinstance(messages, list) or not messages:
         raise ValueError
@@ -85,10 +94,15 @@ def _request(raw: bytes, fixed: dict) -> dict:
             "tool_calls",
             "tool_call_id",
             "reasoning_content",
+            "reasoning",
             "name",
         }:
             raise ValueError
-        for key in ("tool_call_id", "reasoning_content", "name"):
+        # Pi mirrors the provider's reasoning field on subsequent tool turns.
+        reasoning_keys = {"reasoning", "reasoning_content"}.intersection(msg)
+        if reasoning_keys and (msg["role"] != "assistant" or len(reasoning_keys) != 1):
+            raise ValueError
+        for key in ("tool_call_id", "reasoning_content", "reasoning", "name"):
             if key in msg and not isinstance(msg[key], str):
                 raise ValueError
         for call in msg.get("tool_calls", []):
@@ -168,7 +182,7 @@ async def _bridge(
             if n > 8 * 1024**2:
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed)
-            async with http.stream("POST", url + "/chat/completions", json=data) as response:
+            async with intervals.post(http, url + "/chat/completions", data) as response:
                 response.raise_for_status()
                 started = True
                 writer.write(
@@ -258,6 +272,9 @@ def _summarize(
     }
     trace = result.stdout + b"\n--- stderr ---\n" + result.stderr
     rows, compactions = [], []
+    compact_start = None
+    compact_failed = False
+    threshold = False
     failed_test = None
     test_calls = set()
     active = {}
@@ -350,9 +367,26 @@ def _summarize(
                     metrics["first_edit_s"] = t
             elif kind == "auto_retry_start":
                 metrics["retries"] += 1
+            elif kind == "compaction_start":
+                compact_start = t
+                threshold = event.get("threshold") is True
+                if threshold:
+                    metrics["threshold_starts"] = (metrics.get("threshold_starts") or 0) + 1
             elif kind == "compaction_end":
-                compactions.append((event.get("result") or {}).get("usage") or {})
+                if compact_start is not None:
+                    if event.get("succeeded") and threshold:
+                        key = "threshold_after_answer" if rows else "threshold_before_answer"
+                        metrics[key] = (metrics.get(key) or 0) + 1
+                    metrics["compaction_s"] = (metrics.get("compaction_s") or 0) + t - compact_start
+                    compact_start = None
+                if not event.get("succeeded"):
+                    compact_failed = True
+                    continue
+                compact = event["result"]
+                compactions.append(compact.get("usage") or {})
                 metrics["compactions"] += 1
+                metrics["before_compaction_tokens"] = compact.get("tokensBefore")
+                metrics["after_compaction_estimate"] = compact.get("estimatedTokensAfter")
             elif kind == "agent_settled":
                 metrics["settled_s"] = t
                 if event["aborted"]:
@@ -380,6 +414,8 @@ def _summarize(
         error = "pi_truncated"
     elif bridge_error:
         error = bridge_error
+    elif compact_failed or compact_start is not None:
+        error = "pi_compaction"
     elif result.returncode:
         if "startup_s" not in metrics:
             error = "pi_setup"
@@ -407,6 +443,7 @@ async def run_pi(
     api_key: str | None = None,
     sampling: dict | None = None,
     persist: bool = False,
+    compact_at: int | None = None,
     forbidden: str | None = None,
 ) -> PiResult:
     if (
@@ -454,6 +491,10 @@ async def run_pi(
             control = Path(tmp)
             (control / "provider").write_text(json.dumps(_provider(context, cap)))
             (control / "prompt").write_text(prompt)
+            if compact_at is not None:
+                if not 1024 <= compact_at <= context - cap:
+                    raise ValueError("invalid compaction threshold")
+                (control / "reserve").write_text(str(context - compact_at))
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)

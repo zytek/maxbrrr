@@ -1,6 +1,6 @@
 # Implementation plan
 
-The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. Live endpoint validation and real engine recordings are pending. M4 through M6 remain planned.
+The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. See the [operator guide](operations.md) for the implemented interface and environment requirements. M1 through M3.5 have offline coverage, including archived answers and standalone context measurements against simulated endpoints. [M4 queues and compaction](concurrency.md) have offline coverage and a one-model live pilot. Full multi-engine validation, M5 and M6 remain planned.
 
 ## Command-line workflow
 

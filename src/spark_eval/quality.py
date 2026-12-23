@@ -72,6 +72,8 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
     incomplete = bool(
         not pairs
         or unresolved
+        or x.settings.get("purpose") == "validation"
+        or y.settings.get("purpose") == "validation"
         or x.interrupted
         or y.interrupted
         or x.conflicts
@@ -91,6 +93,7 @@ def paired(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> str:
         elif x.settings.get("timing") == "pi-json-v1" and x.protocol not in (
             "sessions-v1",
             "diagnostic-v1",
+            "parallel-agent-v1",
         ):
             out.append(
                 f"{case} — first loss. Schedule two diagnostic trials on each available profile with `spark-eval recheck {x.id} {y.id} --side candidate` or `--side reference`."

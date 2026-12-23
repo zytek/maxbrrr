@@ -128,6 +128,8 @@ Score each step, including the follow-up and isolation checks. Record time to a 
 
 ## Concurrency scenarios
 
+See the [implemented queue and compaction protocols](concurrency.md).
+
 Run each experiment at C1, C2 and C4 with C8 optional. Freeze the same ordered queue across configurations and concurrency levels. Use enough short jobs for multiple waves at C4. Dispatch up to C jobs together and immediately refill freed slots until the queue drains. Measure from first dispatch through final completion, including ramp-up and drain. Record actual overlapping inference requests from dispatch and completion timestamps. Distinguish client overlap from server execution when queueing is unknown.
 
 - **Raw serving.** Use a fixed HTTP queue and report aggregate tok/s and per-stream latency.

@@ -314,3 +314,55 @@ def test_long_session_reduces_snapshots_before_output_limit():
     assert metrics["tool_errors"] == 2 and metrics["tool_calls"] == 5
     assert metrics["first_edit_s"] == metrics["last_tool_end_s"] < metrics["elapsed_s"]
     assert pi._summarize(result, start, 10, sent=[b"a"]).error == "pi_request_mismatch"
+
+
+def test_qwen_reasoning_followup():
+    fixed = {"model": "qwen4", "reasoning_effort": "high"}
+    assistant = {
+        "role": "assistant",
+        "content": "",
+        "reasoning": "private reasoning",
+        "tool_calls": [
+            {"id": "call", "type": "function", "function": {"name": "read", "arguments": "{}"}}
+        ],
+    }
+
+    def submit(message):
+        return pi._request(
+            json.dumps(
+                {
+                    "model": "controlled",
+                    "stream": True,
+                    "reasoning_effort": "high",
+                    "messages": [
+                        message,
+                        {"role": "tool", "content": "ok", "tool_call_id": "call"},
+                    ],
+                }
+            ).encode(),
+            fixed,
+        )
+
+    assert submit(assistant)["messages"][0] == assistant
+    for extra in (
+        {"reasoning": {}},
+        {"role": "user"},
+        {"reasoning_content": "other"},
+        {"other": True},
+    ):
+        with pytest.raises(ValueError):
+            submit(assistant | extra)
+
+
+def test_summary_cap_is_bounded():
+    fixed = {"model": "demo", "max_tokens": 1024}
+    for cap, expected in [(123, 123), (0, 1024), (9000, 1024)]:
+        raw = json.dumps(
+            {
+                "model": "controlled",
+                "stream": True,
+                "messages": [{"role": "user", "content": "summary"}],
+                "max_tokens": cap,
+            }
+        ).encode()
+        assert pi._request(raw, fixed)["max_tokens"] == expected

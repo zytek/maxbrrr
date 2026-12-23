@@ -90,3 +90,91 @@ async def test_hidden_reasoning_leak():
     payload = event("my ") + event("secret") + event("-a") + b"data: [DONE]\n\n"
     assert await leaked(payload, "secret-a")
     assert not await leaked(payload, "secret-b")
+
+
+def test_padding_and_compaction_evidence():
+    from spark_eval import _pi_child, history, pi, sandbox
+
+    assert sessions.plan()[2].fixture != sessions.plan(32)[2].fixture
+
+    def campaign(size):
+        return Run(
+            profile="demo",
+            model="model",
+            engine="generic",
+            evaluator="test",
+            settings={"padding_k": size},
+            protocol="sessions-v1",
+            attempts=sessions.plan(size),
+        )
+
+    assert history.matched(campaign(32), campaign(64)) == []
+    events = [
+        {"type": "compaction_start", "reason": "threshold"},
+        {
+            "type": "compaction_end",
+            "reason": "threshold",
+            "result": {
+                "summary": "hidden",
+                "tokensBefore": 30000,
+                "estimatedTokensAfter": 5000,
+                "usage": {
+                    "input": 25000,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "output": 50,
+                    "reasoning": 10,
+                },
+            },
+        },
+        {
+            "type": "message_end",
+            "message": {
+                "role": "assistant",
+                "content": [{"type": "text", "text": "ok"}],
+                "stopReason": "stop",
+                "usage": {
+                    "input": 5000,
+                    "cacheRead": 0,
+                    "cacheWrite": 0,
+                    "output": 5,
+                    "reasoning": 2,
+                },
+            },
+        },
+        {"type": "agent_settled", "aborted": False},
+    ]
+
+    def outcome():
+        raw = b"".join(
+            f"{i * 10**9}\t{json.dumps(_pi_child._project(event))}\n".encode()
+            for i, event in enumerate(events)
+        )
+        assert b"hidden" not in raw
+        return pi._summarize(sandbox.Result(0, raw, b""), 0, 4)
+
+    result = outcome()
+    assert result.error is None
+    assert result.metrics["threshold_before_answer"] == 1
+    assert result.metrics["compaction_s"] == 1
+    assert result.metrics["before_compaction_tokens"] == 30000
+    assert result.metrics["after_compaction_estimate"] == 5000
+    assert result.metrics["output_tokens"] == 55
+    events[0]["reason"] = "overflow"
+    assert "threshold_before_answer" not in outcome().metrics
+    events[1].pop("result")
+    assert outcome().error == "pi_compaction"
+
+
+def test_threshold_location_matters():
+    attempts = sessions.plan(64)
+    for a in attempts:
+        a.status = "pass"
+    attempts[1].metrics["threshold_after_answer"] = 1
+    attempts[4].metrics["threshold_after_answer"] = 1
+    assert not sessions.verified_compaction(attempts)
+    attempts[2].metrics["threshold_after_answer"] = 1
+    assert sessions.verified_compaction(attempts)
+    attempts[2].metrics.clear()
+    attempts[4].metrics["threshold_before_answer"] = 1
+    assert sessions.verified_compaction(attempts)

@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import efficiency, quality
+from . import efficiency, inventory, quality
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -25,6 +25,11 @@ PI_COLUMNS = {
     "tool_s": "Tool sum s",
     "elapsed_s": "Settled or exit s",
     "validation_s": "Check s",
+    "compactions": "Compactions",
+    "compaction_s": "Compact s",
+    "before_compaction_tokens": "Before",
+    "after_compaction_estimate": "After est.",
+    "compaction_output_tokens": "Summary out",
     "validated_s": "Total s",
 }
 STREAM_COLUMNS = {
@@ -120,6 +125,8 @@ def eligibility(r: Run) -> list[str]:
     if r.conflicts:
         reasons.append("profile conflicts")
     reasons.extend(incidents(r))
+    if r.settings.get("purpose") == "validation":
+        reasons.append("validation only")
     for key in (*CRITICAL, "model", "operator_source"):
         if r.evidence.get(key) in (None, "", "unknown"):
             reasons.append("unverified " + key)
@@ -249,7 +256,8 @@ def promote(root: Path, r: Run, engine: bool):
 
 def summary(r: Run):
     passed = sum(a.status == "pass" for a in r.attempts)
-    return f"{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed"
+    prefix = "VALIDATION · " if r.settings.get("purpose") == "validation" else ""
+    return f"{prefix}{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed"
 
 
 def report(r: Run) -> str:
@@ -271,6 +279,12 @@ def report(r: Run) -> str:
         out.extend(["", efficiency.summary(r)])
     if r.parent:
         out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
+    if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "foreground-v1"):
+        from .parallel import summary as parallel_summary
+
+        out.extend(["", parallel_summary(r)])
+    if spec := inventory.report(r.machine):
+        out.extend(["", spec])
     if r.machine.get("telemetry_version"):
         from .telemetry import summary as telemetry_summary
 
@@ -375,7 +389,7 @@ def report(r: Run) -> str:
 def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
     if x.protocol != y.protocol or any(
         x.settings.get(k) != y.settings.get(k)
-        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s")
+        for k in ("concurrency", "timeout_s", "timing", "usage", "budget_s", "padding_k")
     ):
         return []
 
@@ -411,6 +425,7 @@ def compare(x: Run, y: Run) -> str:
             "protocol": r.protocol,
             "evaluator": r.evaluator,
             "machine": r.machine.get("host_id"),
+            **{"machine." + k: v for k, v in inventory.dimensions(r.machine).items()},
         }
 
     da, db = dims(x), dims(y)
@@ -427,9 +442,32 @@ def compare(x: Run, y: Run) -> str:
         ]
         if warnings:
             out.append(label + " reliability warnings — " + ", ".join(warnings))
+    if any(k.startswith("machine.") for k in changes):
+        out.append(
+            "Different machine or software inventory. Treat this as a whole-system comparison."
+        )
+    if any(r.settings.get("purpose") == "validation" for r in (x, y)):
+        out.append("Validation only. Excluded from benchmark conclusions.")
+    if x.protocol == y.protocol and x.protocol in (
+        "parallel-speed-v1",
+        "parallel-agent-v1",
+        "foreground-v1",
+    ):
+        from .parallel import summary as parallel_summary
+
+        out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])
+        if x.protocol == "foreground-v1":
+            from .parallel import foreground_change
+
+            out.extend(["", foreground_change(x, y)])
     if x.conflicts or y.conflicts:
         out.append("Profile conflicts — exploratory comparison only.")
-    if x.protocol == y.protocol and x.protocol not in (VERSION, "stability-v1"):
+    if x.protocol == y.protocol and x.protocol not in (
+        VERSION,
+        "stability-v1",
+        "parallel-speed-v1",
+        "foreground-v1",
+    ):
         out.extend(["", quality.paired(x, y, pairs)])
         if (
             x.protocol.startswith(("legacy-dec", "single-", "context-curve"))

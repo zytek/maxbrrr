@@ -171,13 +171,15 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
             a.error = "requirements"
 
 
-async def agent(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
+async def agent(
+    root: Path, r: Run, p: Profile, timeout: float, save: Callable, *, only: Attempt | None = None
+):
     from .pi import run_pi
 
     tasks = fixtures(root)
     parent = root / ".local" / "tasks" / r.id
-    parent.mkdir(parents=True, mode=0o700)
-    for a in r.attempts:
+    parent.mkdir(parents=True, mode=0o700, exist_ok=only is not None)
+    for a in [only] if only else r.attempts:
         a.status = "running"
         save()
         task = tasks[a.case]

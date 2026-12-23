@@ -14,6 +14,8 @@ Each repair transfers an allowlisted snapshot to a separate verifier. Each candi
 
 ## Select an endpoint
 
+[Machine snapshots](systems.md) record client hardware and software automatically. Use `--server-spec FILE` for the serving machine and `--smoke` for validation.
+
 | Profile | API base | Intended model | Context declaration |
 |---|---|---|---:|
 | vllm-qwen4 | 127.0.0.1:8000/v1 | qwen4 | 262,144 |
@@ -47,6 +49,7 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 | `single-repair` | Quick four. Add `-standard`, `-full` or `-variants` for alternative sets. |
 | `context-curve` | Two retrievals, one implementation and one repair per active size. |
 | `agent-probe` | Six scripted API turns. A and B request data, propose edits and recall their own values. Tool execution is simulated. |
+| `parallel-speed`, `parallel-agent`, `foreground` | [Fixed queues and foreground latency](concurrency.md) with `--concurrency 1, 2, 4 or 8` selected individually. |
 | `sessions` | Five real Pi invocations. Two sessions read different files, B does unrelated work and both resume from isolated session histories. |
 | `task TASK_ID` | One selected task. List IDs with `uv run spark-eval tasks`. |
 | `quality` | Two repairs and a clean Go review. Run agent-probe alongside it for exact tool checks. |
@@ -92,7 +95,7 @@ An eligible first reference needs the exact ten-case plan, valid warmup and comp
 
 Version sanitized `results/`, `reports/` and `baselines/` deliberately. Review before sharing. The CLI never commits. Interrupted runs preserve completed, active and pending attempts. After a hard kill check `.local/running/` for the last checkpoint. Private traces are reduced event summaries. They can include file names, commands, replies and tool previews. Failed workspaces, patches and logs remain under `.local/tasks/`. Preview `uv run spark-eval cleanup --days 30 --min-mib 5` and add `--apply` to remove matching completed private campaign directories.
 
-After an engine is available for live measurement, `uv run spark-eval record --profile PROFILE --kind text` captures a single private parser fixture. Repeat for `reasoning` and `tool`. Recordings contain response data. Keep them private and review any sanitization before sharing. Replay with `uv run spark-eval replay .local/recordings/ID.json`. Replay checks parser outcomes offline and produces no performance record. Authentic live captures remain outstanding. The automated tests use synthetic peers.
+After an engine is available for live measurement, `uv run spark-eval record --profile PROFILE --kind text` captures a single private parser fixture. Repeat for `reasoning` and `tool`. Recordings contain response data. Keep them private and review any sanitization before sharing. Replay with `uv run spark-eval replay .local/recordings/ID.json`. Replay checks parser outcomes offline and produces no performance record. Private vLLM text, reasoning and tool captures have been replayed. NInfer and Hibana live captures remain outstanding. The automated tests use synthetic peers.
 
 ## Development
 

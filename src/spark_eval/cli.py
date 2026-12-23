@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.markdown import Markdown
 
-from . import config, history, sessions, single, tasks, workloads
+from . import config, history, inventory, parallel, sessions, single, tasks, workloads
 from .domain import Run, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
@@ -69,20 +69,21 @@ async def execute(
     sizes=None,
     level=None,
     sweeping=False,
+    concurrency=1,
+    compact_at=None,
+    padding=0,
+    server_spec=None,
+    smoke=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
-    speed = suite in ("speed", "stability")
+    speed = suite in ("speed", "stability", "parallel-speed", "foreground")
     async with config.client(timeout) as http:
         observed = await config.discover(http, p)
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
-        intended["timing"] = (
-            "sse-read-v1" if suite in ("speed", "agent-probe", "stability") else "pi-json-v1"
-        )
-        intended["usage"] = (
-            "openai-completion" if suite in ("speed", "agent-probe", "stability") else "pi-message"
-        )
+        intended["timing"] = "sse-read-v1" if speed or suite == "agent-probe" else "pi-json-v1"
+        intended["usage"] = "openai-completion" if speed or suite == "agent-probe" else "pi-message"
         if suite in single.SUITES:
             requested = level or p.reasoning
             mapped = single.effort(p, requested)
@@ -110,7 +111,7 @@ async def execute(
                 intended["sizes_tokens"] = ",".join(map(str, single.context_targets(sizes)))
         elif suite and not speed and p.reasoning == "template":
             fail("Template-default effort is available for standalone diagnostics only.")
-        if suite in (*tasks.SUITES, "task", "sessions", "diagnostic"):
+        if suite in (*tasks.SUITES, "task", "sessions", "diagnostic", "parallel-agent"):
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -118,12 +119,15 @@ async def execute(
             intended.update(
                 telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
             )
+        if smoke:
+            intended["purpose"] = "validation"
         problems = config.conflicts(p, intended, observed)
         if suite is None:
             typer.echo(
                 json.dumps(
                     {
                         "profile": name,
+                        "machine": inventory.attach(config.machine(), p.url, None),
                         "engine": p.engine,
                         "model": safe_alias(p.model),
                         "declared": p.model_dump(exclude={"url", "model", "engine"}),
@@ -135,8 +139,13 @@ async def execute(
                 )
             )
             return
+        machine_info = inventory.attach(config.machine(), p.url, server_spec)
         if retry:
             original, losses = retry
+            if original.machine.get("inventory_version") and inventory.dimensions(
+                original.machine
+            ) != inventory.dimensions(machine_info):
+                fail("Diagnostic inventory has changed. Check the client and server snapshot.")
             if (name, p.engine, safe_alias(p.model), intended) != (
                 original.profile,
                 original.engine,
@@ -161,13 +170,28 @@ async def execute(
             ]
             if any(a.fixture != losses[a.case] for a in attempts):
                 fail("Diagnostic case has changed.")
+        elif suite in parallel.SUITES:
+            intended["concurrency"] = concurrency
+            attempts = parallel.plan(root, suite, concurrency)
         elif suite in single.SUITES:
             attempts = single.plan(suite, trials or 1, limit, sizes)
         elif suite == "stability":
             intended.update(concurrency=2, budget_s=seconds or 600)
             attempts = []
         elif suite == "sessions":
-            attempts = sessions.plan()
+            if padding or compact_at:
+                ceiling = observed.get("context") or p.context
+                if (
+                    type(ceiling) is not int
+                    or padding * 1024 + 4096 + min(16384, ceiling // 4) > ceiling
+                    or (
+                        compact_at is not None
+                        and not 1024 <= compact_at <= ceiling - min(16384, ceiling // 4)
+                    )
+                ):
+                    fail("Check session padding, available context and compaction threshold.")
+                intended.update(compact_at=compact_at, padding_k=padding)
+            attempts = sessions.plan(padding)
         elif suite == "speed":
             attempts = workloads.speed_plan()
         elif suite == "agent-probe":
@@ -188,7 +212,7 @@ async def execute(
             attempts=attempts,
             change=change,
             parent=parent,
-            machine=config.machine(),
+            machine=machine_info,
         )
         console.print("Run", r.id)
         if problems:
@@ -208,7 +232,9 @@ async def execute(
 
                     await stack.enter_async_context(monitor(r, http, p, service, engine_log))
                 start = time.perf_counter()
-                if suite in single.SUITES:
+                if suite in parallel.SUITES:
+                    await parallel.run(root, r, http, p, timeout, save, concurrency)
+                elif suite in single.SUITES:
                     await single.run(root, r, http, p, timeout, save)
                 elif suite == "stability":
                     from .stability import stability
@@ -236,7 +262,7 @@ async def execute(
         display(history.report(r))
         if not r.attempts or any(a.status != "pass" for a in r.attempts) or history.incidents(r):
             raise typer.Exit(1)
-        if suite in single.SUITES and r.conflicts:
+        if suite in (*single.SUITES, *parallel.SUITES, "sessions") and r.conflicts:
             raise typer.Exit(1)
 
 
@@ -260,6 +286,21 @@ def dispatch(*args, **kwargs):
         fail(
             "Invalid or missing profile, evidence, reference or fixture. Check --root and endpoint settings."
         )
+
+
+@app.command()
+def machine(python_env: Path | None = None, save: Path | None = None):
+    """Show portable host specs. Optionally add an engine environment and save a server snapshot."""
+    try:
+        info = config.machine()
+        if python_env:
+            info.update(inventory.engine_env(python_env))
+        payload = json.dumps(info, indent=2, sort_keys=True) + "\n"
+        if save:
+            history.atomic(save, payload, create=True)
+        typer.echo(payload, nl=False)
+    except (ValueError, OSError):
+        fail("Invalid environment or unavailable snapshot destination. Choose a new file.")
 
 
 @app.command()
@@ -299,20 +340,33 @@ def run(
     telemetry: bool = False,
     service: str | None = None,
     engine_log: Path | None = None,
+    server_spec: Path | None = None,
+    smoke: bool = False,
+    concurrency: int | None = None,
+    compact_at: int | None = typer.Option(None, min=1024, help="Pi sessions threshold in tokens"),
+    padding: int = typer.Option(
+        0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
+    ),
 ):
-    """Run speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run parallel-speed, parallel-agent, foreground, speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    if (compact_at or padding) and suite != "sessions":
+        fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
         fail("--sizes applies to context-curve and --limit to standalone suites only.")
     if suite == "single-repair":
         suite = "single-repair-quick"
-    coding = suite in (*tasks.SUITES, "task", *single.SUITES)
+    if concurrency is not None and (
+        suite not in parallel.SUITES or concurrency not in (1, 2, 4, 8)
+    ):
+        fail("Use --concurrency 1, 2, 4 or 8 with parallel-speed, parallel-agent or foreground.")
+    coding = suite in (*tasks.SUITES, "task", *single.SUITES, *parallel.SUITES)
     if (not coding and suite not in ("speed", "agent-probe", "sessions", "stability")) or (
         suite == "task"
     ) != bool(task):
         fail("Invalid suite or task. See run --help.")
     if (
         (seconds and suite != "stability")
-        or (trials and not coding)
+        or (trials and (not coding or suite in parallel.SUITES))
         or (suite == "confirmation" and trials == 1)
     ):
         fail("Invalid suite limits. Confirmation requires at least two trials.")
@@ -334,8 +388,13 @@ def run(
         telemetry=telemetry,
         service=service,
         engine_log=engine_log,
+        server_spec=server_spec,
+        smoke=smoke,
         limit=limit or 8192,
         sizes=sizes,
+        concurrency=concurrency or 1,
+        compact_at=compact_at,
+        padding=padding,
     )
 
 
@@ -460,6 +519,9 @@ def recheck(
     url: URL = None,
     model: Model = None,
     evidence: Evidence = None,
+    service: str | None = None,
+    engine_log: Path | None = None,
+    server_spec: Path | None = None,
 ):
     """Rerun paired Pi losses twice on the selected, already available side."""
     try:
@@ -494,6 +556,11 @@ def recheck(
         None,
         None,
         (original, losses),
+        service=service,
+        engine_log=engine_log,
+        server_spec=server_spec,
+        smoke=original.settings.get("purpose") == "validation",
+        telemetry=bool(original.settings.get("telemetry")),
     )
 
 
@@ -562,6 +629,8 @@ def sweep(
     telemetry: bool = False,
     service: str | None = None,
     engine_log: Path | None = None,
+    server_spec: Path | None = None,
+    smoke: bool = False,
     evidence: Evidence = None,
 ):
     """Repeat one standalone suite, varying reasoning effort or completion budget."""
@@ -609,6 +678,8 @@ def sweep(
             telemetry=telemetry,
             service=service,
             engine_log=engine_log,
+            server_spec=server_spec,
+            smoke=smoke,
             level=point if axis == "reasoning" else None,
             limit=int(point) if axis == "budget" else 8192,
             sweeping=True,
