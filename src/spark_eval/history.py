@@ -420,6 +420,7 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
             "timing",
             "usage",
             "budget_s",
+            "recovery_prompt",
             "padding_k",
             "bridge",
             "grader",

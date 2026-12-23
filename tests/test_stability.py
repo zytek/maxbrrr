@@ -67,6 +67,7 @@ async def test_soak(run, monkeypatch):
             cancelled.append(Partial())
             return httpx.Response(200, stream=cancelled[-1])
         if post["max_tokens"] == 16:
+            assert "without any punctuation" in post["messages"][0]["content"]
             assert cancelled[-1].payload and cancelled[-1].closed
             return reply(content="READY" if len(cancelled) == 1 else "private")
         if "tools" in post:
@@ -102,6 +103,7 @@ async def test_soak(run, monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(endpoint)) as client:
         await stability.stability(run, client, PROFILE, 3, save, 1.5)
 
+    assert run.settings["recovery_prompt"] == "ready-v2"
     assert len(run.attempts) == len(posts) == 10
     assert len({p["messages"][0]["content"].splitlines()[0] for p in posts}) == 10
     assert checkpoints[0] == ["running"] + ["pending"] * 4

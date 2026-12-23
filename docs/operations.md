@@ -57,7 +57,7 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 | `repairs` | Four original executable repairs, one per language. |
 | `full` | All 16 core cases once. |
 | `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-spark-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
-| `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Set `--seconds` to adjust. |
+| `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Recovery prompt `ready-v2` explicitly requests READY without punctuation. Earlier runs used an ambiguous period and are kept separate. An invalid reply alone does not establish a service outage. Set `--seconds` to adjust. |
 
 See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
 

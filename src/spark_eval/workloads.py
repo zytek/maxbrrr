@@ -21,6 +21,7 @@ MATRIX = [
 ]
 TASKS = {
     "warmup": "Reply with READY.",
+    "recovery": "Reply with exactly the word READY without any punctuation or explanation.",
     "short": "Write a comprehensive pytest suite covering every function above. Output Python only.",
     "edit": "Rewrite the first 60 functions as typed Python with docstrings. Output only code.",
     "analysis": "Analyze the design, boundary conditions and maintainability of this module in detail.",

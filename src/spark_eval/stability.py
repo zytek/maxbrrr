@@ -25,10 +25,11 @@ _CYCLE = (
 async def stability(
     run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, save: Callable, seconds: float
 ):
+    run.settings["recovery_prompt"] = "ready-v2"
     start = perf_counter()
 
     async def send(a: Attempt, cancelled_at: float | None = None):
-        source = {"cancel": "short", "recovery": "warmup"}.get(a.case, a.case)
+        source = "short" if a.case == "cancel" else a.case
         template = a.model_copy(update={"case": source})
         a.fixture = digest(speed_request(template, "<fresh>"))
         body = speed_request(template, marker())
