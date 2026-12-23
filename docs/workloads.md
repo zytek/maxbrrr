@@ -13,6 +13,17 @@ The first five time targets are agreed per already-warm profile, excluding engin
 
 Keep a short fixed-output performance probe separate from naturally stopping coding tasks. Forcing a minimum output or ignoring end tokens is engine-specific. If only one engine supports it, switch both to a shared protocol or label the measurements incompatible.
 
+## Initial task collection
+
+| Language | Defective review | Clean review | Investigation | Repair |
+|---|---:|---:|---:|---:|
+| Python | 1 | 1 | 1 | 1 |
+| Go | 1 | 1 | 1 | 1 |
+| TypeScript | 1 | 1 | 1 | 1 |
+| Bash | 1 | 1 | 1 | 1 |
+
+Freeze the selected subset and ordering for each quick suite. Keep multi-file, longer tasks in extended runs. A case may originate in a real project. Retain the starting revision and hidden fix or test revision separately. Reproduce the original failure and validate the reference fix before admitting a captured task. Keep private source, history and reference patches outside shared fixtures. Automatic capture is a later feature.
+
 ## Candidate Pi tasks
 
 | Task | Pi sees | Independent evidence |
@@ -23,7 +34,13 @@ Keep a short fixed-output performance probe separate from naturally stopping cod
 | Repair | Failing CLI option precedence under nested configuration | Hidden cases cover explicit false, missing and overridden settings. Existing suite passes and tests are intact. |
 | Longer change | Requirement across parser, API and CLI, with a compatibility constraint stated early | Check intermediate milestones, backwards compatibility and final tests. Inspect unnecessary edits, loops and recovery. |
 
-The agreed languages are Python, Go, TypeScript and Bash. The fixtures above are illustrative. Pin starting tree, prompt, tests, rubric and allowed tools together. Use deterministic evidence first. An optional Codex judge may assess disputed items under a policy still to be agreed. Preserve unresolved findings as pending and exclude them from claims of improvement. Avoid scoring reviews by text similarity or number of comments.
+The agreed languages are Python, Go, TypeScript and Bash. The fixtures above are illustrative. Pin starting tree, prompt, tests, rubric and allowed tools together. Use deterministic evidence first. Optional Codex judging follows the policy below. Preserve unresolved findings as pending and exclude them from claims of improvement. Avoid scoring reviews by text similarity or number of comments.
+
+## Isolation and optional judging
+
+Use Bubblewrap for task commands. Expose a writable disposable workspace, read-only tools and preinstalled dependencies. Deny network access to task commands and keep personal files, credentials, other repositories and grading assets inaccessible. Apply CPU, memory and elapsed-time limits. Pi communicates with the inference server outside the command sandbox. Constrain its file tools to the same task boundary. Run independent tests in a separate restricted workspace.
+
+Codex judging is opt-in. Blind it to the engine identity. Provide only the task, relevant code or patch, deterministic results and a versioned rubric. Record the judge model, rubric revision, structured findings and supporting evidence. Require explicit permission before sending private code. A subjective verdict cannot reverse a failed deterministic check. Keep judge time separate from agent time.
 
 ## Controlled Pi settings
 
@@ -62,6 +79,15 @@ The prepared NInfer and Hibana launchers currently default to **131,072**. Valid
 
 Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K active contexts across routine runs, with 128K and 240K as separate stress cases. Compare 128K and 256K serving ceilings with the same shorter inputs to measure reservation cost. Keep early compaction experiments distinct.
 
+## Cache scenarios
+
+1. Start a task with a unique prefix and record any observed cache hits. Unique content alone cannot prove an empty server cache.
+2. Ask a follow-up that reuses the same code and changes the requested operation.
+3. Accumulate tool results over several turns. Verify that early facts and instructions survive.
+4. Insert work from another session before returning to the first. Verify both continuity and absence of cross-session leakage.
+
+Measure latency, draft acceptance where exposed and answer correctness. Retain a known expected answer even for the warm turns. Keep separate results for post-compaction and uninterrupted sessions.
+
 ## Concurrency scenarios
 
 - **Independent work.** Give each Pi instance its own fresh task workspace. Feed the same overall queue to C1, C2 and C4. C8 is optional.
@@ -74,3 +100,7 @@ Target 262,144 for all supporting profiles. Exercise 1–2K, 8K, 32K and 64K act
 - **Throughput** divides total generated tokens by elapsed time for one fixed queue. Accepted tasks/hour divides successful validations by the same campaign duration in hours, including failed attempts. Report per-session latency and the slowest task at each concurrency.
 - **Quality** includes first-attempt passes, valid tool arguments, successful repairs, review precision and recall, and adherence to scope. A clean patch with no findings deserves an explicit clean verdict. Report raw counts and handle zero denominators as unavailable.
 - **Reliability** records timeouts, retry counts, output caps, repeated tool loops, invalid calls, server resets, cancellations, leaked state, task harness errors and memory exhaustion. Keep failures in the record and separate model failures from infrastructure problems.
+
+## Efficiency diagnostics
+
+For successful tasks record total generated tokens, reasoning tokens where exposed, tool calls, repeated file reads, redundant commands, time to first useful action and time spent recovering from mistakes. Show failed attempts separately and include their costs in campaign totals. Keep inferred measures labeled. Re-reading a changed file can be necessary. Verbosity alone does not lower a score.

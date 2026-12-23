@@ -41,14 +41,27 @@ All six decisions were accepted on 23 December 2026. Detailed protocols remain o
 | Q14 | Apply the [initial regression thresholds](history.md#regression-thresholds) and calibrate them against repeatability. Require explicit baseline promotion. |
 | Q15 | Keep controlled single-change comparisons and best-available deployment comparisons separate. |
 
+## Round 3 decisions
+
+| ID | Agreed direction |
+|---|---|
+| Q16 | Standalone Python CLI managed by uv. Keep the core light and optional benchmark dependencies separate. No GPU runtime required on the evaluator side. |
+| Q17 | Start with [16 original cases](workloads.md#initial-task-collection), four per language. Use smaller frozen subsets for routine checks. |
+| Q18 | Support tasks made from real bugs in the format from day one. Automate capture later. Keep private cases separate. |
+| Q19 | Optional Codex judging uses a versioned rubric and hides engine identity. Deterministic failures stand. Require explicit permission before sending private code. |
+| Q20 | Isolate agent commands and generated code with Bubblewrap. Keep inference transport and hidden verification outside the agent workspace. |
+| Q21 | Test new prefixes, reused prefixes, growing conversations and sessions resumed after competing work. Check correctness at each stage. |
+| Q22 | Report reasoning, generation and tool efficiency alongside elapsed time. No independent penalty for verbosity. |
+| Q23 | One initial attempt per selected task. On a new failure, allow two extra attempts per side when available and within budget. Preserve every attempt. |
+| Q24 | Reusable engine profiles describe the intended setup. Keep observed values and verification gaps alongside them. |
+| Q25 | Terminal, JSON and Markdown first. Support a later offline HTML viewer from stored results. |
+
 ## Later rounds
 
-- Q2 + Q7–Q9 → select the initial task mix, deterministic evidence and boundaries for optional judging.
-- Q4 + Q10–Q12 → choose the controlled environment, effective model settings and context checks.
-- Q2 + Q13 → define foreground traffic and fair parallel work queues.
-- Q1 + Q14–Q15 → choose repeat policy and handle missing, noisy and incomplete comparisons.
-- Q5 + Q6 + Q15 → settle profile provenance and baseline eligibility.
-- Confirm the remaining details with a worked example before implementation.
+- Choose a small first implementation milestone and concrete CLI workflow.
+- Set the sampling, case selection, review evidence, concurrency schedule and limits for routine runs.
+- Agree how to handle profile mismatches, missing baselines and reports of intermittent failures.
+- Walk through the resulting design and confirm it before implementation.
 
 ## Proposed boundaries
 

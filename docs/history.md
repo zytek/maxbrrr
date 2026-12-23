@@ -16,9 +16,17 @@
 
 Use an allowlist for recorded settings. Keep secrets and personal paths out of shared summaries. Missing values stay missing. A typo in the model alias or a silent fallback to different weights should be visible before comparison.
 
+## Engine profiles and evidence
+
+A reusable profile names an endpoint, model, intended engine and weight revisions, context, reasoning, sampling, cache and draft settings. Snapshot the profile per run. Store observed settings separately with their evidence sources. Warn on contradictions and mark unobservable values unverified. A model alias alone does not establish a weight revision.
+
+## Attempts and confirmation
+
+Start each selected task once. When a formerly passing task fails, schedule two more attempts on the candidate and two on the reference if available. The repeat policy is configurable and respects time budgets. Never launch or replace another server just to obtain a reference retry. Preserve the initial outcome, distinguish within-session tool retries from fresh attempts and record missing comparisons. Report reproducible failures, intermittent failures and inconclusive results separately.
+
 ## Proposed storage and comparison
 
-- Commit compact manifests, sanitized per-case records and named baseline references in Git. Keep bulky raw traces, telemetry, generated patches and sandbox output local with a documented retention policy. A report should remain readable if those files expire.
+- Commit compact manifests, sanitized per-case records and named baseline references in Git. Keep bulky raw traces, telemetry, generated patches and sandbox output local with a documented retention policy. A report should remain readable if those files expire. Terminal and Markdown reports share the same saved JSON evidence. A later offline HTML viewer should consume it without rerunning the benchmark.
 - Preserve each attempt. A rerun gets a new identity linked to the earlier attempt. Mark incomplete campaigns and display missing cases. Never rewrite a failing attempt into a success after retrying.
 - Select an explicit reference per use case, such as interactive Pi or four-agent work. Preserve the previous reference when a human promotes a replacement. Engine upgrades, weights and parameter changes are comparison dimensions.
 - Match on task, grader, protocol, limits, concurrency, cache state and trial where meaningful. Show every changed dimension before a delta. Multiple changed settings permit a whole-setup comparison but cannot isolate one cause.
@@ -59,3 +67,9 @@ The December vLLM work under `~/git/local/vllm/` gives us fixtures and historica
 - `perf-probe.py` offers a quick fixed-length decode check. Its minimum-token and EOS options are backend-dependent. The optional near-limit probes rely on tokenization support that some endpoints lack.
 
 If imported, retain the original source path, checksum and scoring protocol under a separate historical series. No automatic promotion to Pi baselines. No old results have been copied in this design phase.
+
+## Local discovery notes
+
+Pi 1.11.0 exposes thinking level on its CLI. Its model configuration also supports sampling parameters and output limits. A requested thinking level can be clamped. Check the actual request where possible and keep the distinction between the requested level, the transmitted value and what the server confirms. A boolean thinking toggle alone cannot establish medium versus high effort.
+
+The installed NInfer and Hibana documentation describes health and model discovery via `/health` and `/v1/models`. Look for additional startup and runtime evidence at NInfer's `/monitor/info` and Hibana's `/get_server_info`. Treat availability and field names as version-specific. Capture only approved fields. These notes come from documentation inspection without live endpoint calls.

@@ -2,7 +2,7 @@
 
 Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
 
-**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The first two rounds of decisions are agreed. Detailed protocols remain open.
+**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The first three rounds of decisions are agreed. Detailed protocols remain open.
 
 | I want to… | Read |
 |---|---|
@@ -20,4 +20,4 @@ Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets
 
 A first comparison should answer a concrete question such as **does switching from exact to W3 finish the same repairs sooner without losing a correct fix or introducing a false review finding?** Published numbers motivate that experiment. Local paired runs would decide it.
 
-See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions) and [next decisions](docs/design.md#later-rounds). Implementation waits for agreement on the design.
+See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions), [Round 3](docs/design.md#round-3-decisions) and [next decisions](docs/design.md#later-rounds). Implementation waits for agreement on the design.
