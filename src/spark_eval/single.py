@@ -103,7 +103,7 @@ def fixture(a: Attempt) -> tuple[str, str]:
 
 
 def fixture_id(a: Attempt) -> str:
-    return digest([INSTRUCTION, fixture(a), a.case, "prefix-v1"])
+    return digest([INSTRUCTION, fixture(a), a.case, "curve-prefix-v2" if a.target else "prefix-v1"])
 
 
 def context_targets(sizes: str | None):
@@ -163,10 +163,21 @@ def filler(lines: int, revision: str) -> str:
     )
 
 
+def _estimated_lines(goal: int) -> int:
+    # Qwen splits digits individually. Both the function name and the
+    # expression grow by one token at every power of ten, starting at 10.
+    remaining = goal - 64  # header, release markers and revision
+    start, stop, width = 0, 10, 19
+    while remaining >= (stop - start) * width:
+        remaining -= (stop - start) * width
+        start, stop, width = stop, stop * 10, width + 2
+    return max(1, start + remaining // width)
+
+
 async def calibrate(http: httpx.AsyncClient, p: Profile, target: int) -> tuple[str, str]:
     revision = secrets.token_hex(6)
     goal = target - 128
-    lines = max(1, (goal - 50) // 21)
+    lines = _estimated_lines(goal)
     for _ in range(4):
         prefix = filler(lines, revision)
         try:

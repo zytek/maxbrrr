@@ -303,3 +303,22 @@ def test_cache_change_keeps_outcomes_only():
     report = history.compare(x, y)
     assert "Both passed 1" in report and "reuse_fraction_changed" in report
     assert "Paired successful wall-time change" not in report and "+100.0%" not in report
+
+
+@pytest.mark.parametrize("size", [1024, 32768, 122880, 245760, 262144])
+def test_curve_without_tokenizer(size):
+    import asyncio
+
+    async def simulate():
+        def missing(request):
+            return httpx.Response(404)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(missing)) as http:
+            p = config.Profile(engine="ninfer", url="http://localhost/v1", model="qwen4")
+            return await single.calibrate(http, p, size)
+
+    prefix, flag = asyncio.run(simulate())
+    assert flag == "estimated_prefix"
+    lines = prefix.count("def transform_")
+    predicted = 64 + sum(17 + 2 * len(str(i)) for i in range(lines))
+    assert abs(predicted - (size - 128)) < 32
