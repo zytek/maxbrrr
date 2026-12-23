@@ -73,3 +73,13 @@ If imported, retain the original source path, checksum and scoring protocol unde
 Pi 1.11.0 exposes thinking level on its CLI. Its model configuration also supports sampling parameters and output limits. A requested thinking level can be clamped. Check the actual request where possible and keep the distinction between the requested level, the transmitted value and what the server confirms. A boolean thinking toggle alone cannot establish medium versus high effort.
 
 The installed NInfer and Hibana documentation describes health and model discovery via `/health` and `/v1/models`. Look for additional startup and runtime evidence at NInfer's `/monitor/info` and Hibana's `/get_server_info`. Treat availability and field names as version-specific. Capture only approved fields. These notes come from documentation inspection without live endpoint calls.
+
+## Baseline selection
+
+Keep independent references for `interactive-coding`, `parallel-coding-c2`, `parallel-coding-c4`, `code-review`, `long-context` and `raw-speed`. Within each workload distinguish the overall reference from an engine-specific one. For example, compare a Hibana upgrade to the previous Hibana build before comparing it to the preferred C4 setup. A faster C4 result leaves the interactive reference unchanged.
+
+Classify each setting as **verified** by runtime evidence, **declared** in a profile or **unknown**. Preserve both sides of any conflict. Allow exploratory runs. Block trusted promotion for missing critical information or contradictory evidence. The [first milestone](implementation.md#m1-acceptance-checks) proposes the initial checks. Require an unambiguous workload and scope for promotion. If a reference is missing, show the available evidence and leave deltas unavailable. Never substitute the most recent run.
+
+## Workspace retention
+
+Save sanitized results and a local patch before removing a successful workspace. Keep failed workspaces locally by default. Keep patches, raw logs and workspaces outside tracked history. Provide an explicit cleanup command with age and size filters. Removing local evidence must leave the saved verdicts, timings and baseline links intact.

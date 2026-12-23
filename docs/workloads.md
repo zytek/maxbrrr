@@ -1,10 +1,10 @@
-# Workloads and scoring proposals
+# Workloads and scoring
 
-The first five time targets are agreed per already-warm profile, excluding engine startup. Case selection and scoring are proposals. A pilot determines what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
+The first five time targets are agreed per already-warm profile, excluding engine startup. The speed matrix and strict scoring rule are agreed. Pilot the remaining subsets to determine what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
 
-| Check | Time target | What it answers | First candidate cases |
+| Check | Time target | What it answers | Coverage |
 |---|---:|---|---|
-| Speed | 2–3 min | Did this parameter affect serving? | One warmup, repeated short code generation and an 8K prefix with a changed suffix. Start at C1. |
+| Speed | 2–3 min | Did this parameter affect serving? | Warmup followed by [ten measured requests](#speed-protocol) at C1. |
 | Quality | 5–10 min | Did easy-to-score behavior break? | A few short repairs, one exact tool-call test, one constrained edit and one clean review control. |
 | Agent (Pi) | 20–30 min | Does the agent finish common work sooner? | One review, one investigation and one repair in separate fresh sessions. |
 | Parallel | 30–45 min | Does a second or fourth session delay the others? | Same queue of independent tasks at C1, C2 and C4. C8 by request. |
@@ -104,3 +104,35 @@ Measure latency, draft acceptance where exposed and answer correctness. Retain a
 ## Efficiency diagnostics
 
 For successful tasks record total generated tokens, reasoning tokens where exposed, tool calls, repeated file reads, redundant commands, time to first useful action and time spent recovering from mistakes. Show failed attempts separately and include their costs in campaign totals. Keep inferred measures labeled. Re-reading a changed file can be necessary. Verbosity alone does not lower a score.
+
+## Speed protocol
+
+Use a warm endpoint, one unscored warmup and a single stream. Freeze prompt content and order for each suite revision. Input sizes are targets and output sizes are caps. Record actual counts and finish reasons. Keep early stops visible.
+
+| Case | Input target | Output cap | Requests |
+|---|---:|---:|---:|
+| Short coding | 512 | 512 | 3 |
+| Code editing | 8,192 | 512 | 2 |
+| Repository analysis | 32,768 | 512 | 1 |
+| Warm prefix follow-up | 32,768 | 512 | 2 |
+| Structured tool output | 2,048 | 256 | 2 |
+
+The ten requests can generate up to 4,608 tokens. Use distinct deterministic prefixes for independent trials. For the two follow-ups keep the repository analysis prefix and change the suffix. Record reuse as intended until server counters confirm hits. Validate structured arguments against the requested schema without executing the tool. A tool-only response can have no visible text.
+
+Report per-request timings and per-case medians, aggregate throughput over the measured interval, cache reuse and speculative acceptance where observable. Preserve sample counts and individual measurements. One repository analysis request gives a single observation. Run the 64K, 128K and 240K sweep separately, reserving room for template and output. Mark unsupported sizes explicitly.
+
+## Sampling policy
+
+| Policy | Use |
+|---|---|
+| Greedy | Default for speed with thinking disabled. Also useful for debugging. |
+| Recommended | Default for quality and Pi. Pin the model card and apply its guidance for the chosen reasoning mode. |
+| Custom | Record the explicit parameter changes and their purpose. |
+
+Save requested, transmitted and confirmed settings separately. Match sampling across engines for the same model wherever supported. Report unsupported controls and missing recommendations. Label deviations in the comparison. Greedy selection alone cannot guarantee repeatable results.
+
+## Requirement scoring and exploration
+
+A pass requires every mandatory check. Report each check independently. For example, a Go worker may cancel correctly, pass existing tests, leave no workers running and avoid unrelated edits. Omitting a required regression test yields **4/5, fail**. A grader unable to run leaves the verdict unresolved.
+
+Include an extended case with relevant files, plausible distractions, stale documentation, an existing test pointing to the defect and large unrelated files. Keep the relevant paths in the hidden rubric. Record distinct files inspected, repeated reads, tool calls, input tokens and elapsed time to the first relevant edit. Mark unobservable shell reads as unknown. Compare exploration alongside correctness and total time.

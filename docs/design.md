@@ -4,7 +4,7 @@
 
 One DGX Spark, multiple inference engines, Pi as the real coding harness. Compare tokens per second and wall time, track regressions over time, and check whether speed changes preserve useful capability and reliable operation. Prioritize one session and two to four concurrent sessions. Keep eight optional. Prefer a 256K serving ceiling and inexpensive recurring tests. Include both authors' benchmarks and our own tasks. Design comes before implementation.
 
-## Proposed user workflow
+## User workflow
 
 1. **Identify the candidate.** Record engine build, weight revisions, runtime options, Pi profile and hardware state. Name the exact change being tested.
 2. **Choose a question.** A parameter change calls for a short performance check. A new quantization calls for paired quality checks. A possible daily driver needs live Pi runs and a concurrency check.
@@ -16,7 +16,7 @@ Example question for the first iteration — can a faster profile keep the same 
 
 ## Round 1 decisions
 
-All six decisions were accepted on 23 December 2026. Detailed protocols remain open.
+All six decisions were accepted on 23 December 2026.
 
 | ID | Choice | Agreed direction | What it decides next |
 |---|---|---|---|
@@ -56,15 +56,20 @@ All six decisions were accepted on 23 December 2026. Detailed protocols remain o
 | Q24 | Reusable engine profiles describe the intended setup. Keep observed values and verification gaps alongside them. |
 | Q25 | Terminal, JSON and Markdown first. Support a later offline HTML viewer from stored results. |
 
-## Later rounds
+## Round 4 decisions
 
-- Choose a small first implementation milestone and concrete CLI workflow.
-- Set the sampling, case selection, review evidence, concurrency schedule and limits for routine runs.
-- Agree how to handle profile mismatches, missing baselines and reports of intermittent failures.
-- Walk through the resulting design and confirm it before implementation.
+| ID | Agreed direction |
+|---|---|
+| Q26 | Use the [CLI workflow](implementation.md#command-line-workflow) with saved profiles or an explicit URL and model. |
+| Q27 | Use a fixed [speed protocol](workloads.md#speed-protocol) with thinking off. Run the 64K–240K sweep separately. |
+| Q28 | Support recommended, greedy and custom sampling. Preserve model-card revisions and effective overrides. |
+| Q29 | Require every mandatory check to pass. Show individual requirements alongside the verdict. |
+| Q30 | Distinguish verified, declared and unknown settings. Block trusted promotion on critical gaps or conflicts. |
+| Q31 | Keep [independent references](history.md#baseline-selection) by workload and by engine. |
+| Q32 | Retain failed workspaces locally. Save sanitized results and local patches before removing successful workspaces. Provide explicit cleanup by age and size. |
+| Q33 | Measure unnecessary exploration on an extended task with distractions. |
+| Q34 | Deliver [six milestones](implementation.md#milestones), starting with raw speed and offline comparison, then isolated Pi tasks. |
 
-## Proposed boundaries
+## Boundaries
 
-The shared part would record cases and outcomes. Separate adapters could observe a streaming API, drive Pi, or import an engine's own output. A judge would inspect the final workspace independently of the model. A comparison would read saved records without a running GPU. Basic runs should work without an external evaluation platform, a database server or a second model acting as judge.
-
-The first useful implementation would be a tiny end-to-end slice of the agreed workflow. Leave engine installation, model downloads, automatic upgrades, a dashboard and full benchmark campaigns outside that slice.
+A shared record connects streaming requests, Pi tasks and later upstream imports. Independent checks evaluate task outcomes. Comparisons consume saved evidence offline. Engine installation, lifecycle management, upgrades and model downloads stay outside the evaluator. Review the [worked example](implementation.md#worked-example) before implementing M1.

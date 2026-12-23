@@ -2,10 +2,11 @@
 
 Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets worse when we change it?
 
-**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. The first three rounds of decisions are agreed. Detailed protocols remain open.
+**Design draft · 23 December 2026.** This repository currently contains documentation only. No runner, benchmark results or approved baselines exist yet. Four rounds of decisions are agreed. The implementation plan is ready for review.
 
 | I want to… | Read |
 |---|---|
+| Walk through a comparison and see the first milestone | [Implementation plan](docs/implementation.md) |
 | Decide what belongs in the first version | [Design and decision tree](docs/design.md) |
 | See what a short run or a Pi task would measure | [Workloads and scoring](docs/workloads.md) |
 | Understand what can be compared after an upgrade | [History and regressions](docs/history.md) |
@@ -20,4 +21,4 @@ Which setup finishes real Pi coding work fastest on one DGX Spark, and what gets
 
 A first comparison should answer a concrete question such as **does switching from exact to W3 finish the same repairs sooner without losing a correct fix or introducing a false review finding?** Published numbers motivate that experiment. Local paired runs would decide it.
 
-See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions), [Round 3](docs/design.md#round-3-decisions) and [next decisions](docs/design.md#later-rounds). Implementation waits for agreement on the design.
+See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions), [Round 3](docs/design.md#round-3-decisions) and [Round 4](docs/design.md#round-4-decisions). Implementation waits for agreement on the design.

@@ -1,0 +1,68 @@
+# Implementation plan
+
+The first milestone answers whether a serving change improves speed on a running endpoint. Pi milestones add the evidence needed to recommend a coding setup. The commands below describe the intended interface. No runner exists yet.
+
+## Command-line workflow
+
+Start with a saved profile or supply an OpenAI-compatible API base and model directly. Replace example IDs with the IDs printed by the runner.
+
+```sh
+spark-eval inspect --profile ninfer-qwen4
+spark-eval inspect --url http://127.0.0.1:8080/v1 --model MODEL_ID
+spark-eval run speed --profile ninfer-qwen4
+spark-eval run speed --url http://127.0.0.1:8080/v1 --model MODEL_ID
+spark-eval history --profile ninfer-qwen4
+spark-eval compare RUN_A RUN_B
+spark-eval baseline set RUN_A
+spark-eval compare RUN_B --baseline
+```
+
+The first ID is the reference. Baseline selection follows the [workload and engine scope](history.md#baseline-selection). Show the resolved scope and previous reference on promotion. Require an explicit selection when ambiguous.
+
+Later milestones extend the same workflow.
+
+```sh
+spark-eval run quality --profile ninfer-qwen4
+spark-eval run agent --profile ninfer-qwen4
+spark-eval run task python-pagination-fix --profile ninfer-qwen4
+spark-eval run parallel --profile ninfer-qwen4 --concurrency 4
+```
+
+## Milestones
+
+| Stage | Deliverable | Demonstration |
+|---|---|---|
+| M1 | Python CLI with uv, profiles, discovery, speed, JSON history, references and terminal/Markdown comparisons | Compare two saved speed runs after disconnecting the endpoint. |
+| M2 | Pi harness, Bubblewrap isolation and four executable coding tasks | Run a fresh task per language and demonstrate that a broken fix fails hidden validation. |
+| M3 | All 16 tasks, review scoring and regression detection | Catch a missed bug, a false positive on a clean review and a failed repair. Preserve confirmation attempts. |
+| M4 | Parallel agents, foreground latency and long context | Compare C1/C2/C4, foreground slowdown, prefix reuse and compaction with retained constraints. |
+| M5 | Optional Codex judging, upstream adapters and real-project capture | Reproduce a pinned [upstream check](upstream.md) separately and validate a captured case against its reference fix. |
+| M6 | Offline HTML comparison viewer | Open a comparison from sanitized history without the endpoint or private traces. |
+
+## M1 acceptance checks
+
+These are proposed implementation details for the first milestone. Test the client against a local simulated streaming endpoint before measuring a live engine.
+
+1. **Inspect.** Resolve one profile or URL/model pair. Discover advertised models and optional [engine evidence](history.md#local-discovery-notes). Report a model mismatch before sending prompts. Missing optional telemetry must leave the generic client usable. Show requested and observed context separately, including a 262,144 request served at 131,072.
+2. **Measure.** Run the [speed matrix](workloads.md#speed-protocol). Verify warmup exclusion, split streaming chunks, reasoning before visible text, tool-only output, cumulative usage and early stops. Keep missing token counts unavailable. Never count chunks as tokens.
+3. **Recover.** Simulate timeout, disconnect, malformed response and interruption. Save finished attempts, the failing case and unstarted cases. Display coverage out of ten. Flag a missed time target separately from a hard timeout.
+4. **Persist.** Save a versioned JSON manifest and per-case evidence under an immutable run ID. Generate terminal and Markdown views from that record. Test with synthetic secrets and private paths to verify that shared files contain only allowlisted fields. Keep generated raw artifacts ignored.
+5. **Compare offline.** Match suite revision, case, trial, prompt, cache scenario, concurrency and limits. Show settings and measurement-source differences before deltas. Flag unmatched cases and incompatible counters. Use 100 × (candidate / reference − 1) for comparable nonzero references. Show the unit and whether higher or lower is better.
+6. **Protect references.** Test missing, ambiguous and explicitly selected references. For initial raw-speed promotion require complete coverage and known engine build, weight identity, context, sampling, reasoning and relevant cache/speculation settings. Flag declarations as such. Reject critical gaps and conflicts. Keep a record of the previous selection.
+
+For the first live pilot, measure the same warm configuration twice to estimate noise. Then change one setting externally and repeat. Keep other GPU workloads out of the measured interval where possible and flag interference. M1 never starts or reconfigures a server.
+
+## Worked example
+
+These figures are invented for design review. Suppose the only intended change is a speculation setting. The two profiles share weights, prompt protocol and serving ceiling.
+
+| Evidence | Reference A | Candidate B | Interpretation |
+|---|---:|---:|---|
+| M1 short coding median decode | 100 tok/s | 125 tok/s | 25% higher |
+| M1 warm follow-up median TTFT | 400 ms | 480 ms | 20% slower, warning |
+| Later Pi repair, both pass | 80 s | 60 s | 25% less elapsed time |
+| Later Go cancellation repair | 5/5 pass | 4/5 fail | Required regression test missing |
+
+**At M1**, investigate the latency warning and repeat the speed measurement. The result says nothing yet about coding correctness.
+
+**With Pi evidence**, first-attempt success fell from 2/2 to 1/2. Only one task qualifies for the paired time comparison. Keep the existing coding baseline. Repeat the disputed repair up to twice per side within budget, retaining the first failure and its workspace. If A is offline, mark its retries pending. Report any mixed outcomes as intermittent. Compare C2 and C4 independently before recommending a parallel setup.
