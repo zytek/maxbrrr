@@ -1,0 +1,25 @@
+{
+  "language": "go",
+  "kind": "clean",
+  "editable": [],
+  "file": "leases.go",
+  "probes": {
+    "renew": {
+      "expected": "a,a",
+      "actual": "a,a"
+    },
+    "race": {
+      "expected": "b,c",
+      "actual": "b,c"
+    },
+    "instant": {
+      "expected": "a,a",
+      "actual": "a,a"
+    },
+    "vacant": {
+      "expected": "",
+      "actual": ""
+    }
+  },
+  "defects": {}
+}

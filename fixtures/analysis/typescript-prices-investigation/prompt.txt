@@ -1,0 +1,23 @@
+Investigate the reported failure in prices.ts. Do not edit or create files.
+
+Shoppers see the wrong offers. For each SKU with visible offers, list the cheapest limit
+visible offers in increasing numeric order, keeping equal prices. Use first visible
+appearance order for SKUs. Format as sku:price,price joined by |. Prices are safe
+integer cents.
+
+The supplied probes print label=value. You can run them with `node prices.ts`. Use just
+the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Find the failing probe and diagnose the cause. Return
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"...","cause":"...","trace":"..."}.
+Use the failing probe label as trigger.
+
+Choose cause from "text-order" (decimal strings compared lexicographically),
+"early-limit" (limits before ordering), "hidden-offers" (includes invisible prices). For
+trace give every price of the first incorrect SKU in the actual order immediately before
+slicing, joined by commas.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.

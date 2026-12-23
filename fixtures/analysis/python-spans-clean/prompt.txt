@@ -1,0 +1,22 @@
+Review the proposed implementation in spans.py. Do not edit or create files.
+
+summarize takes a list of closed integer intervals (lo, hi), lo <= hi, in arbitrary
+order. Return runs/ticks for their union. A run is a maximal block of consecutive
+covered integers. Count each integer only once.
+
+The supplied probes print label=value. You can run them with `python3 spans.py`. Use
+just the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Report only reproducible contract violations. If clean, return
+{"verdict":"clean","findings":[]}. Otherwise use verdict "defects" with one finding per
+distinct root cause, even if several probes fail.
+
+Each finding has the form
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"..."}.
+Use a failing probe label as trigger. Only if no supplied probe exposes that defect, use
+"other:" followed by concrete input for manual review.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.

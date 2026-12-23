@@ -1,0 +1,12 @@
+{
+  "language": "python",
+  "kind": "investigation",
+  "editable": [],
+  "file": "frames.py",
+  "trigger": "train",
+  "expected": "Görlitz",
+  "actual": "G��rlitz",
+  "line": 5,
+  "cause": "chunk-decoding",
+  "trace": "T: G�"
+}

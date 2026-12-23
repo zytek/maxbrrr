@@ -1,0 +1,31 @@
+{
+  "language": "python",
+  "kind": "review",
+  "editable": [],
+  "file": "batches.py",
+  "probes": {
+    "retry": {
+      "expected": "5,9|-",
+      "actual": "5,9|-"
+    },
+    "done": {
+      "expected": "|-",
+      "actual": "|-"
+    },
+    "fresh": {
+      "expected": "3,5|5",
+      "actual": "3,5|9",
+      "defect": "bookmark"
+    },
+    "gap": {
+      "expected": "5|5",
+      "actual": "5|9",
+      "defect": "bookmark"
+    }
+  },
+  "defects": {
+    "bookmark": [
+      9
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+Investigate the reported failure in count.sh. Do not edit or create files.
+
+A queue report sometimes shows incorrect totals. summarize should count ready records
+and sum their units, ignoring other states. Records are state:amount with lowercase
+states and single-digit amounts. Return count/units in decimal. Assume default
+noninteractive Bash settings.
+
+The supplied probes print label=value. You can run them with `bash count.sh`. Use just
+the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Find the failing probe and diagnose the cause. Return
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"...","cause":"...","trace":"..."}.
+Use the failing probe label as trigger.
+
+Choose cause from "record-read" (wrong field separator), "pipeline-scope" (loop updates
+disappear with its subprocess), "arithmetic" (amount is assigned instead of added). For
+trace give count/units inside the loop immediately after the final ready record is
+accumulated.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.

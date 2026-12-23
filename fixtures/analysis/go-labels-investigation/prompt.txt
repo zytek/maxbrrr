@@ -1,0 +1,23 @@
+Investigate the reported failure in labels.go. Do not edit or create files.
+
+Some sign components have unexpected markers. Preview splits the input on /, trims
+surrounding whitespace on each component and joins results with a space, > and another
+space. If a trimmed component exceeds width Unicode code points, display its first width
+code points followed by +. Input is valid UTF-8.
+
+The supplied probes print label=value. You can run them with `go run labels.go`. Use
+just the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Find the failing probe and diagnose the cause. Return
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"...","cause":"...","trace":"..."}.
+Use the failing probe label as trigger.
+
+Choose cause from "trim-order" (checks length before trimming), "slice-bound" (excludes
+the last allowed code point), "byte-limit" (compares byte length to a code point limit).
+For trace give bytes/codepoints as two decimal counts for the first misrendered
+component after trimming, before truncation.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.
