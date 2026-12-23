@@ -12,6 +12,7 @@ from importlib.metadata import distributions, version
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import firmware
 from .domain import Value, digest, utc
 
 GPU_FIELDS = (
@@ -222,6 +223,8 @@ def machine() -> dict[str, Value]:
     if data["ram_mib"] is None and (raw := probe("sysctl", "-n", "hw.memsize").strip()).isdigit():
         data["ram_mib"] = int(raw) // 2**20
     data.update(gpu_inventory())
+    count = data.get("gpu_count")
+    data.update(firmware.collect(read, probe, count if type(count) is int else 0))
     return data
 
 
@@ -243,7 +246,8 @@ def engine_env(path: Path) -> dict[str, Value]:
 
 def approved(key: str):
     return (
-        key in BASE
+        firmware.approved(key)
+        or key in BASE
         or key.removeprefix("package_") in PACKAGES
         and key.startswith("package_")
         or bool(re.fullmatch(r"drm_\d+_pci", key))
@@ -252,6 +256,8 @@ def approved(key: str):
 
 
 def valid_field(key: str, value: object) -> bool:
+    if key.startswith("firmware_"):
+        return firmware.valid(key, value)
     if not approved(key):
         return False
     if key == "inventory_version":

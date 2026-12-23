@@ -23,12 +23,28 @@ All runs and sweep points collect the evaluator host, even without `--telemetry`
 | CPU | Model names with logical thread counts, physical cores from Linux sibling groups, logical CPUs and processors available to Python |
 | Memory | OS-visible total RAM and configured swap in MiB. Unified-memory systems may have no dedicated VRAM reading. |
 | GPU | All NVIDIA devices visible to nvidia-smi, model, compute capability, driver, dedicated total and free MiB, power cap and draw in W, temperature in °C, utilization percentage and SM clock in MHz. Linux DRM vendor and device IDs are recorded separately. |
+| Firmware | BIOS vendor, version, release and date, embedded controller, UEFI devices, CPU microcode, GPU VBIOS and GSP, NIC firmware and option ROM, RDMA and storage controller revisions |
 | CUDA | Driver API version from nvidia-smi, compiler toolkit from nvcc on PATH, runtime package from the supplied environment. These can differ. |
 | Software | Evaluator Python and package version, Git revision, Pi version for Pi runs, engine version when exported, optional virtual environment Python and selected packages including Torch, Triton, FlashInfer, NCCL, Transformers, SGLang and vLLM |
 
 The environment reader inspects package metadata without launching its interpreter. Unavailable properties stay null or absent. A missing driver field cannot establish that the system has no GPUs. Detailed GPU probes currently focus on NVIDIA. The inventory is best effort outside Linux. The full agent sandbox still requires Linux user and mount namespaces, Bubblewrap and systemd.
 
 `compare` prints changes in stable machine and software fields. Timestamps, instantaneous load, clock, free-memory and power readings stay in individual reports. A different machine or software stack makes the result a comparison of complete setups. Keep separate data roots for independent baseline selections. Earlier records keep their original evidence.
+
+## Firmware evidence
+
+Firmware fields use the `firmware_` prefix for the evaluator and `server_firmware_` for an attached server snapshot. They appear in the machine table and in stable-field comparisons. Capture a fresh server snapshot after updating firmware or rebooting into a different version. Historical snapshots remain valid without these optional fields.
+
+| Source | Scope |
+|---|---|
+| Linux DMI and sysfs | BIOS, embedded controller release, CPU 0 microcode, NVMe, SCSI host adapters and RDMA |
+| Linux network driver query | Per-interface driver, firmware revision and option ROM where supplied. Uses the read-only ethtool ioctl directly. |
+| NVIDIA SMI | VBIOS and GSP firmware per GPU when the XML device count agrees with the GPU inventory |
+| Optional local fwupd inventory | Recognized UEFI capsules, embedded controllers, Thunderbolt, supported docks, TPM and management controllers when exposed |
+
+These probes need no privilege escalation and never install or update firmware. The evaluator reads installed versions only. It discards interface names, firmware device IDs, MAC addresses, board identifiers appended by drivers and raw probe output. Driver version strings may include extra build information. The collector keeps the leading firmware revision. Some systems expose only a generic UEFI device label.
+
+NIC rows are sorted by driver and version. Controller revisions are sorted within each category. Indices distinguish entries within a snapshot and cannot track an individual physical device across changes. Multiple interfaces can share a controller. A NIC can also appear in the RDMA group. Compare version sets and multiplicities before attributing a change. Missing access, missing tools and unsupported version formats can all leave fields unknown. A newly visible version alone does not establish a firmware update.
 
 ## Sharing
 
