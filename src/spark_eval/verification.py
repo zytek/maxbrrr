@@ -9,7 +9,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from . import sandbox
-from .history import valid_id
 
 
 async def _job(data: dict) -> tuple[int, bytes]:
@@ -26,17 +25,17 @@ async def _job(data: dict) -> tuple[int, bytes]:
         work = base / "work"
         work.mkdir()
         for name, encoded in files.items():
-            (work / valid_id(name)).write_bytes(b64decode(encoded, validate=True))
+            if name in ("", ".", "..") or "/" in name or "\x00" in name:
+                raise ValueError("invalid filename")
+            (work / name).write_bytes(b64decode(encoded, validate=True))
         stdin = base / "input"
         stdin.write_bytes(b64decode(data["stdin"], validate=True))
-        empty = base / "empty"
-        empty.mkdir()
         result = await sandbox.run(
             work,
             ["/bin/bash", "-c", 'exec "$@" </input', "check", *command],
             timeout=65,
             extra_ro={"/input": stdin},
-            grader=empty,
+            discard=True,
         )
         if result.timed_out or result.truncated or result.returncode in (125, 126, 127):
             raise RuntimeError("unscorable candidate execution")
