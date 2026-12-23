@@ -1,0 +1,4 @@
+engine = "hibana"
+url = "http://127.0.0.1:30008/v1"
+model = "auto"
+context = 131072

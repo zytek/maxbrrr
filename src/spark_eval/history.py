@@ -1,0 +1,324 @@
+"""Append-only records, eligibility and offline comparison. No inference imports."""
+
+import json
+import os
+import re
+import tempfile
+from pathlib import Path
+from statistics import median
+
+from .config import CRITICAL
+from .domain import Attempt, Run, digest, utc
+
+METRICS = (
+    "decode_tps",
+    "estimated_tps",
+    "e2e_tps",
+    "ttft_s",
+    "visible_s",
+    "tool_s",
+    "elapsed_s",
+    "max_gap_s",
+)
+VERSION = "speed-v1"
+
+
+def fmt(v):
+    return "—" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v)
+
+
+def atomic(path: Path, text: str, *, create=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as f:
+        f.write(text)
+    tmp = Path(f.name)
+    try:
+        if create:
+            os.link(tmp, path)
+        else:
+            tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def valid_id(id: str):
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,127}", id):
+        raise ValueError("invalid identifier")
+    return id
+
+
+def read(root: Path, id: str) -> Run:
+    r = Run.model_validate_json((root / "results" / (valid_id(id) + ".json")).read_bytes())
+    if r.id != id:
+        raise ValueError("identity mismatch")
+    return r
+
+
+def checkpoint(root: Path, r: Run):
+    atomic(root / ".local" / "running" / f"{valid_id(r.id)}.json", r.model_dump_json(indent=2))
+
+
+def finish(root: Path, r: Run):
+    r.ended = utc()
+    for a in [r.warmup, *r.attempts]:
+        if a and a.status == "running":
+            a.status = "interrupted"
+    atomic(
+        root / "results" / f"{valid_id(r.id)}.json", r.model_dump_json(indent=2) + "\n", create=True
+    )
+    atomic(root / "reports" / f"{r.id}.md", report(r), create=True)
+    (root / ".local" / "running" / f"{r.id}.json").unlink(missing_ok=True)
+
+
+def eligibility(r: Run) -> list[str]:
+    reasons = []
+    if r.protocol != VERSION:
+        return ["only raw-speed promotion is implemented"]
+    if (
+        r.interrupted
+        or not r.ended
+        or len(r.attempts) != 10
+        or not r.warmup
+        or r.warmup.status != "pass"
+    ):
+        reasons.append("incomplete campaign or warmup")
+    if r.conflicts:
+        reasons.append("profile conflicts")
+    for key in (*CRITICAL, "model"):
+        if r.evidence.get(key) in (None, "", "unknown"):
+            reasons.append("unverified " + key)
+    for a in r.attempts:
+        if a.status != "pass" or not a.checks or not all(a.checks.values()):
+            reasons.append(a.key + " invalid")
+            continue
+        required = ["input_tokens", "output_tokens", "elapsed_s", "ttft_s", "e2e_tps"]
+        required += ["tool_s"] if a.case == "tool" else ["visible_s"]
+        if any((a.metrics.get(k) or 0) <= 0 for k in required) or set(a.flags) - {
+            "unverified_decode",
+            "cache_unknown",
+            "no_reuse",
+        }:
+            reasons.append(a.key + " unusable")
+    return reasons
+
+
+def scope(r: Run, engine: bool) -> str:
+    return "raw-speed-" + (r.engine if engine else "overall")
+
+
+def reference(root: Path, r: Run, engine: bool) -> Run | None:
+    if r.protocol != VERSION:
+        raise ValueError("baseline selection currently supports raw speed only")
+    path = root / "baselines" / (scope(r, engine) + ".json")
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text())[-1]
+    ref = read(root, record["id"])
+    if digest(ref.model_dump()) != record["hash"]:
+        raise ValueError("baseline evidence was modified")
+    return ref
+
+
+def promote(root: Path, r: Run, engine: bool):
+    import fcntl
+
+    reasons = eligibility(r)
+    if reasons:
+        raise ValueError(", ".join(reasons))
+    path = root / "baselines" / (scope(r, engine) + ".json")
+    (root / ".local").mkdir(parents=True, exist_ok=True)
+    with (root / ".local" / "baseline.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prev = reference(root, r, engine)
+        if prev and (prev.id == r.id or len(matched(prev, r)) != 10):
+            raise ValueError("same run or incompatible reference")
+        history = json.loads(path.read_text()) if prev else []
+        history.append({"id": r.id, "at": utc(), "hash": digest(r.model_dump())})
+        atomic(path, json.dumps(history, indent=2) + "\n")
+    return prev.id if prev else None
+
+
+def summary(r: Run):
+    passed = sum(a.status == "pass" for a in r.attempts)
+    return f"{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed"
+
+
+def report(r: Run) -> str:
+    out = [
+        "# " + summary(r),
+        "",
+        f"Model `{r.model}` · elapsed {fmt(r.duration_s)} s",
+        "",
+        "| Case | Outcome | In | Out | TTFT s | Visible s | Tool s | Decode tok/s | Estimate¹ | End-to-end tok/s | Wall s | Stop | Notes |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|",
+    ]
+    for a in ([r.warmup] if r.warmup else []) + r.attempts:
+        cols = [a.key, a.status] + [
+            a.metrics.get(k)
+            for k in (
+                "input_tokens",
+                "output_tokens",
+                "ttft_s",
+                "visible_s",
+                "tool_s",
+                "decode_tps",
+                "estimated_tps",
+                "e2e_tps",
+                "elapsed_s",
+            )
+        ]
+        cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
+        out.append("| " + " | ".join(map(fmt, cols)) + " |")
+    out.extend(
+        ["", "¹ Descriptive client estimate. A dash means unavailable. Warmup excluded below.", ""]
+    )
+    for a in r.attempts:
+        if a.checks:
+            out.append(
+                f"- {a.key} checks {sum(a.checks.values())}/{len(a.checks)}. Failed "
+                + (", ".join(k for k, v in a.checks.items() if not v) or "none")
+            )
+    if r.protocol == VERSION:
+        counts = [a.metrics.get("output_tokens") for a in r.attempts]
+        if (
+            len(counts) == 10
+            and all(counts)
+            and all(a.status == "pass" for a in r.attempts)
+            and r.duration_s
+        ):
+            out.append(
+                f"\nAggregate {sum(n or 0 for n in counts) / r.duration_s:.2f} tok/s including request overhead."
+            )
+        out.extend(
+            [
+                "",
+                "## Per-case medians",
+                "",
+                "| Case | Valid | Decode tok/s | End-to-end tok/s | TTFT s | Wall s |",
+                "|---|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for case in dict.fromkeys(a.case for a in r.attempts):
+            group = [a for a in r.attempts if a.case == case and a.status == "pass"]
+            row = [case, str(len(group))]
+            for metric in ("decode_tps", "e2e_tps", "ttft_s", "elapsed_s"):
+                values = [v for a in group if (v := a.metrics.get(metric)) is not None]
+                row.append(f"{fmt(median(values))} (n={len(values)})" if values else "—")
+            out.append("| " + " | ".join(row) + " |")
+        out += [
+            "",
+            "Raw-speed reference eligibility — "
+            + ("; ".join(eligibility(r)) or "eligible for supported metrics only"),
+            "Coding quality remains untested.",
+        ]
+    if r.conflicts:
+        out.append("\nConflicts — " + ", ".join(r.conflicts))
+    out.append("\n## Settings and evidence\n")
+    for k in sorted(set(r.settings) | set(r.evidence)):
+        out.append(f"- {k} · intended {fmt(r.settings.get(k))} · observed {fmt(r.evidence.get(k))}")
+    return "\n".join(out) + "\n"
+
+
+def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
+    if x.protocol != y.protocol or any(
+        x.settings.get(k) != y.settings.get(k) for k in ("concurrency", "timeout_s")
+    ):
+        return []
+
+    def key(a):
+        return (a.key, a.fixture, a.cache, a.target, a.cap)
+
+    right = {key(a): a for a in y.attempts}
+    return [(a, right[key(a)]) for a in x.attempts if key(a) in right]
+
+
+def compare(x: Run, y: Run) -> str:
+    pairs = matched(x, y)
+    out = [
+        "# Comparison",
+        "",
+        "A " + summary(x),
+        "B " + summary(y),
+        "",
+        "## Changed dimensions",
+        "",
+    ]
+
+    def dims(r):
+        return {
+            **r.settings,
+            **{"observed." + k: v for k, v in r.evidence.items()},
+            "engine": r.engine,
+            "model": r.model,
+            "protocol": r.protocol,
+            "evaluator": r.evaluator,
+            "machine": r.machine.get("host_id"),
+        }
+
+    da, db = dims(x), dims(y)
+    changes = [k for k in sorted(set(da) | set(db)) if da.get(k) != db.get(k)]
+    out.extend(
+        [f"- {k} · {fmt(da.get(k))} → {fmt(db.get(k))}" for k in changes]
+        or ["No recorded changes."]
+    )
+    if x.conflicts or y.conflicts:
+        out.append("Profile conflicts — exploratory comparison only.")
+    out += [
+        "",
+        f"Matched {len(pairs)} cases. Missing A/B {len(x.attempts) - len(pairs)}/{len(y.attempts) - len(pairs)}.",
+        "Paired observations only. Individual warnings require confirmation. Higher rates and lower times are better.",
+        "",
+        "| Case | A → B | Metric | A | B | Change |",
+        "|---|---|---|---:|---:|---:|",
+    ]
+    for a, b in pairs:
+        state = f"{a.status} → {b.status}"
+        if a.status != "pass" or b.status != "pass":
+            note = (
+                "new failure"
+                if a.status == "pass" and b.status == "fail"
+                else "inconclusive or changed outcome"
+            )
+            out.append(f"| {a.key} | {state} | {note} | — | — | — |")
+            continue
+        counts = a.metrics.get("output_tokens"), b.metrics.get("output_tokens")
+        flags = set(a.flags + b.flags)
+        comparable = not (flags - {"cache_unknown", "unverified_decode"})
+        lengths = all(counts) and min(v or 0 for v in counts) >= 0.9 * max(v or 0 for v in counts)
+        for k in (
+            "output_tokens",
+            "ttft_s",
+            "visible_s",
+            "tool_s",
+            "elapsed_s",
+            "decode_tps",
+            "e2e_tps",
+        ):
+            v, w = a.metrics.get(k), b.metrics.get(k)
+            if v is None and w is None:
+                continue
+            delta = "—"
+            ok = comparable
+            if k.endswith("_tps"):
+                ok = ok and lengths and a.finish == b.finish
+            if k == "decode_tps":
+                ok = (
+                    ok
+                    and x.protocol == VERSION
+                    and not any(t.metrics.get("reasoning_tokens") for t in (a, b))
+                )
+            if ok and v and w is not None:
+                pct = 100 * (w / v - 1)
+                delta = f"{pct:+.1f}%"
+                warn, reg = {"ttft_s": (15, 30), "elapsed_s": (10, 20), "decode_tps": (5, 10)}.get(
+                    k, (float("inf"), float("inf"))
+                )
+                loss = -pct if k.endswith("_tps") else pct
+                if loss >= reg - 1e-8:
+                    delta += " candidate"
+                elif loss >= warn - 1e-8:
+                    delta += " warning"
+            out.append(f"| {a.key} | {state} | {k} | {fmt(v)} | {fmt(w)} | {delta} |")
+        if flags:
+            out.append(f"| {a.key} | flags | {', '.join(sorted(flags))} | — | — | — |")
+    return "\n".join(out) + "\n"
