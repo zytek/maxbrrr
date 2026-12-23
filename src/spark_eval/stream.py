@@ -1,0 +1,320 @@
+"""One OpenAI Chat Completions stream. Only metrics, finish and error are safe to publish."""
+
+import json
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from itertools import pairwise
+from time import perf_counter
+
+import httpx
+
+_FINISH = {"stop", "length", "tool_calls", "function_call", "content_filter", "abort", "error"}
+
+
+@dataclass
+class Response:
+    text: str = ""
+    reasoning: str = ""
+    calls: list[dict] = field(default_factory=list)
+    finish: str | None = None
+    error: str | None = None
+    metrics: dict[str, int | float | None] = field(default_factory=dict)
+
+
+async def _events(response: httpx.Response, start: float) -> AsyncIterator[tuple[str, float]]:
+    """Timestamp reads before parsing. All events in the same read share an arrival."""
+    line = bytearray()
+    data: list[str] = []
+    after_cr = False
+    async for block in response.aiter_bytes():
+        arrival = perf_counter() - start
+        # bytes.splitlines handles CR, LF and CRLF, including UTF-8 split across reads.
+        for part in block.splitlines(keepends=True):
+            if after_cr and part == b"\n":
+                after_cr = False
+                continue
+            after_cr = part.endswith(b"\r")
+            line.extend(part)
+            if not part.endswith((b"\n", b"\r")):
+                continue
+            value = line.decode("utf-8-sig").rstrip("\r\n")
+            line.clear()
+            if value.startswith("data:"):
+                data.append(value[5:].removeprefix(" "))
+            elif not value and data:
+                yield "\n".join(data), arrival
+                data.clear()
+            elif value.startswith("event:") and value[6:].strip() == "error":
+                raise _Failure("server_error")
+
+
+class _Failure(Exception):
+    """Fixed local failure categories. Never include a remote error body."""
+
+
+def _object(value: object) -> dict:
+    if not isinstance(value, dict):
+        raise TypeError
+    return value
+
+
+def _optional_object(value: object) -> dict:
+    return {} if value is None else _object(value)
+
+
+def _fragment(value: object) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise TypeError
+    return value
+
+
+def _counter(value: object) -> int | None:
+    if value is None:
+        return None
+    if type(value) is not int or not 0 <= value < 2**63:
+        raise _Failure("invalid_usage")
+    return value
+
+
+def _counters(event: dict) -> dict[str, int | None]:
+    usage = _optional_object(event.get("usage"))
+    prompt = _optional_object(usage.get("prompt_tokens_details"))
+    completion = _optional_object(usage.get("completion_tokens_details"))
+    timing = _optional_object(event.get("timings"))
+    counts = {
+        "input_tokens": _counter(usage.get("prompt_tokens")),
+        "output_tokens": _counter(usage.get("completion_tokens")),
+        "cached_tokens": _counter(prompt.get("cached_tokens")),
+        "reasoning_tokens": _counter(completion.get("reasoning_tokens")),
+        "accepted_prediction_tokens": _counter(completion.get("accepted_prediction_tokens")),
+        "rejected_prediction_tokens": _counter(completion.get("rejected_prediction_tokens")),
+        "draft_tokens": _counter(timing.get("draft_n")),
+        "accepted_draft_tokens": _counter(timing.get("draft_n_accepted")),
+    }
+    reasoning = _counter(usage.get("reasoning_tokens"))
+    if reasoning is not None:
+        if counts["reasoning_tokens"] not in (None, reasoning):
+            raise _Failure("invalid_usage")
+        counts["reasoning_tokens"] = reasoning
+    return counts
+
+
+def _merge_call(call: dict, delta: dict) -> bool:
+    """Merge a single indexed call. Return whether this delta contributed payload."""
+    function = _optional_object(delta.get("function"))
+    name = _fragment(function.get("name"))
+    arguments = _fragment(function.get("arguments"))
+    for key in ("id", "type"):
+        value = _fragment(delta.get(key))
+        if value:
+            if key in call and call[key] != value:
+                raise ValueError
+            call[key] = value
+    call["function"]["name"] += name
+    call["function"]["arguments"] += arguments
+    return bool(name or arguments)
+
+
+def _actionable(call: dict) -> bool:
+    function = call["function"]
+    try:
+        args = json.loads(function["arguments"])
+    except (ValueError, RecursionError):
+        return False
+    return bool(function["name"]) and isinstance(args, dict)
+
+
+class _Stream:
+    def __init__(self) -> None:
+        self.result = Response()
+        self.times: list[float] = []
+        self.calls: dict[int, dict] = {}
+        self.call_times: dict[int, float] = {}
+        self.counts = _counters({})
+        self.observed_at: dict[str, int] = {}
+        self.aligned = True
+
+    def delta(self, delta: dict, arrival: float) -> bool:
+        content = _fragment(delta.get("content"))
+        reasoning = _fragment(delta.get("reasoning")) or _fragment(delta.get("reasoning_content"))
+        if content:
+            self.result.metrics.setdefault("visible_s", arrival)
+            self.result.text += content
+        if reasoning:
+            self.result.metrics.setdefault("reasoning_s", arrival)
+            self.result.reasoning += reasoning
+        tools = delta.get("tool_calls")
+        if tools is not None and not isinstance(tools, list):
+            raise ValueError
+        payload = bool(content or reasoning)
+        for tool in tools or []:
+            index = _object(tool).get("index", 0)
+            if type(index) is not int or index < 0:
+                raise ValueError
+            call = self.calls.setdefault(index, {"function": {"name": "", "arguments": ""}})
+            if _merge_call(call, tool):
+                self.call_times[index] = arrival
+                payload = True
+        return payload
+
+    def usage(self, event: dict, payload: bool) -> None:
+        """Check cumulative snapshots. Never sum them or reuse stale output counters."""
+        counts = _counters(event)
+        n = len(self.times)
+        for key, current in counts.items():
+            if current is None:
+                continue
+            previous = self.counts[key]
+            if previous is not None and (
+                current < previous
+                or (key in ("input_tokens", "cached_tokens") and current != previous)
+            ):
+                raise _Failure("invalid_usage")
+            self.counts[key] = current
+            self.observed_at[key] = n
+
+        for part, whole in (
+            ("cached_tokens", "input_tokens"),
+            ("reasoning_tokens", "output_tokens"),
+            ("accepted_draft_tokens", "draft_tokens"),
+        ):
+            a, b = self.counts[part], self.counts[whole]
+            if (
+                a is not None
+                and b is not None
+                and self.observed_at[part] <= self.observed_at[whole]
+                and a > b
+            ):
+                raise _Failure("invalid_usage")
+        total = _counter((event.get("usage") or {}).get("total_tokens"))
+        inputs, outputs = self.counts["input_tokens"], counts["output_tokens"]
+        if (
+            total is not None
+            and inputs is not None
+            and outputs is not None
+            and total != inputs + outputs
+        ):
+            raise _Failure("invalid_usage")
+        # A conflicting intermediate boundary can reveal a batch even if the final
+        # count happens to equal the number of events.
+        predicted = _counter((event.get("timings") or {}).get("predicted_n"))
+        if outputs not in (None, n) or predicted not in (None, n):
+            self.aligned = False
+        if payload:
+            if n == 1:
+                self.result.metrics["first_payload_tokens"] = outputs
+            self.result.metrics["last_payload_tokens"] = outputs
+
+    def event(self, event: dict, arrival: float, model: str | None) -> None:
+        if event.get("error") is not None:
+            raise _Failure("server_error")
+        if model and event.get("model") not in (None, model):
+            raise _Failure("model_mismatch")
+        choices = event.get("choices", [])
+        if not isinstance(choices, list) or len(choices) > 1:
+            raise ValueError
+        payload = False
+        if choices:
+            choice = _object(choices[0])
+            if choice.get("index", 0) != 0 or self.result.finish is not None:
+                raise ValueError
+            finish = _fragment(choice.get("finish_reason"))
+            if choice.get("delta") is None and not finish:
+                raise ValueError
+            payload = self.delta(_optional_object(choice.get("delta")), arrival)
+            if payload:
+                self.times.append(arrival)
+            if finish:
+                self.result.finish = finish if finish in _FINISH else "other"
+                if finish in {"abort", "error"}:
+                    raise _Failure("server_error")
+        elif "usage" not in event and "prompt_progress" not in event:
+            raise ValueError
+        self.usage(event, payload)
+
+    def complete(self, elapsed: float) -> Response:
+        result = self.result
+        result.calls = [self.calls[i] for i in sorted(self.calls)]
+        arrivals = len(set(self.times))
+        first = self.times[0] if self.times else None
+        last = self.times[-1] if self.times else None
+        gaps = (b - a for a, b in pairwise(self.times))
+        for key, position in self.observed_at.items():
+            if position < len(self.times) and key not in ("input_tokens", "cached_tokens"):
+                self.counts[key] = None
+        total = self.counts["output_tokens"]
+        span = last - first if first is not None and last is not None else 0
+        estimate = None
+        e2e = None
+        if not result.error and total is not None:
+            if total >= 2 and span > 0:
+                estimate = (total - 1) / span
+            if elapsed > 0:
+                e2e = total / elapsed
+        # One distinct transport read per non-empty event, corroborated by the
+        # authoritative final count and every available intermediate counter.
+        aligned = self.aligned and total == len(self.times) == arrivals
+        result.metrics.update(self.counts)
+        result.metrics.update(
+            elapsed_s=elapsed,
+            ttft_s=first,
+            last_payload_s=last,
+            max_gap_s=max(gaps, default=None),
+            payload_events=len(self.times),
+            payload_arrivals=arrivals,
+            tool_s=min(
+                (t for i, t in self.call_times.items() if _actionable(self.calls[i])), default=None
+            ),
+            decode_tps=estimate if aligned else None,
+            estimated_tps=estimate,
+            e2e_tps=e2e,
+        )
+        for key in (
+            "reasoning_s",
+            "visible_s",
+            "first_payload_tokens",
+            "last_payload_tokens",
+            "http_status",
+        ):
+            result.metrics.setdefault(key, None)
+        return result
+
+
+async def stream(client: httpx.AsyncClient, url: str, payload: dict) -> Response:
+    """POST one streaming request. Propagate cancellation to the run coordinator.
+
+    Use the server's cumulative completion_tokens, including any reasoning tokens,
+    as the sole source of output length. An estimate is descriptive unless all
+    nonempty payloads arrive separately and their count agrees with usage.
+    Timestamp the first complete tool JSON object. The caller validates its schema.
+    """
+    state = _Stream()
+    start = perf_counter()
+    try:
+        async with client.stream("POST", url, json=payload) as response:
+            state.result.metrics["http_status"] = response.status_code
+            if not response.is_success:
+                raise _Failure("http_error")
+            if response.headers.get("content-type", "").startswith("application/json"):
+                raise _Failure("malformed")
+            async for data, arrival in _events(response, start):
+                if data.strip() == "[DONE]":
+                    if not state.result.finish:
+                        raise ValueError
+                    break
+                state.event(_object(json.loads(data)), arrival, payload.get("model"))
+            else:
+                raise _Failure("disconnect")
+    except _Failure as exc:
+        state.result.error = str(exc)
+    except (httpx.TimeoutException, TimeoutError):
+        state.result.error = "timeout"
+    except (httpx.ReadError, httpx.RemoteProtocolError):
+        state.result.error = "disconnect"
+    except (httpx.HTTPError, httpx.InvalidURL, OSError):
+        state.result.error = "transport_error"
+    except (ValueError, TypeError, RecursionError):
+        state.result.error = "malformed"
+    return state.complete(perf_counter() - start)
