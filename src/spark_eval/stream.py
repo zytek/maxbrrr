@@ -4,6 +4,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from itertools import pairwise
+from sys import float_info
 from time import perf_counter
 
 import httpx
@@ -21,13 +22,21 @@ class Response:
     metrics: dict[str, int | float | None] = field(default_factory=dict)
 
 
-async def _events(response: httpx.Response, start: float) -> AsyncIterator[tuple[str, float]]:
+async def _events(response: httpx.Response, start: float) -> AsyncIterator[tuple[str, float, bool]]:
     """Timestamp reads before parsing. All events in the same read share an arrival."""
     line = bytearray()
     data: list[str] = []
     after_cr = False
+    network = response.extensions.get("network_stream")
     async for block in response.aiter_bytes():
-        arrival = perf_counter() - start
+        # A single read can yield hundreds of HTTP chunks, all with the same
+        # arrival. Without the transport clock only descriptive rates are safe.
+        stamp = getattr(network, "last_read_at", None)
+        now = perf_counter()
+        if type(stamp) is float and start <= stamp <= now:
+            arrival, timed = stamp - start, True
+        else:
+            arrival, timed = now - start, False
         # bytes.splitlines handles CR, LF and CRLF, including UTF-8 split across reads.
         for part in block.splitlines(keepends=True):
             if after_cr and part == b"\n":
@@ -42,7 +51,7 @@ async def _events(response: httpx.Response, start: float) -> AsyncIterator[tuple
             if value.startswith("data:"):
                 data.append(value[5:].removeprefix(" "))
             elif not value and data:
-                yield "\n".join(data), arrival
+                yield "\n".join(data), arrival, timed
                 data.clear()
             elif value.startswith("event:") and value[6:].strip() == "error":
                 raise _Failure("server_error")
@@ -135,6 +144,9 @@ class _Stream:
         self.counts = _counters({})
         self.observed_at: dict[str, int] = {}
         self.aligned = True
+        self.server_count = 0
+        self.server_consistent = True
+        self.server_tps: int | float | None = None
 
     def delta(self, delta: dict, arrival: float) -> bool:
         content = _fragment(delta.get("content"))
@@ -199,9 +211,26 @@ class _Stream:
             raise _Failure("invalid_usage")
         # A conflicting intermediate boundary can reveal a batch even if the final
         # count happens to equal the number of events.
-        predicted = _counter((event.get("timings") or {}).get("predicted_n"))
+        timing = event.get("timings") or {}
+        predicted = timing.get("predicted_n")
         if outputs not in (None, n) or predicted not in (None, n):
             self.aligned = False
+        # NInfer reports an independent server clock. Keep it even for batched
+        # delivery, but never borrow an earlier rate for a later payload.
+        if payload or timing:
+            self.server_tps = None
+        if predicted is not None:
+            if (
+                type(predicted) is not int
+                or predicted < self.server_count
+                or outputs not in (None, predicted)
+            ):
+                self.server_consistent = self.aligned = False
+            else:
+                self.server_count = predicted
+                rate = timing.get("predicted_per_second")
+                if (type(rate) is int or type(rate) is float) and 0 < rate <= float_info.max:
+                    self.server_tps = rate
         if payload:
             if n == 1:
                 self.result.metrics["first_payload_tokens"] = outputs
@@ -248,7 +277,10 @@ class _Stream:
         span = last - first if first is not None and last is not None else 0
         estimate = None
         e2e = None
+        server = None
         if not result.error and total is not None:
+            if self.server_consistent and self.server_count == total and total >= 2:
+                server = self.server_tps
             if total >= 2 and span > 0:
                 estimate = (total - 1) / span
             if elapsed > 0:
@@ -269,6 +301,7 @@ class _Stream:
             ),
             decode_tps=estimate if aligned else None,
             estimated_tps=estimate,
+            server_tps=server,
             e2e_tps=e2e,
         )
         for key in (
@@ -299,7 +332,9 @@ async def stream(client: httpx.AsyncClient, url: str, payload: dict) -> Response
                 raise _Failure("http_error")
             if response.headers.get("content-type", "").startswith("application/json"):
                 raise _Failure("malformed")
-            async for data, arrival in _events(response, start):
+            async for data, arrival, timed in _events(response, start):
+                if not timed:
+                    state.aligned = False
                 if data.strip() == "[DONE]":
                     if not state.result.finish:
                         raise ValueError

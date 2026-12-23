@@ -3,10 +3,12 @@
 import asyncio
 import json
 
+import httpcore
 import httpx
 import pytest
 
 from spark_eval.stream import stream
+from spark_eval.transport import transport
 
 DONE = b"data: [DONE]\n\n"
 URL = "http://example.test/v1/chat/completions"
@@ -26,12 +28,13 @@ def replay(monkeypatch):
     now = 0.0
     monkeypatch.setattr("spark_eval.stream.perf_counter", lambda: now)
 
-    async def run(*reads, status=200):
+    async def run(*reads, status=200, timed=True):
         class Body(httpx.AsyncByteStream):
             async def __aiter__(self):
                 nonlocal now
                 for when, block in reads:
                     now = when
+                    self.last_read_at = float(when)
                     if isinstance(block, BaseException):
                         raise block
                     yield block
@@ -39,7 +42,9 @@ def replay(monkeypatch):
         def serve(request):
             assert request.method == "POST" and request.url == URL
             assert json.loads(request.content) == PAYLOAD
-            return httpx.Response(status, stream=Body())
+            body = Body()
+            extensions = {"network_stream": body} if timed else {}
+            return httpx.Response(status, stream=body, extensions=extensions)
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:
             return await stream(client, URL, PAYLOAD)
@@ -234,3 +239,104 @@ async def test_top_level_reasoning_usage(replay):
     )
     assert result.metrics["reasoning_tokens"] == 1
     assert result.metrics["output_tokens"] == 2
+
+
+async def test_missing_network_clock(replay):
+    result = await replay(
+        (1, delta(content="a")),
+        (2, delta("stop", {"completion_tokens": 2}, content="b") + DONE),
+        timed=False,
+    )
+    assert result.error is None
+    assert result.metrics["estimated_tps"] == 1
+    assert result.metrics["decode_tps"] is None
+
+
+@pytest.mark.parametrize("paced", [False, True])
+@pytest.mark.parametrize("scheme", ["http", "https"])
+async def test_raw_http_chunks(monkeypatch, paced, scheme):
+    # Each SSE event occupies a separate chunk of one HTTP/1.1 response. Deliver
+    # those 512 chunks either in one network read or in 512 reads, 10 ms apart.
+    def chunk(data):
+        return f"{len(data):x}\r\n".encode() + data + b"\r\n"
+
+    headers = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\n\r\n"
+    )
+    body = [chunk(event(choices=[{"delta": {"content": "x"}}]))] * 512
+    end = chunk(delta("length", {"completion_tokens": 512}) + DONE) + b"0\r\n\r\n"
+    reads = [headers, *(body if paced else [b"".join(body)]), end]
+    assert max(map(len, reads)) <= 65536
+
+    now = 0.0
+    read_number = 0
+
+    def advance_read():
+        nonlocal now, read_number
+        read_number += 1
+        now = read_number * 0.01
+        return now
+
+    def parse_clock():
+        # A timestamp taken AFTER chunk decoding would differ on every yield,
+        # falsely suggesting separately delivered events even for a single read.
+        nonlocal now
+        if read_number:
+            now += 0.000001
+        return now
+
+    monkeypatch.setattr("spark_eval.transport.perf_counter", advance_read)
+    monkeypatch.setattr("spark_eval.stream.perf_counter", parse_clock)
+    async with httpx.AsyncClient(transport=transport(httpcore.AsyncMockBackend(reads))) as client:
+        result = await stream(client, URL.replace("http:", scheme + ":"), PAYLOAD)
+
+    assert result.error is None and result.text == "x" * 512
+    m = result.metrics
+    assert read_number == len(reads)
+    assert m["payload_events"] == m["output_tokens"] == 512
+    assert m["payload_arrivals"] == (512 if paced else 1)
+    assert m["ttft_s"] == pytest.approx(0.02)
+    assert m["decode_tps"] == (pytest.approx(100) if paced else None)
+    assert m["e2e_tps"] == pytest.approx(512 / now)
+
+
+@pytest.mark.parametrize(
+    ("predicted", "rate", "expected"),
+    [
+        (512, 122.5, 122.5),
+        (511, 100, None),
+        (None, 100, None),
+        (512, "100", None),
+        (512, True, None),
+        (512, -1, None),
+        (512, float("inf"), None),
+    ],
+)
+async def test_server_rate_validated_separately_from_buffered_client(
+    replay, predicted, rate, expected
+):
+    timing = {"predicted_n": predicted, "predicted_per_second": rate}
+    result = await replay(
+        (1, delta("length", content=" x" * 512)),
+        (2, event(usage={"completion_tokens": 512}, timings=timing) + DONE),
+    )
+    assert result.error is None
+    assert result.metrics["server_tps"] == expected
+    assert result.metrics["decode_tps"] is None
+    assert result.metrics["e2e_tps"] == 256
+
+
+@pytest.mark.parametrize("final_timing", [{}, {"predicted_n": 2, "predicted_per_second": 200}])
+async def test_stale_or_decreasing_server_counter(replay, final_timing):
+    first = event(
+        choices=[{"delta": {"content": "a"}}],
+        timings={"predicted_n": 3, "predicted_per_second": 100},
+    )
+    result = await replay(
+        (1, first),
+        (2, delta("stop", content="b")),
+        (3, event(usage={"completion_tokens": 2}, timings=final_timing) + DONE),
+    )
+    assert result.error is None
+    assert result.metrics["server_tps"] is result.metrics["decode_tps"] is None
+    assert result.metrics["estimated_tps"] == 1
