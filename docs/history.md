@@ -32,7 +32,25 @@ A reusable profile names an endpoint, model, intended engine and weight revision
 
 ## Attempts and confirmation
 
-Start each selected task once. When a formerly passing task fails, schedule two more attempts on the candidate and two on the reference if available. The repeat policy is configurable and respects time budgets. Never launch or replace another server just to obtain a reference retry. Preserve the initial outcome, distinguish within-session tool retries from fresh attempts and record missing comparisons. Report reproducible failures, intermittent failures and inconclusive results separately.
+For an initial screen, start each selected task once. When a formerly passing task fails, schedule two more attempts on the candidate and two on the reference if available. The repeat policy is configurable and respects time budgets. Never launch or replace another server just to obtain a reference retry. Preserve the initial outcome, distinguish within-session tool retries from fresh attempts and record missing comparisons. Report reproducible failures, intermittent failures and inconclusive results separately.
+
+## Repeat methodology
+
+Select the workload and comparison budget before examining results. These defaults apply to coding comparisons. Raw speed, context and soak protocols retain their own sample sizes.
+
+| Purpose | Budget per configuration | Interpretation |
+|---|---|---|
+| Quick | One suite run | Find obvious breakage. Keep out of baseline promotion. |
+| Routine | Five complete runs across at least two fresh server launches | Estimate run-to-run and task-level variation. Show the launch grouping. |
+| Targeted | Ten or more repeats of disputed tasks on both sides | Diagnose close decisions. Keep separate from the suite and confirm any recommendation on a fresh full comparison. |
+
+Pair the same fixture revisions and trial numbers. Alternate which engine goes first, for example AB, BA, AB, BA, AB. Balance first requests, warm-up, cache policy, client load and thermal state. Record other workloads and engine restarts. Two runs against one live process share state. Flag missing launch evidence or incomplete coverage. Report setup and failed starts separately from measured suite time. Never silently replace a failed member of a pair.
+
+**Sampling.** Keep the intended production sampling settings. If both endpoints accept seeds, draw a different seed for each repeat and reuse that ordered list on both sides. Retain the list for future comparisons. A client request does not prove that the server used the seed. Different tokenizers, samplers, kernels, speculative paths and scheduling can diverge even with identical seeds. Where seeds are unsupported, prefer an explicitly unseeded comparison on both sides. Pair by workload and repeat, disclose the limitation and keep failed seeded attempts separate. Use greedy or single-seed replay as a separate diagnostic. Preserve randomized isolation markers and avoid exposing their values.
+
+**Reporting.** Show each suite score and time, median and range of suite wall times, pooled passes over attempts, and total measured suite seconds divided by total validated successes. Include time spent on failures. For example, 300 s with 15 passes and 240 s with 10 passes cost 540 / 25 = 21.6 s per pass. Zero successes leaves this ratio undefined. Concurrent runs use elapsed wall time once. Disclose pending, interrupted and blocked cases separately. Show coverage for missing timing, token and first-useful-action evidence. Include slow cases, per-task passes over repeats and which tasks always, sometimes or never pass. Attribute changes using tool and grading time, turns, output tokens and reasoning where available. Reasoning may already be included in output counts.
+
+Compare successful matched cases alongside all-attempt costs. A fast failure can improve wall time. Check quality and tool integrity before using speed to choose a deployment. Stable failure of one task needs a different investigation from failures scattered across tasks. Do not treat repeated observations of the same fixtures as independent samples of new tasks. Avoid percentile or statistical certainty claims from a handful of runs. Existing eligibility and promotion rules still apply.
 
 ## Proposed storage and comparison
 

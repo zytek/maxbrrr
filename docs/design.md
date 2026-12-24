@@ -106,3 +106,9 @@ A shared record connects streaming requests, Pi tasks and later upstream imports
 ## December diagnostic layer
 
 The user approved the [M3.5 diagnostics](diagnostics.md) after reviewing the December tests. Use frozen one-turn tasks to separate generation, extraction and execution failures from Pi behavior. Keep the four original repairs and seven coding requests stable. Track extra repairs and equivalent variants by family. Report time and tokens per success including failed work, isolation failures, effective effort evidence and memory pressure. Keep the imported protocol, corrected results and new live measurements distinct. The single-turn context curve precedes the planned Pi compaction and concurrency work.
+
+## Repeated coding comparisons
+
+Treat each complete suite as one observation of everyday behavior. Sample variation across launches and across requests within a launch. Use the [repeat methodology](history.md#repeat-methodology) for quick checks, routine paired runs and targeted follow-up. A fixed seed is useful for debugging. Daily use is better represented by a distribution of successes and costs.
+
+Store planned order, configuration, workload revision, repeat number, requested seed or explicit unseeded mode, launch identity where known, and actual run IDs. Keep evidence of transmission and effective settings separate. Planning and reporting belong to spark-eval. Operators retain control of the servers. The evaluator must never restart an engine to satisfy a plan.

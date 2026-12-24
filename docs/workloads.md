@@ -24,7 +24,7 @@ Keep a short fixed-output performance probe separate from naturally stopping cod
 | Screening | Quick quality checks plus three Pi tasks covering review, investigation and repair | Is the candidate worth a larger comparison? |
 | Confirmation | All 16 fixtures, representative real-project work including a repair, clean and defective reviews, repeated paired trials | Is there enough evidence for the intended daily workload? |
 
-Freeze the confirmation set and repetition count before running either side. Use the [confirmation rules](history.md#confidence-and-confirmation). The short screening budget excludes confirmation.
+Freeze the confirmation set and repetition count before running either side. Choose the [repeat budget and sampling policy](history.md#repeat-methodology) independently of suite size. Use the [confirmation rules](history.md#confidence-and-confirmation). The short screening budget excludes confirmation.
 
 ## Initial task collection
 
