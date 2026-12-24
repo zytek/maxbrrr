@@ -63,3 +63,5 @@ See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-
 For a model-independent memory test use `spark-eval bandwidth` or `spark-eval bandwidth --cuda`. See [clock sampling, thermal events and bandwidth checks](docs/telemetry.md#thermals-and-clocks).
 
 See the [GB10 memory incident log and reboot checklist](docs/gb10-memory-incidents.md) for the December live tests.
+
+See the [December trial retrospective](docs/gb10-live-trials-2026-12.md) for Pi outcomes, engine recipes and follow-up experiments.
