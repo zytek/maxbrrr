@@ -197,3 +197,7 @@ Run these separately with `run task python-consent-review` and `run task python-
 - The diagnostic log repair checks nested masking, strict ASCII key matching, mutable aliasing, preservation of scalar values and the existing public test. A partial fix that folds non-ASCII lookalikes must fail.
 
 These are narrow data-handling checks. Passing them cannot demonstrate broader security-review competence.
+
+### Analysis prompts from 24 December 2026
+
+The final instruction spells out the JSON parser contract, including braces and the ban on Markdown. The two ratio traces also specify the slash delimiter. The prompt bytes participate in each fixture hash. Compare these tasks only to runs with the same hashes. The validator still consumes the whole answer, with no prose extraction or extra retries. The first three live Qwen4 runs frequently returned useful findings wrapped in prose, which made it difficult to measure correctness independently from formatting.

@@ -22,3 +22,5 @@ Use a failing probe label as trigger. Only if no supplied probe exposes that def
 Use the exact file name, the 1-based line number of the faulty operation and its
 complete source line as evidence, stripped of surrounding whitespace. Return only one
 JSON object with exactly the specified fields.
+
+Your entire final response will be parsed with JSON.parse. Start with { and end with }. No Markdown fences, commentary, explanation or other text.

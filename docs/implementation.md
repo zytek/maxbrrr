@@ -81,3 +81,11 @@ These figures are invented for design review. Suppose the only intended change i
 **At M1**, investigate the latency warning and repeat the speed measurement. The result says nothing yet about coding correctness.
 
 **With Pi evidence**, first-attempt success fell from 2/2 to 1/2. Only one task qualifies for the paired time comparison. Keep the existing coding baseline. Repeat the disputed repair up to twice per side within budget, retaining the first failure and its workspace. If A is offline, mark its retries pending. Report any mixed outcomes as intermittent. Even if retries pass, require [paired confirmation](history.md#confidence-and-confirmation) before a daily-driver recommendation. Compare C2 and C4 independently for foreground and unattended work.
+
+## Planned memory checks
+
+A window of low memory during Hibana startup triggered systemd-oomd before the first request. The steady-state resident size alone misses concurrent compiler processes, graph capture and pool allocation. A future operator preflight should do the following.
+
+- Keep separate cold startup, warm startup and serving peaks, keyed by machine, engine build, weight and draft revision, cache layout, total pool, concurrency, context and build parallelism. Include unsuccessful starts, unavailable observations and measurement intervals.
+- Compare Linux MemAvailable and the service cgroup's remaining allowance with expected incremental usage and a configurable desktop reserve. GB10 shares CPU and GPU memory. Avoid adding the two totals or counting swap as free RAM. Include memory pressure, recent swapping and OOM events.
+- Report uncertainty for unknown configurations. Suggest bounded pools or smaller batches. Check again before each batch and stop scheduling if headroom vanishes. Keep launcher and server control outside the evaluator. Never stop unrelated workloads or drop caches.
