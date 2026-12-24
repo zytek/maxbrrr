@@ -89,12 +89,17 @@ def test_controlled_pi(tmp_path, correct, monkeypatch):
                 "--timeout",
                 "20",
             ]
+            if correct:
+                args.extend(["--seed", "42"])
             result = CliRunner().invoke(app, args)
         finally:
             server.shutdown()
             thread.join()
     assert result.exit_code == (0 if correct else 1), (result.output, result.exception)
     assert len(bodies) == 2
+    assert all(body.get("seed") == (42 if correct else None) for body in bodies)
+    if correct:
+        assert "Effective server seed unverified" in result.output
     assert bodies[-1]["messages"][-1]["role"] == "tool"
     record = json.loads(next((tmp_path / "results").glob("*.json")).read_text())
     row = record["attempts"][0]

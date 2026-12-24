@@ -302,6 +302,9 @@ def report(r: Run) -> str:
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
     if pi or r.protocol.startswith(("single-", "context-curve", "legacy-dec")):
         out.extend(["", efficiency.summary(r)])
+    if r.settings.get("seed_override"):
+        seed = r.settings.get("seed", "omitted")
+        out.append(f"\nGeneration seed request · {seed}. Effective server seed unverified.")
     if r.parent:
         out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
     if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "foreground-v1"):

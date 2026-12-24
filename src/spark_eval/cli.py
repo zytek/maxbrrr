@@ -19,6 +19,7 @@ from . import (
     inventory,
     judge,
     parallel,
+    repeats,
     sessions,
     single,
     tasks,
@@ -31,6 +32,7 @@ from .domain import Run, safe_alias
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
+app.add_typer(repeats.app, name="repeat")
 app.command()(bandwidth.bandwidth)
 viewer.register(app)
 judge.register(app)
@@ -94,14 +96,27 @@ async def execute(
     padding=0,
     server_spec=None,
     smoke=False,
+    seed=None,
+    unseeded=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    if retry and retry[0].settings.get("seed_override"):
+        seed = retry[0].settings.get("seed")
+        if seed is not None and (type(seed) is not int or not 0 <= seed <= repeats.MAX_SEED):
+            fail("Invalid diagnostic seed.")
+        unseeded = seed is None
+    if seed is not None:
+        p.sampling["seed"] = seed
+    elif unseeded:
+        p.sampling.pop("seed", None)
     speed = suite in ("speed", "stability", "parallel-speed", "foreground")
     async with config.client(timeout) as http:
         observed = await config.discover(http, p)
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
+        if seed is not None or unseeded:
+            intended["seed_override"] = True
         intended["timing"] = "sse-read-v2" if speed or suite == "agent-probe" else "pi-json-v1"
         intended["usage"] = "openai-completion" if speed or suite == "agent-probe" else "pi-message"
         if suite in single.SUITES:
@@ -344,6 +359,15 @@ def run(
     evidence: Evidence = None,
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
     change: str | None = typer.Option(None, help="Short label for the intended change"),
+    seed: int | None = typer.Option(
+        None,
+        min=0,
+        max=repeats.MAX_SEED,
+        help="Request one seed on every generation in this run. Effect unverified.",
+    ),
+    unseeded: bool = typer.Option(
+        False, "--unseeded", help="Omit the profile seed on every generation."
+    ),
     parent: str | None = typer.Option(None, help="Link a rerun to its original run ID"),
     trials: int | None = typer.Option(
         None, min=1, max=20, help="Workload repetitions, confirmation needs at least two"
@@ -388,6 +412,10 @@ def run(
         or (suite == "confirmation" and trials == 1)
     ):
         fail("Invalid suite limits. Confirmation requires at least two trials.")
+    if (seed is not None and unseeded) or (
+        (seed is not None or unseeded) and suite not in repeats.SUITES
+    ):
+        fail("Use either --seed or --unseeded on sampled workloads only.")
     if change:
         change = safe_alias(change)
     dispatch(
@@ -398,6 +426,8 @@ def run(
         evidence,
         suite,
         task=task,
+        seed=seed,
+        unseeded=unseeded,
         timeout=timeout or (600.0 if coding else 90.0),
         change=change,
         parent=parent,

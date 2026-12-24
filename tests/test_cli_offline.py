@@ -406,3 +406,28 @@ def test_failed_requests_are_never_silently_retried(tmp_path, peer):
     assert "tools" in peer.posts[9]
     assert [a["case"] for a in r["attempts"] if a["status"] != "pass"] == ["analysis", "tool"]
     assert "failed_prefix" in r["attempts"][6]["flags"]
+
+
+@pytest.mark.parametrize(
+    ("flags", "seed"), [(("--seed", "0"), 0), (("--unseeded",), None), ((), 123)]
+)
+def test_run_seed_override_is_request_intent(tmp_path, peer, flags, seed):
+    profiles = tmp_path / "profiles"
+    profiles.mkdir()
+    profile = profiles / "demo.toml"
+    original = f'url="{peer.url}"\nmodel="demo"\n[sampling]\ntop_k=20\nseed=123\n'
+    profile.write_text(original)
+    cli(tmp_path, "run", "agent-probe", "-p", "demo", *flags, success=False)
+    run, _ = saved(tmp_path)
+    assert peer.posts and all(p.get("seed") == seed and p["top_k"] == 20 for p in peer.posts)
+    assert ("seed" in peer.posts[0]) == (seed is not None)
+    assert run["settings"].get("seed") == seed
+    assert bool(run["settings"].get("seed_override")) == bool(flags)
+    assert "seed" not in run["evidence"]
+    assert profile.read_text() == original
+
+
+def test_seed_options_rejected_before_connection(tmp_path, peer):
+    cli(tmp_path, "run", "speed", *peer.args, "--seed", "3", success=False)
+    cli(tmp_path, "run", "full", *peer.args, "--seed", "3", "--unseeded", success=False)
+    assert not peer.gets

@@ -61,6 +61,8 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 
 See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
 
+For comparisons across server launches, see [repeat schedules, seed overrides and offline reports](repeats.md). Each scheduled run has its own wall time and result ID.
+
 ## Interpret results
 
 ```bash
