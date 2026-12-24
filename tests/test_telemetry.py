@@ -8,6 +8,8 @@ from spark_eval.domain import Run
 
 @pytest.fixture
 def run(monkeypatch, tmp_path):
+    monkeypatch.setattr(t.sensors, "sample", dict)
+    monkeypatch.setattr(t.sensors, "pacing", lambda *args: {})
     monkeypatch.setattr(t, "PROC", tmp_path)
     monkeypatch.setattr(t, "CGROUP", tmp_path)
     return Run(
@@ -275,3 +277,15 @@ def test_periodic_minimum_and_reset_across_observation_gap():
     assert window.reset
     assert window.totals() == {"available_kib_min": 35}
     assert window.samples == 3
+
+
+async def test_busy_clock_and_pacing_in_report(run, monkeypatch):
+    busy = iter([2350, 600])
+    monkeypatch.setattr(t.sensors, "sample", lambda: {"gpu_0_busy_sm_mhz": next(busy)})
+    monkeypatch.setattr(t.sensors, "pacing", lambda *args: {"service_pacing_notices": 3})
+    monkeypatch.setattr(t, "_service", lambda _: ({}, None))
+    async with replies(404, 404) as http, t.monitor(run, http, profile("generic"), service="demo"):
+        pass
+    assert run.machine["sensor_gpu_0_busy_sm_mhz_min"] == 600
+    assert run.machine["sensor_gpu_0_busy_sm_mhz_max"] == 2350
+    assert "3 log notices" in t.summary(run)

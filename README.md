@@ -59,3 +59,5 @@ The evaluator never starts or replaces a server. Measurements need an idle machi
 A first comparison should answer a concrete question such as **does switching from exact to W3 finish the same repairs sooner without losing a correct fix or introducing a false review finding?** Published numbers motivate that experiment. Local paired runs would decide it.
 
 See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions), [Round 3](docs/design.md#round-3-decisions) and [Round 4](docs/design.md#round-4-decisions).
+
+For a model-independent memory test use `spark-eval bandwidth` or `spark-eval bandwidth --cuda`. See [clock sampling, thermal events and bandwidth checks](docs/telemetry.md#thermals-and-clocks).

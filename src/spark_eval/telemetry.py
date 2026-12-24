@@ -6,12 +6,14 @@ import os
 import re
 import stat
 import subprocess
+import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
 
+from . import sensors
 from .config import Profile
 from .domain import Run, Value
 
@@ -437,7 +439,13 @@ async def monitor(
     engine, host, unit = _Window(), _Window(), _Window()
     result = run.machine
     result.update(telemetry_version=1, engine_status="pending")
+    result["sensor_version"] = 1
+    sensor = _Window()
     done = asyncio.Event()
+    started = time.time()
+
+    async def sample_sensors():
+        sensor.observe(sensors.extrema(await asyncio.to_thread(sensors.sample)))
 
     series: dict[str, str | None] = {}
 
@@ -465,17 +473,26 @@ async def monitor(
             except TimeoutError:
                 await sample()
 
-    await asyncio.gather(remote(), local())
+    await asyncio.gather(remote(), local(), sample_sensors())
     cursor = _cursor(log) if log else None
     tasks = [asyncio.create_task(repeat(1, local)), asyncio.create_task(repeat(5, remote))]
+    tasks.append(asyncio.create_task(repeat(2, sample_sensors)))
     try:
         yield
     finally:
+        ended = time.time()
         done.set()
         end = _cursor(log) if log else None
         await asyncio.gather(*tasks)
-        await asyncio.gather(remote(), local())
-        for name, window in (("engine", engine), ("host", host), ("service", unit)):
+        await asyncio.gather(remote(), local(), sample_sensors())
+        if service:
+            result.update(await asyncio.to_thread(sensors.pacing, service, started, ended))
+        for name, window in (
+            ("sensor", sensor),
+            ("engine", engine),
+            ("host", host),
+            ("service", unit),
+        ):
             if name == "service" and not service:
                 continue
             if window.restarted:
@@ -518,10 +535,18 @@ def summary(r: Run) -> str:
         "| Source | Observations |",
         "|---|---|",
     ]
+    if r.machine.get("service_pacing_notices"):
+        rows[2:2] = [
+            f"**Engine paced GPU work due to heat.** {r.machine['service_pacing_notices']} log notices. These timings include pacing.",
+            "",
+        ]
+    if any(k.endswith("_thermal_slowdown_max") and v for k, v in r.machine.items()):
+        rows[2:2] = ["**NVIDIA reported thermal slowdown during sampling.**", ""]
     for name, label in [
         ("engine", f"{r.engine} snapshots"),
         ("log", "Appended log intervals"),
         ("host", "Evaluator host"),
+        ("sensor", "Local thermals and clocks"),
         ("service", "Local user service"),
     ]:
         fields = []

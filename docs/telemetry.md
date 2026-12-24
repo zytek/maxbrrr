@@ -33,3 +33,24 @@ For vLLM, the monitor sums printed accepted, drafted and verified counts. It rec
 - Peak swap used is in KiB. `pswpin` and `pswpout` count pages. `pgmajfault` and `oom_kill` are system-wide event counts. Memory and I/O pressure stall information uses differences in `some` and `full` totals in microseconds.
 - Disk bytes use 512-byte sectors from whole NVMe, sd, vd and MMC devices in `/proc/diskstats`. Partitions and device-mapper layers are excluded.
 - `service_sampled_bytes_max` and `service_swap_bytes_max` are sampled cgroup maxima. `service_lifetime_peak_bytes_max` can include work before the run. Service OOM and OOM-kill counts come from `memory.events` when available at both boundaries. The systemd OOM result flag can survive cgroup removal. An inactive state and an unavailable unit query are reported separately.
+
+## Thermals and clocks
+
+With `--telemetry`, sensor version 1 samples the evaluator host at each endpoint of a run and about every two seconds in between. The hottest Linux thermal zone can be a board sensor. NVIDIA GPU temperature is reported separately. Each available GPU has observed utilization and power peaks, SM and memory clock ranges, SM clock range at utilization of at least 80%, and hardware/software thermal slowdown flags when supported. A 1 means a slowdown was sampled. An absent field means unknown. A temporarily low clock can be normal at idle. Compare busy ranges over repeated runs with the same workload.
+
+With `--service`, a bounded local journal query also counts VeloEngine's explicit pacing notices in the run interval. Repeated notices may describe one event. The report calls these out independently of NVIDIA thermal flags. Journal access and sensor polling can miss events. No journal content is archived. On a remote benchmark the local sensors cannot describe the inference device. Sampling adds work, so use the same monitoring policy across comparable runs.
+
+## Standalone memory copy
+
+Run on an otherwise idle machine, with no inference traffic. Choose a buffer much larger than the last-level cache. Use a constant buffer size, thread count and test length for regression checks.
+
+```sh
+uv run --offline spark-eval bandwidth --seconds 60 --mib 512
+uv run --offline spark-eval bandwidth --cuda --seconds 60 --mib 512
+```
+
+The CPU path requires g++ with OpenMP. It defaults to one worker per allowed logical CPU. Set `--threads 1` for a single-thread control. The CUDA path uses nvcc, a native target and the first visible CUDA device. It runs a vector copy kernel on the GPU. Use a single visible GPU for attribution and check the matching nvidia-smi index. Both paths compile the packaged source in temporary storage. Allocate two host buffers and, for CUDA, two more on the GPU. On shared-memory hardware all four buffers use system RAM.
+
+The diagnostic warms up for two windows, then measures consecutive windows of at least one second each. Four copies per batch amortize synchronization. The final buffer must match byte for byte. The sustained rate is total useful bytes read plus written divided by total measured seconds, in decimal GB/s. This excludes initialization, compilation and verification. It describes a streaming copy workload. Cache effects, write allocation, cooling, competing clients and the driver affect the result. Physical bus traffic can differ. The CPU and GPU share bandwidth on GB10, so their independent rates cannot be summed.
+
+Each successful run writes a fresh `diagnostics/<id>.json` with machine and firmware inventory, source fingerprint, compiler, per-window rates and sensor observations near each window boundary. Keep this history separate from model results. Repeated low rates or persistently low clocks during busy windows warrant checking competing work, power and thermal limits and recent firmware or driver changes. A single run cannot diagnose a firmware fault.
