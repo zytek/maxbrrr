@@ -61,3 +61,5 @@ A first comparison should answer a concrete question such as **does switching fr
 See [Round 1](docs/design.md#round-1-decisions), [Round 2](docs/design.md#round-2-decisions), [Round 3](docs/design.md#round-3-decisions) and [Round 4](docs/design.md#round-4-decisions).
 
 For a model-independent memory test use `spark-eval bandwidth` or `spark-eval bandwidth --cuda`. See [clock sampling, thermal events and bandwidth checks](docs/telemetry.md#thermals-and-clocks).
+
+See the [GB10 memory incident log and reboot checklist](docs/gb10-memory-incidents.md) for the December live tests.
