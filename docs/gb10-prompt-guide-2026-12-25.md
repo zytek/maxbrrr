@@ -24,3 +24,25 @@ Example for a new review harness, adapted to the requested schema.
 ## External leads
 
 The [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) documents reasoning retention. Verify what the Pi bridge and server preserve on tool turns before comparing it. The [Flash Next card](https://huggingface.co/Qwen/Qwen3.8-Flash-Next) warns about retry costs. [Hugging Face's Pi harness adapter](https://huggingface.co/blog/qwen4-harness-adapters) specifically targets Qwen4 agent efficiency. Its authors report 21% fewer generated tokens per solved attempt for adapted high compared with base low on SWE-bench Pro Hard. Treat it as a different model. A future comparison needs compatible weights and a matched base model in the same engine and quantization. No adapter is applied to these runs.
+
+## Qwen4 prompt trial results
+
+Five requested seeds, low effort, DRY off, text mode. The full suite includes 20 repairs across five repetitions. Only the TypeScript repair in the shorter queue requires edits.
+
+| Variant | Full | Repairs | Four-agent queue | Scope violations full / queue |
+|---|---:|---:|---:|---:|
+| Original | 55/80 | 12/20 | 52/60 | 1 / 0 |
+| General verification reminders | 52/80 | 4/20 | 34/60 | 10 / 14 |
+| Explicit writable paths | 52/80 | 12/20 | 44/60 | 0 / 0 |
+
+The general variant asked for reproduction and a regression-first workflow where requested, plus independent probe verification on reviews. In 14 queue cases Qwen4 modified the supplied TypeScript test despite the single-file rule. The narrow variant changed only repair prompts, enumerated writable paths and suggested inline checks. It preserved the original review prompts. One queue attempt failed the TypeScript toolchain preflight. There was substantial variation even on unchanged review prompts. Avoid attributing the overall score movement entirely to the instruction.
+
+Prefer a narrow file contract when scope matters. For example, “Edit only config.ts. Leave test_config.ts unchanged. Run the existing tests. Use an inline command for additional checks.” Specify a separate regression file only where it is allowed. For the Go task the scoped version passed only once out of five. A useful next test would ask for a deterministic minimal reproduction without giving the model the answer.
+
+On the first two seeds the complete JSON variant had 23/32 full passes versus 22/32 originally, and 19/24 queue passes versus 22/24. Qwen4 had zero malformed review responses in the five original low runs. The large Flash Next formatting benefit did not transfer to Qwen4. The additional bounded-check reminder achieved 22/32, with no demonstrated accuracy advantage.
+
+## Long sessions
+
+Keep the context ceiling high and start with the request, relevant paths and the command that verifies the result. Add a specific module or log excerpt when needed. For example, “Start with config.ts and the failing test output below. Read other files if needed. Edit only config.ts. Run the existing tests and report what changed.” This is a suggested workflow. We measured the cost of large extra inputs, not this exact wording.
+
+In the [120K trials](gb10-day-results-2026-12-25.md#can-a-larger-time-budget-recover-120k-jobs), the first tool call alone sometimes took several minutes. At four VeloEngine clients, six attempts reached no tool before the 300-second deadline. Check first-tool latency, active clients and cache reuse before rewriting instructions to address timeouts. Reducing concurrency or increasing the timeout helped here. Neither fixed every failure.
