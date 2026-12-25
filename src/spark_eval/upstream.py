@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+import statistics
 from pathlib import Path
 from time import perf_counter
 
@@ -14,6 +15,7 @@ import typer
 from . import config, history, inventory
 from .domain import Attempt, Run, digest, identifier, safe_alias, utc
 
+BENCHY = "e9be344578cec17745066b220798b80a0d2686d3"
 NINFER = "06013e643f84b02ed73b3b01a21ff26dfb3aa224"
 HIBANA = "bf8805dd6ffa41e9bbc38cbfe343f035bf27e80c"
 LOSSY = "22efc1107ba52e7292bb3ddde33ddb7ccb8ef14b1710d5746bc441422475e652"
@@ -328,6 +330,56 @@ def _hibana(card):
     }
 
 
+def _benchy_metric(metric):
+    if metric is None:
+        return None
+    samples = metric["values"]
+    _require(isinstance(samples, list) and samples)
+    values = [_number(v) for v in samples]
+    for key, actual in (("mean", statistics.mean(values)), ("std", statistics.pstdev(values))):
+        _require(math.isclose(_number(metric[key]), actual, rel_tol=1e-6, abs_tol=1e-8))
+    return {"mean": metric["mean"], "std": metric["std"], "n": len(values)}
+
+
+def _benchy(data, revision):
+    """Retain configured shapes and upstream metrics only. Cache hits are not attested."""
+    _require(revision == BENCHY)
+    mode = data["latency_mode"]
+    prefix = data["prefix_caching_enabled"]
+    _require(mode in ("none", "api", "generation") and type(prefix) is bool)
+    width = _number(data["max_concurrency"], integer=True, minimum=1)
+    _require(isinstance(data["benchmarks"], list) and data["benchmarks"])
+    rows = []
+    for item in data["benchmarks"]:
+        row = {
+            k: _number(item[k], integer=True, minimum=0 if k == "context_size" else 1)
+            for k in ("concurrency", "context_size", "prompt_size", "response_size")
+        }
+        load = item["is_context_prefill_phase"]
+        _require(type(load) is bool and row["concurrency"] <= width)
+        _require(not load or (prefix and row["context_size"] > 0))
+        metrics = {
+            k: _benchy_metric(item[k])
+            for k in ("pp_throughput", "tg_throughput", "tg_req_throughput", "e2e_ttft")
+        }
+        _require(metrics["e2e_ttft"] is not None)
+        rows.append(dict(row, is_context_prefill_phase=load, metrics=metrics))
+    return {
+        "engine": "llama-benchy",
+        "source_revision": BENCHY,
+        "revision_source": "operator",
+        "scoring": "benchy-shapes-v1",
+        "settings": {
+            "max_concurrency": width,
+            "prefix_caching_enabled": prefix,
+            "latency_mode": mode,
+            "latency_ms": _number(data["latency_ms"]),
+        },
+        "rows": rows,
+        "metrics": {"reported_rows": len(rows)},
+    }
+
+
 def register(app: typer.Typer):
     group = typer.Typer(no_args_is_help=True, help="Separate upstream checks and native summaries.")
     app.add_typer(group, name="upstream")
@@ -358,12 +410,17 @@ def register(app: typer.Typer):
 
     @group.command("import")
     def import_report(ctx: typer.Context, engine: str, path: Path, revision: str | None = None):
-        """Project a native NInfer point or Hibana scorecard into an isolated summary."""
+        """Import an isolated NInfer, Hibana or llama-benchy summary."""
         try:
             raw = path.read_bytes()
             data = json.loads(raw)
-            _require(engine == "ninfer" or (engine == "hibana" and revision is None))
-            summary = _ninfer(data, revision) if engine == "ninfer" else _hibana(data)
+            if engine == "llama-benchy":
+                summary = _benchy(data, revision)
+            elif engine == "ninfer":
+                summary = _ninfer(data, revision)
+            else:
+                _require(engine == "hibana" and revision is None)
+                summary = _hibana(data)
             sha = hashlib.sha256(raw).hexdigest()
             uid = identifier()
             summary.update(id=uid, created=utc(), protocol="native-import-v1", source_sha256=sha)

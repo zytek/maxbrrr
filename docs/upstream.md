@@ -86,3 +86,26 @@ uv run spark-eval upstream import hibana /path/to/scorecard.json
 - **Hibana** accepts a `tools/lossy_gate.py` scorecard with clean tool source at `bf8805dd` and the matching `lossy_v1` workload digest. Retained fields include arm profiles and configuration digests, available KL and top-token agreement, paired in-process decode ratio and confidence interval, served task names and pooled wins, losses, change in percentage points and p-value. Read the upstream verdict together with its stage. The projection omits individual task statistics, optional batteries and free-form reasons. Consult the private original when those matter.
 
 Both commands create unique records in `upstream/RUN_ID.json` outside local rankings, references and ordinary run history. The native importer records the original file digest and keeps its path under `.local/upstream/`. Keep missing original parameters and machine evidence unknown. The importing host is unrelated to the native measurement. Import performs schema and consistency checks and does not independently verify the upstream verdict. Review names and machine labels before sharing. Neither command starts an engine, installs tools or runs generated code.
+
+## llama-benchy
+
+Use the OpenAI-compatible client from [eugr/llama-benchy at e9be3445](https://github.com/eugr/llama-benchy/tree/e9be344578cec17745066b220798b80a0d2686d3). The unrelated [nlbutts project](https://github.com/nlbutts/llama-benchy) automates llama.cpp binaries. The HTTP client works across engine types and is a better fit for already running endpoints. Keep it in its own environment. The main evaluator only reads JSON and never starts the tool or the endpoint.
+
+Use a separate, operator-controlled launch. Set the endpoint, served model and matching local tokenizer explicitly. Run in a private directory. The client downloads a [Project Gutenberg text](https://www.gutenberg.org/files/1661/1661-0.txt) on first use. Check the source text digest, verify the tokenizer and reject a silent GPT-2 fallback. Keep provider credentials out of logs. For the December experiments, the cached text SHA-256 was `8a2f79a2f4601cfe6e25830c29c1a25c7a3d906285a989948117568f8077ab2c`.
+
+```bash
+revision=e9be344578cec17745066b220798b80a0d2686d3
+uvx --from "git+https://github.com/eugr/llama-benchy.git@$revision" llama-benchy \
+  --base-url "$ENDPOINT" --model "$MODEL" --tokenizer "$TOKENIZER" \
+  --pp 512 --tg 512 --exact-tg --depth 0 8192 32768 65536 --concurrency 1 \
+  --runs 3 --warmup-runs 1 --format json --save-result report.json \
+  --extra-body "reasoning_effort=medium,temperature=1.0,top_p=0.95,top_k=20" \
+  --exit-on-first-fail --emit-progress progress.jsonl
+uv run spark-eval upstream import llama-benchy report.json --revision "$revision"
+```
+
+Pilot with one measured run, 128 generated tokens and depths 0 and 8192. Try C4 separately. For prefix experiments use `--enable-prefix-caching` and inspect the server's cache counters. A requested cache phase is not proof of reuse. Check actual completion lengths against server usage because exact generation asks for min_tokens and ignore_eos and support varies. The December GX10 [external comparison](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-one-dgx-spark-agentic-quality-vs-speed-for-vllm-nvfp4-velogb10-0-8-3-and-infernix/391526) motivated the depth grid.
+
+The [client](https://github.com/eugr/llama-benchy/blob/e9be344578cec17745066b220798b80a0d2686d3/src/llama_benchy/client.py) can reconstruct timing from usage and event timestamps. The [aggregator](https://github.com/eugr/llama-benchy/blob/e9be344578cec17745066b220798b80a0d2686d3/src/llama_benchy/results.py) estimates single-request prefill using response latency. Batched prefill runs through the last first token. Batched decode measures the interval from the earliest first token to the latest last token, omitting tokens at the first timestamp per request. Preserve single-request and aggregate rates independently. Do not equate any of these with wall time for a validated repair.
+
+The importer stores a sanitized shape summary under upstream with source hash, operator-declared revision, requested counts, prefix phase, latency setting, mean, population standard deviation and observed sample count for each metric. Rates are tokens per second and end-to-end TTFT is in milliseconds. It rejects invalid numbers and mismatched summaries. Missing rate fields represented by null stay unknown. A shape may omit failed requests or be part of a partial report. Compare counts against the intended grid and audit progress and usage separately. The file hash links to the private original. Model names, traces and raw response data stay out of public summaries. Only Pi and local scored protocols participate in quality rankings.

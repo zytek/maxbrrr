@@ -260,3 +260,56 @@ def test_reconcile_cache_fields():
     with pytest.raises(ValueError):
         upstream._check(data, "m", b)
     assert "observed_reuse" in b.flags and "cached_tokens" not in b.metrics
+
+
+def benchy_data():
+    sample = {"mean": 3, "std": 1, "values": [2, 4], "note": "private"}
+    return {
+        "model": "private",
+        "latency_mode": "api",
+        "latency_ms": 1.5,
+        "prefix_caching_enabled": True,
+        "max_concurrency": 4,
+        "benchmarks": [
+            {
+                "concurrency": 4,
+                "context_size": 8192,
+                "prompt_size": 512,
+                "response_size": 128,
+                "is_context_prefill_phase": phase,
+                "pp_throughput": sample,
+                "tg_throughput": None if phase else sample,
+                "tg_req_throughput": None if phase else sample,
+                "e2e_ttft": sample,
+            }
+            for phase in (True, False)
+        ],
+    }
+
+
+def test_benchy_isolated_and_redacted(tmp_path):
+    path = tmp_path / "private.json"
+    path.write_text(json.dumps(benchy_data()))
+    assert invoke(tmp_path, "import", "llama-benchy", path).exit_code == 2
+    assert (
+        invoke(tmp_path, "import", "llama-benchy", path, "--revision", upstream.BENCHY).exit_code
+        == 0
+    )
+    data = record(tmp_path)
+    assert data["source_revision"] == upstream.BENCHY
+    load, turn = data["rows"]
+    assert load["is_context_prefill_phase"] and load["metrics"]["tg_throughput"] is None
+    assert turn["metrics"]["e2e_ttft"] == {"mean": 3, "std": 1, "n": 2}
+
+
+@pytest.mark.parametrize("bad", [True, -3, float("nan"), 2, "private"])
+def test_benchy_invalid_metric(tmp_path, bad):
+    d = benchy_data()
+    d["benchmarks"][0]["e2e_ttft"]["mean"] = bad
+    path = tmp_path / "input.json"
+    path.write_text(json.dumps(d))
+    assert (
+        invoke(tmp_path, "import", "llama-benchy", path, "--revision", upstream.BENCHY).exit_code
+        == 2
+    )
+    assert not (tmp_path / "upstream").exists()
