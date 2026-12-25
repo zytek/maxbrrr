@@ -65,3 +65,5 @@ For a model-independent memory test use `spark-eval bandwidth` or `spark-eval ba
 See the [GB10 memory incident log and reboot checklist](docs/gb10-memory-incidents.md) for the December live tests.
 
 See the [December trial retrospective](docs/gb10-live-trials-2026-12.md) for Pi outcomes, engine recipes and follow-up experiments.
+See the [overnight follow-up](docs/gb10-overnight-2026-12-25.md) for Flash Next, Ornith, tool accuracy and NInfer saturation.
+See the [day plan](docs/gb10-day-plan-2026-12-25.md), [Pi prompt notes](docs/gb10-prompt-guide-2026-12-25.md) and [llama-benchy import](docs/upstream.md#llama-benchy).
