@@ -50,6 +50,7 @@ def table(groups):
             if (v := a.metrics.get("visible_s", a.metrics.get("first_visible_s"))) is not None
         ]
         cap = sum(a.finish == "length" for a in rows) if all(a.finish for a in rows) else None
+        resolved = all(a.status in ("pass", "fail") for a in rows)
         cols = [
             name,
             f"{ok}/{n}",
@@ -59,7 +60,10 @@ def table(groups):
             reason,
             other,
             share,
-            *(v / ok if ok and v is not None else None for v in (wall, output, reason)),
+            *(
+                v / ok if resolved and ok and v is not None else None
+                for v in (wall, output, reason)
+            ),
             *(f"{v}/{n} ({v / n:.0%})" if v is not None else None for v in (cap, empty)),
             f"{median(visible):.2f} ({len(visible)})" if visible else None,
         ]

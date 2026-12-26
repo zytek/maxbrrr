@@ -5,7 +5,7 @@ from statistics import median
 
 import typer
 
-from . import assessment, history, repeats, replay, sidecar
+from . import assessment, history, repeats, replay, sidecar, tasks
 from .domain import Run
 
 
@@ -28,6 +28,8 @@ def _total(run: Run, key: str):
 
 def summarize(root: Path, runs: list[Run]) -> str:
     """The first two runs are controls. A second draw is not an independent workload."""
+    from . import coding
+
     if len(runs) < 2 or len({r.id for r in runs}) != len(runs):
         raise ValueError("Supply unique run IDs including two unchanged controls.")
     base, repeat = runs[:2]
@@ -40,7 +42,20 @@ def summarize(root: Path, runs: list[Run]) -> str:
         right = b.outcomes.get("initial_request_hash")
         if left and right and left != right:
             raise ValueError("Initial control requests differ.")
+    expected = [(a.key, a.fixture) for a in tasks.select(root, "screen", None, 1)]
     for run in runs:
+        if (
+            run.settings.get("concurrency") != 1
+            or run.settings.get("timing") != "pi-json-v1"
+            or [(a.key, a.fixture) for a in run.attempts] != expected
+        ):
+            raise ValueError("Incomplete or changed sequential screen plan.")
+        for a in run.attempts:
+            dispatched = a.status in ("pass", "fail") or a.cap is not None or a.cache is not None
+            if dispatched and (
+                not a.cap or a.cap != run.settings.get("pi_output_limit") or a.cache != "fresh"
+            ):
+                raise ValueError("Changed screen budget or cache protocol.")
         repeats.validate([[base], [run]] if run is not base else [[base]])
         replay._options(root, run, replay.load(root, run))
         if run.evidence.get("input_digest") != base.evidence.get(
@@ -66,14 +81,10 @@ def summarize(root: Path, runs: list[Run]) -> str:
         times = [t for a in run.attempts if (t := a.metrics.get("first_useful_s")) is not None]
         issues = sidecar.issues(root, run)
         cost = _cost(run, passed)
-        if (
-            issues
-            or run.conflicts
-            or history.incidents(run)
-            or run.evidence.get("preflight") != "verified"
-        ):
+        problems = coding._issues(run) + (issues or [])
+        if problems:
             cost = None
-            notes.append(f"{run.id} · check launch, incidents or service evidence.")
+            notes.append(f"{run.id} · " + ", ".join(problems) + ".")
         costs.append(cost)
         valid.append(cost is not None)
         probes = run.evidence.get("probe_passes")

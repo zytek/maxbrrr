@@ -122,6 +122,7 @@ def _summary(runs: list[Run]):
     reliable = all(
         r.duration_s and r.duration_s > 0 and r.ended and not r.interrupted for r in runs
     )
+    reliable = reliable and all(a.status in ("pass", "fail") for a in attempts)
     cost = f"{wall / passed:.2f} s/pass" if passed and reliable else "s/pass unavailable"
     return (
         f"{passed}/{total} strict · {cost} · per-run passes {repeats.spread(by_run)} · first useful action {sum(a.metrics.get('first_useful_s') is not None for a in attempts)}/{len(attempts)}",

@@ -35,6 +35,8 @@ def make(root, name, key, suite="full", build="base", width=1):
         duration_s=80,
         ended=utc(),
     )
+    if suite == "screen":
+        r.settings.update(concurrency=1, pi_output_limit=16384)
     if width > 1:
         r.settings["concurrency"] = width
         r.evidence["client_peak"] = width
@@ -43,6 +45,8 @@ def make(root, name, key, suite="full", build="base", width=1):
     history.atomic(root / ".local" / "replay" / (name + ".json"), bundle.model_dump_json())
     for a in r.attempts:
         a.status = "pass"
+        if suite == "screen":
+            a.cache, a.cap = "fresh", 16384
         a.metrics = {"validated_s": 5}
         a.checks = (
             {"answer": True, "tools": True, "isolated": True}
@@ -249,3 +253,29 @@ def test_control_request_drift_and_partial_probes(tmp_path):
     text = invoke(tmp_path, "pilot", a.id, b.id).output
     assert "4/6" in text and "edit-a invalid_response" in text
     assert "behavior passed, regression test failed (original_timeout)" in text
+
+
+def test_pilot_checks_actual_jobs_and_launch(tmp_path):
+    a, b = [make(tmp_path, name, 1, "screen") for name in ("a", "b")]
+    for run in (a, b):
+        run.evidence.pop("launch_id")
+        save(tmp_path, run)
+    text = invoke(tmp_path, "pilot", "a", "b").output
+    assert "review or launch unverified" in text and "Control cost range" not in text
+    for run in (a, b):
+        run.attempts.pop()
+        save(tmp_path, run)
+    assert "screen plan" in invoke(tmp_path, "pilot", "a", "b").output
+
+
+def test_efficiency_withholds_ratios_when_a_review_is_pending(tmp_path):
+    from spark_eval import efficiency
+
+    a = make(tmp_path, "a", 1, "screen")
+    for job in a.attempts:
+        job.metrics.update(output_tokens=9, reasoning_tokens=6, elapsed_s=3)
+    a.attempts[-1].status = "error"
+    cells = efficiency.table(efficiency.cohorts(a)).splitlines()[-1].split("|")
+    assert [s.strip() for s in cells[4:7]] == ["12", "36", "24"]
+    assert [s.strip() for s in cells[9:12]] == ["—"] * 3
+    assert coding._summary([a])[1] is None

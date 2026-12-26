@@ -106,8 +106,10 @@ turns.
 
 By default the standalone `sweep reasoning` picks each mapped behavior once,
 preferring the native name. The reviewed Flash modes are off, low, medium and
-xhigh. Qwen4 uses off, low, high and xhigh. Explicit `--levels` still permits
-alias tests. A sweep without a review uses the existing standalone engine
+xhigh. Qwen4 uses off, low, high and xhigh. Explicit `--levels` preserves requested labels, but standalone scoring sends
+the mapped effort. Two alias labels can send the same setting. Launch evidence
+attests a single mode. Use separate invocations with a fresh snapshot for
+each attested mode. A sweep without a review uses the existing standalone engine
 mapping and is exploratory. For scored Pi trials use an individual profile
 and fresh launch evidence for each resolved mode, replay the same private
 bundle, and compare timeouts, thinking tokens, tools and strict outcomes.
