@@ -79,6 +79,7 @@ def _contract(run: Run) -> str:
         "grader",
         "sizes_tokens",
         "purpose",
+        "pi_output_limit",
     )
     from . import stability, workloads
 
@@ -125,6 +126,10 @@ async def prepare(
     """Freeze once before timed dispatch, including tokenizer-dependent filler lengths."""
     from . import history, single
 
+    if run.settings.get("timing") == "pi-json-v1":
+        ctx = run.evidence.get("context") or profile.context
+        if type(ctx) is int:
+            run.settings["pi_output_limit"] = min(16384, ctx // 4)
     contract = _contract(run)
     if inputs:
         if run.parent and run.parent != inputs:
@@ -269,6 +274,11 @@ def command(
                     float(str(old.settings["timeout_s"])),
                 )
             )
+            before_harness = old.settings.get("harness")
+            if before_harness:
+                changed["harness"] = harness or before_harness
+            if "adapter" in old.settings or candidate.adapter != "off":
+                changed["adapter"] = candidate.adapter
             changed["concurrency"] = old.settings.get("concurrency", 1)
             before = {**old.settings, "engine": old.engine, "model": old.model}
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])

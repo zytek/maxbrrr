@@ -150,6 +150,10 @@ def eligibility(r: Run) -> list[str]:
     reasons.extend(incidents(r))
     if r.settings.get("purpose") == "validation":
         reasons.append("validation only")
+    if r.evidence.get("input_digest") and not (
+        r.evidence.get("launch_id") and r.evidence.get("review_digest")
+    ):
+        reasons.append("review or launch unverified")
     for key in (*CRITICAL, "model", "operator_source"):
         if r.evidence.get(key) in (None, "", "unknown"):
             reasons.append("unverified " + key)
@@ -282,6 +286,8 @@ def promote(root: Path, r: Run, engine: bool):
 def summary(r: Run):
     passed = sum(a.status == "pass" for a in r.attempts)
     prefix = "VALIDATION · " if r.settings.get("purpose") == "validation" else ""
+    if not prefix and r.evidence.get("input_digest") and not r.evidence.get("launch_id"):
+        prefix = "EXPLORATORY · "
     return f"{prefix}{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed"
 
 
@@ -300,8 +306,44 @@ def report(r: Run) -> str:
         cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
-    if pi or r.protocol.startswith(("single-", "context-curve", "legacy-dec")):
+    if (pi and r.protocol != "journey-v1") or r.protocol.startswith(
+        ("single-", "context-curve", "legacy-dec")
+    ):
         out.extend(["", efficiency.summary(r)])
+    if pi:
+        from . import harness
+
+        out.extend(harness.report(r))
+        solved = sum(a.status == "pass" for a in r.attempts)
+        total = len(r.attempts)
+        if r.protocol == "journey-v1":
+            solved, total = int(solved == total == 4), 1
+        cost = (
+            fmt(r.duration_s / solved)
+            if solved and r.duration_s is not None and not r.interrupted
+            else "—"
+        )
+        out.extend(
+            [
+                "",
+                "## End-to-end cost",
+                "",
+                f"{solved}/{total} strict passes · {cost} wall seconds per pass including failures and grading. Queue time counts once.",
+            ]
+        )
+    if "review_digest" in r.evidence:
+        out.extend(
+            [
+                "",
+                "## Launch checks",
+                "",
+                f"Requested {r.settings.get('reasoning')} · mapped {r.settings.get('mapped_effort')} · thinking budget {r.evidence.get('thinking_budget', 'unknown')} · preflight {r.evidence.get('preflight', 'not run')}.",
+            ]
+        )
+        if "probe_passes" in r.evidence:
+            out.append(
+                f"Preflight passed {r.evidence['probe_passes']}/6 outside the timer. {r.evidence.get('probe_results', '')}"
+            )
     if pi and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 

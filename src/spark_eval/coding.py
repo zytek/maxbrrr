@@ -85,6 +85,12 @@ def _issues(r: Run):
         reasons.append("review or launch unverified")
     if any(a.status not in ("pass", "fail") for a in r.attempts):
         reasons.append("unresolved")
+    if (
+        r.settings.get("harness", "stock") != "stock"
+        and any(a.metrics.get("harness_eligible") for a in r.attempts)
+        and not any(a.metrics.get("harness_validated") for a in r.attempts)
+    ):
+        reasons.append("no verified harness exposure")
     if any(a.error == "session_leak" for a in r.attempts):
         reasons.append("session leak")
     if r.protocol == "parallel-agent-v1" and r.evidence.get("client_peak") != r.settings.get(
@@ -96,14 +102,19 @@ def _issues(r: Run):
 
 def _summary(runs: list[Run]):
     attempts = [a for r in runs for a in r.attempts]
-    passed = sum(a.status == "pass" for a in attempts)
+    journey = runs[0].protocol == "journey-v1"
+    by_run = [sum(a.status == "pass" for a in r.attempts) for r in runs]
+    if journey:
+        by_run = [int(n == len(r.attempts) == 4) for n, r in zip(by_run, runs, strict=True)]
+    passed = sum(by_run)
+    total = len(runs) if journey else len(attempts)
     wall = sum(r.duration_s or 0 for r in runs)
     reliable = all(
         r.duration_s and r.duration_s > 0 and r.ended and not r.interrupted for r in runs
     )
     cost = f"{wall / passed:.2f} s/pass" if passed and reliable else "s/pass unavailable"
     return (
-        f"{passed}/{len(attempts)} strict · {cost} · per-run passes {repeats.spread([sum(a.status == 'pass' for a in r.attempts) for r in runs])} · first useful action {sum(a.metrics.get('first_useful_s') is not None for a in attempts)}/{len(attempts)}",
+        f"{passed}/{total} strict · {cost} · per-run passes {repeats.spread(by_run)} · first useful action {sum(a.metrics.get('first_useful_s') is not None for a in attempts)}/{len(attempts)}",
         wall / passed if passed and reliable else None,
     )
 

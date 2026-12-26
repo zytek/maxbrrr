@@ -59,6 +59,8 @@ def dimensions(r: Run):
         "observed.client_peak",
         "observed.input_digest",
         "observed.launch_id",
+        "observed.probe_passes",
+        "observed.probe_results",
     ):
         data.pop(k, None)
     return data

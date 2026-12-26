@@ -45,6 +45,12 @@ ANALYSIS = (
 )
 CORE = REPAIRS + ANALYSIS
 SUITES = {
+    "screen": (
+        "go-cancellation-fix",
+        "bash-dispatch-review",
+        "go-leases-clean",
+        "typescript-prices-investigation",
+    ),
     "repairs": REPAIRS,
     "agent": ("python-batches-review", "bash-count-investigation", "typescript-config-fix"),
     "quality": ("python-pagination-fix", "bash-manifest-fix", "go-leases-clean"),
@@ -255,6 +261,7 @@ async def agent(
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            review=meta.get("kind") in ("review", "clean"),
             timeout=timeout,
             api_key=os.getenv("SPARK_EVAL_API_KEY"),
             sampling=dict(p.sampling),

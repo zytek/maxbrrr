@@ -3,6 +3,7 @@
 import asyncio
 import json
 import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Annotated
@@ -12,14 +13,18 @@ from rich.console import Console
 from rich.markdown import Markdown
 
 from . import (
+    assessment,
     bandwidth,
     capture,
+    coding,
     config,
     history,
     inventory,
     judge,
     parallel,
     repeats,
+    replay,
+    research,
     sessions,
     single,
     tasks,
@@ -27,12 +32,19 @@ from . import (
     viewer,
     workloads,
 )
-from .domain import Run, safe_alias
+from . import harness as treatments
+from . import runner as lima
+from .domain import Run, digest, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
 app.add_typer(repeats.app, name="repeat")
+app.add_typer(assessment.app, name="assessment")
+app.add_typer(coding.app, name="coding")
+app.add_typer(research.app, name="research")
+app.add_typer(lima.app, name="runner")
+app.command("replay")(replay.command)
 app.command()(bandwidth.bandwidth)
 viewer.register(app)
 judge.register(app)
@@ -98,8 +110,24 @@ async def execute(
     smoke=False,
     seed=None,
     unseeded=False,
+    inputs=None,
+    harness="stock",
+    guest_job=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    if guest_job:
+        p.url = guest_job.endpoint.url
+    if harness not in treatments.VARIANTS or (
+        harness != "stock"
+        and suite
+        not in (*tasks.SUITES, "task", "sessions", "journey", "parallel-agent", "mixed-agent")
+    ):
+        fail("Unsupported harness.")
+    review = research.read(root, p) if p.review else None
+    if guest_job and suite and not smoke and (not review or not evidence):
+        fail(
+            "Scored Lima runs require a reviewed profile and fresh launch evidence. Use --smoke for validation."
+        )
     if retry and retry[0].settings.get("seed_override"):
         seed = retry[0].settings.get("seed")
         if seed is not None and (type(seed) is not int or not 0 <= seed <= repeats.MAX_SEED):
@@ -115,13 +143,23 @@ async def execute(
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
+        if review:
+            mode = "off" if speed else (level or p.reasoning)
+            if mode not in review.modes:
+                if sweeping:
+                    return None
+                fail("Unsupported reasoning level in review.")
+            intended.update(mapped_effort=review.modes[mode], mapping="reviewed", adapter=p.adapter)
+            observed.update(review_digest=digest(review.model_dump()))
+            if evidence:
+                research.launch_evidence(evidence, p, review, observed, mode)
         if seed is not None or unseeded:
             intended["seed_override"] = True
         intended["timing"] = "sse-read-v2" if speed or suite == "agent-probe" else "pi-json-v1"
         intended["usage"] = "openai-completion" if speed or suite == "agent-probe" else "pi-message"
         if suite in single.SUITES:
             requested = level or p.reasoning
-            mapped = single.effort(p, requested)
+            mapped = review.modes.get(requested) if review else single.effort(p, requested)
             known = any(
                 q in p.model.lower().replace("-", "").replace(".", "") for q in ("qwen4", "qwen38")
             )
@@ -139,14 +177,17 @@ async def execute(
                 grader="python-v2",
                 reasoning=requested,
                 mapped_effort=mapped or requested,
-                mapping="known" if mapped else "unverified",
+                mapping="reviewed" if review else ("known" if mapped else "unverified"),
                 limit=limit,
             )
             if suite == "context-curve":
                 intended["sizes_tokens"] = ",".join(map(str, single.context_targets(sizes)))
         elif suite and not speed and p.reasoning == "template":
             fail("Template-default effort is available for standalone diagnostics only.")
-        if suite in (*tasks.SUITES, "task", "sessions", "diagnostic", "parallel-agent"):
+        if suite in (*tasks.SUITES, "task", "sessions", "journey", "diagnostic", "parallel-agent"):
+            intended["harness"] = harness
+            if harness != "stock":
+                intended["harness_digest"] = treatments.fingerprint(harness)
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -212,6 +253,11 @@ async def execute(
         elif suite == "stability":
             intended.update(concurrency=2, budget_s=seconds or 600)
             attempts = []
+        elif suite == "journey":
+            from . import journey
+
+            intended["grader"] = "queue-v1"
+            attempts = journey.plan(root)
         elif suite == "sessions":
             if padding or compact_at:
                 ceiling = observed.get("context") or p.context
@@ -234,6 +280,9 @@ async def execute(
             attempts = tasks.select(root, suite, task, trials)
         if parent:
             history.read(root, parent)
+        if review and not smoke and suite is not None and problems:
+            fail("Launch conflicts with the reviewed profile.")
+
         r = Run(
             profile=name,
             engine=p.engine,
@@ -248,6 +297,17 @@ async def execute(
             parent=parent,
             machine=machine_info,
         )
+        if guest_job:
+            r.evaluator = guest_job.revision
+            r.settings.update(
+                snapshot=guest_job.source,
+                runner="lima-v1",
+                controller=guest_job.controller,
+                target=guest_job.target,
+            )
+        prepared = await replay.prepare(root, r, inputs, http, p)
+        if guest_job:
+            history.atomic(root / "allocated", r.id, create=True)
         console.print("Run", r.id)
         if problems:
             console.print("Exploratory only. Configuration conflicts:", ", ".join(problems))
@@ -260,6 +320,21 @@ async def execute(
             from contextlib import AsyncExitStack
 
             async with AsyncExitStack() as stack:
+                stack.enter_context(prepared)
+                stack.enter_context(treatments.activate(harness))
+                if review and not smoke and not speed and suite != "agent-probe":
+                    await research.preflight(
+                        http, p.model_copy(update={"reasoning": mode}), r.evidence
+                    )
+                    save()
+                    if r.evidence["preflight"] == "blocked":
+                        r.conflicts.append("preflight")
+                        for attempt in r.attempts:
+                            attempt.status, attempt.error = "error", "preflight"
+                        r.duration_s = 0.0
+                        fail(
+                            "Preflight failed due to transport, leakage or contradictory reasoning. See run evidence."
+                        )
                 if telemetry or service or engine_log:
                     from .telemetry import monitor
 
@@ -273,6 +348,10 @@ async def execute(
                     from .stability import stability
 
                     await stability(r, http, p, timeout, save, seconds or 600)
+                elif suite == "journey":
+                    from . import journey
+
+                    await journey.run(root, r, p, timeout, save)
                 elif suite == "sessions":
                     await sessions.run(root, r, p, timeout, save)
                 elif speed:
@@ -301,10 +380,50 @@ async def execute(
 
 def dispatch(*args, **kwargs):
     try:
+        backend = kwargs.pop("runner", "local")
+        target = kwargs.pop("target", None)
+        if backend == "lima":
+            root, profile, url, model, evidence, *rest = args
+            if (
+                not profile
+                or not target
+                or url
+                or model
+                or kwargs.pop("service", None)
+                or kwargs.pop("engine_log", None)
+            ):
+                fail(
+                    "Use a named --profile and LAN --target with Lima. Local service and engine log monitors are unavailable."
+                )
+            raise typer.Exit(
+                lima.launch(
+                    root,
+                    profile,
+                    target,
+                    suite=rest[0] if rest else None,
+                    evidence=evidence,
+                    **kwargs,
+                )
+            )
+        if backend != "local" or target:
+            fail("Use --runner lima with --target, or local without a target.")
         return asyncio.run(execute(*args, **kwargs))
+    except replay.ReplayError as exc:
+        fail(str(exc))
+    except subprocess.SubprocessError:
+        fail("Lima connection or provisioning failed. Check runner status before retrying.")
     except (ValueError, KeyError, OSError) as exc:
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
+            "review identity changed",
+            "unsupported effort",
+            "sampling differs from reviewed recipe",
+            "incomplete launch evidence",
+            "launch does not match review",
+            "missing launch identity",
+            "unverified adapter",
+            "tool preflight failed",
+            "profile must match selected LAN target",
             "model mismatch",
             "model discovery unreachable",
             "empty model listing",
@@ -343,9 +462,11 @@ def inspect(
     url: URL = None,
     model: Model = None,
     evidence: Evidence = None,
+    runner: str = "local",
+    target: str | None = None,
 ):
     """Check advertised model and serving limits without requesting generation."""
-    dispatch(ctx.obj, profile, url, model, evidence)
+    dispatch(ctx.obj, profile, url, model, evidence, runner=runner, target=target)
 
 
 @app.command()
@@ -357,6 +478,10 @@ def run(
     url: URL = None,
     model: Model = None,
     evidence: Evidence = None,
+    runner: str = "local",
+    target: str | None = None,
+    inputs: str | None = None,
+    harness: str = "stock",
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     seed: int | None = typer.Option(
@@ -390,7 +515,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run parallel-speed, parallel-agent, foreground, speed, agent-probe, stability, sessions, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run parallel-speed, parallel-agent, foreground, speed, agent-probe, stability, sessions, journey, screen, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
@@ -402,9 +527,9 @@ def run(
     ):
         fail("Use --concurrency 1, 2, 4 or 8 with parallel-speed, parallel-agent or foreground.")
     coding = suite in (*tasks.SUITES, "task", *single.SUITES, *parallel.SUITES)
-    if (not coding and suite not in ("speed", "agent-probe", "sessions", "stability")) or (
-        suite == "task"
-    ) != bool(task):
+    if (
+        not coding and suite not in ("speed", "agent-probe", "sessions", "journey", "stability")
+    ) or (suite == "task") != bool(task):
         fail("Invalid suite or task. See run --help.")
     if (
         (seconds and suite != "stability")
@@ -426,9 +551,13 @@ def run(
         evidence,
         suite,
         task=task,
+        inputs=inputs,
+        harness=harness,
+        runner=runner,
+        target=target,
         seed=seed,
         unseeded=unseeded,
-        timeout=timeout or (600.0 if coding else 90.0),
+        timeout=timeout or (600.0 if coding or suite == "journey" else 90.0),
         change=change,
         parent=parent,
         trials=trials,
@@ -545,17 +674,6 @@ def record(ctx: typer.Context, profile: str = typer.Option(...), kind: str = typ
         typer.echo("Private recording saved under .local/recordings/" + path.name)
     except (ValueError, OSError, TimeoutError):
         fail("Capture failed. Check the profile, endpoint and probe kind.")
-
-
-@app.command()
-def replay(path: Path):
-    """Check a local recording offline without creating benchmark evidence."""
-    from .recording import replay as check
-
-    try:
-        typer.echo(json.dumps(asyncio.run(check(path))))
-    except (ValueError, TypeError, KeyError, OSError):
-        fail("Recording unreadable or parser behavior changed.")
 
 
 @app.command()

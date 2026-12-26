@@ -22,7 +22,9 @@ CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", 
 
 
 class Profile(Record):
-    engine: Literal["vllm", "ninfer", "hibana", "sglang", "generic"] = "generic"
+    engine: Literal[
+        "vllm", "ninfer", "hibana", "sglang", "generic", "infernix", "veloengine", "ds4"
+    ] = "generic"
     url: str
     model: str
     context: int | None = Field(default=None, ge=512)
@@ -31,6 +33,8 @@ class Profile(Record):
     cache: Label | None = None
     speculation: Label | None = None
     card: Label | None = None
+    review: Label | None = None
+    adapter: Label = "off"
     policy: Literal["recommended", "custom"] = "custom"
     reasoning: Literal["template", "off", "low", "medium", "high", "xhigh"] = "medium"
     sampling: dict[
@@ -46,7 +50,7 @@ class Profile(Record):
         float | int,
     ] = Field(default_factory=dict)
 
-    @field_validator("build", "weights", "cache", "speculation", "card")
+    @field_validator("review", "adapter", "build", "weights", "cache", "speculation", "card")
     @classmethod
     def public_label(cls, value):
         if value is not None and safe_alias(value) != value:

@@ -1,0 +1,12 @@
+engine = "infernix"
+model = "qwen3.8-flash-next"
+url = "http://127.0.0.1:9001/v1"
+review = "flash-infernix-82500f47"
+build = "82500f47316b383ca2175419c96b8d64bdb98427"
+weights = "3369c4725abb383a92cb9495882f442c8a27b20f"
+context = 262144
+speculation = "mtp"
+cache = "on"
+reasoning = "low"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

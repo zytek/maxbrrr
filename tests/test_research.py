@@ -1,0 +1,105 @@
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import pytest
+
+from spark_eval import config, replay, research
+from spark_eval.domain import Run
+
+ROOT = Path(__file__).parents[1]
+
+
+def test_mappings_and_recipe_drift():
+    for name, label, mapped in (
+        ("flash-low", "high", "xhigh"),
+        ("flash-medium", "medium", "medium"),
+        ("infernix-qwen4-low", "medium", "high"),
+    ):
+        _, p = config.load_profile(ROOT, name, None, None)
+        assert research.read(ROOT, p).modes[label] == mapped
+        with pytest.raises(ValueError):
+            research.read(ROOT, p.model_copy(update={"build": "changed"}))
+        p.sampling["top_k"] = 1
+        with pytest.raises(ValueError):
+            research.read(ROOT, p)
+
+
+def test_snapshot_identity(tmp_path):
+    _, p = config.load_profile(ROOT, "flash-low", None, None)
+    review = research.read(ROOT, p)
+    facts = {
+        "url": p.url,
+        "model": p.model,
+        "engine": p.engine,
+        "captured_at": time.time(),
+        "launch_id": "lab01",
+        "template_sha256": review.template_sha256,
+        "thinking_budget": 12288,
+        "adapter": "off",
+    }
+    facts.update({k: config.settings(p, False, 90)[k] for k in config.CRITICAL})
+
+    def verify():
+        raw = json.dumps(facts).encode()
+        path = tmp_path / "snapshot.toml"
+        path.write_text(f'source="facts.json"\nsource_sha256="{hashlib.sha256(raw).hexdigest()}"')
+        (tmp_path / "facts.json").write_bytes(raw)
+        observed = {"model": p.model}
+        config.attest(path, p, observed)
+        research.launch_evidence(path, p, review, observed, "low")
+        return observed
+
+    assert verify()["launch_id"] == "lab01"
+    facts["thinking_budget"] = 4096
+    with pytest.raises(ValueError):
+        verify()
+    facts.update(
+        thinking_budget=12288, adapter="demo", adapter_active=True, all_targets_loaded=True
+    )
+    review.adapter = "demo"
+    review.adapter_sha256 = "b" * 64
+    with pytest.raises(ValueError):
+        verify()
+    facts["adapter_sha256"] = review.adapter_sha256
+    assert verify()["adapter_sha256"] == "b" * 64
+
+
+async def test_probe_miss_is_retained(monkeypatch):
+    _, p = config.load_profile(ROOT, "flash-low", None, None)
+
+    async def probe(r, *args):
+        for a in r.attempts:
+            a.status = "pass"
+        r.attempts[0].status = "fail"
+        r.attempts[0].error = "invalid_response"
+
+    monkeypatch.setattr(research.workloads, "probe", probe)
+    evidence = {"model": p.model, "launch_id": "pilot"}
+    await research.preflight(None, p, evidence)
+    assert evidence["probe_passes"] == 5 and "invalid_response" in evidence["probe_results"]
+
+
+async def test_replay_rejects_reduced_cap(tmp_path):
+    from spark_eval import history
+
+    _, p = config.load_profile(ROOT, "flash-low", None, None)
+
+    def run(ctx):
+        return Run(
+            engine=p.engine,
+            model=p.model,
+            profile="flash-low",
+            protocol="full-v1",
+            evaluator="new",
+            attempts=[],
+            settings={"timing": "pi-json-v1"},
+            evidence={"context": ctx},
+        )
+
+    r = run(262144)
+    await replay.prepare(tmp_path, r, None, None, p)
+    history.finish(tmp_path, r)
+    with pytest.raises(replay.ReplayError, match="limits"):
+        await replay.prepare(tmp_path, run(8192), r.id, None, p)

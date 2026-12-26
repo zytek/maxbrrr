@@ -1,0 +1,15 @@
+version = 1
+model = "qwen4"
+engine = "infernix"
+build = "82500f47316b383ca2175419c96b8d64bdb98427"
+weights = "a3907a25a16b38ba82c20ee1e9513c54e7789285"
+template_sha256 = "885a858d30ea271174764c88b0534f290db362d20fc4b2a05b013b7c38fcabc8"
+sources = [
+  "https://huggingface.co/Qwen/Qwen4-35B-A3B",
+  "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/82500f47316b383ca2175419c96b8d64bdb98427/tools/chat_templates/qwen4_35b-a3b.jinja",
+  "docs/gb10-day-results-2026-12-25.md"
+]
+behavior = "Chat Completions with tools. Medium is an alias for high in this template. Low, high and xhigh are distinct. Compare actual usage, first actions and completion within deadline."
+limitations = "December DFlash2 recipe. Verify the draft artifact and active head independently. Record the observed thinking budget at each launch. Seed effectiveness is unknown."
+modes = {low="low", medium="high", high="high", xhigh="xhigh", off="off"}
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
