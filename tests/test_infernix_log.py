@@ -30,11 +30,20 @@ def pair(i, messages=2, tools=4):
     ).encode()
 
 
-AFTER = BEFORE + b"".join(
-    pair(i, messages, tools)
-    for i, (messages, tools) in enumerate(
-        [(1, 1)] * 2 + [(4, 1)] * 2 + [(7, 0)] * 2 + [(2, 4), (4, 4)] + [(2, 4)] * 3, 2
+PROBES = [(1, 1)] * 2 + [(4, 1)] * 2 + [(7, 0)] * 2
+
+
+def window(probes):
+    return BEFORE + b"".join(
+        pair(i, messages, tools)
+        for i, (messages, tools) in enumerate(probes + [(2, 4), (4, 4)] + [(2, 4)] * 3, 2)
     )
+
+
+AFTER = window(PROBES)
+COMPLETE = "read-a pass, read-b pass, edit-a pass, edit-b pass, resume-a pass, resume-b pass"
+PARTIAL = COMPLETE.replace("edit-a pass", "edit-a invalid_response").replace(
+    "resume-a pass", "resume-a missing_prerequisite"
 )
 
 
@@ -54,7 +63,13 @@ def screen():
             "mapped_effort": "xhigh",
             "pi_output_limit": 16384,
         },
-        evidence={"preflight": "verified", "thinking_budget": 12288, "reasoning": "xhigh"},
+        evidence={
+            "preflight": "verified",
+            "probe_passes": 6,
+            "probe_results": COMPLETE,
+            "thinking_budget": 12288,
+            "reasoning": "xhigh",
+        },
         attempts=[
             Attempt(
                 case=case,
@@ -166,3 +181,53 @@ def test_budget_hit_differs_from_loop(screen):
     assert summary["budget_hits"] == summary["controlled_requests"] == 1
     assert summary["loops_concluded"] == summary["loops_stopped"] == 0
     assert summary["controlled_response_s"] == 173.7
+
+
+def test_skip_attested_probe_and_keep_pending_review_open(screen):
+    screen.evidence.update(probe_passes=4, probe_results=PARTIAL)
+    job = screen.attempts[1]
+    job.status, job.error = "error", "adjudication_pending"
+    job.metrics["review_pending"] = 1
+    job.checks["no_pending"] = False
+    job.answer_hash = "a" * 64
+    report = infernix_log.summary(screen, BEFORE, window(PROBES[:-1]))
+    assert report["preflight_excluded"] == 5 and report["preflight_skipped"] == 1
+    assert report["attempts_covered"] == 4 and report["adjudication_pending"] == 1
+    assert report["jobs"][job.key]["adjudication_pending"]
+    assert report["overall"]["requests"] == 5
+    with pytest.raises(ValueError):
+        infernix_log.summary(screen, BEFORE, AFTER)
+    job.answer_hash = None
+    with pytest.raises(ValueError):
+        infernix_log.summary(screen, BEFORE, window(PROBES[:-1]))
+
+
+@pytest.mark.parametrize(
+    ("results", "passes"),
+    [
+        (PARTIAL, 5),
+        (PARTIAL.replace("edit-a invalid_response", "edit-a pass"), 5),
+        (
+            PARTIAL.replace(
+                "edit-a invalid_response, edit-b pass", "edit-a pass, edit-b invalid_response"
+            ),
+            4,
+        ),
+        (PARTIAL.replace("edit-a invalid_response", "edit-a session_leak"), 4),
+        (PARTIAL.replace("read-a", "read-b"), 4),
+        (PARTIAL.replace("read-a pass", "read-a invalid_response"), 3),
+        (PARTIAL.replace("resume-a missing_prerequisite, ", ""), 4),
+        (None, 4),
+    ],
+)
+def test_probe_order_chain_and_pass_count(screen, results, passes):
+    screen.evidence.update(probe_passes=passes, probe_results=results)
+    with pytest.raises(ValueError):
+        infernix_log.summary(screen, BEFORE, window(PROBES[:-1]))
+
+
+@pytest.mark.parametrize("status", ["pending", "running", "interrupted", "error"])
+def test_unfinished_job_rejected_even_when_counts_match(screen, status):
+    screen.attempts[0].status = status
+    with pytest.raises(ValueError):
+        infernix_log.summary(screen, BEFORE, AFTER)

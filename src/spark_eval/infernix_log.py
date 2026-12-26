@@ -8,7 +8,7 @@ from statistics import median
 import typer
 
 from . import history, tasks, workloads
-from .domain import Run
+from .domain import Attempt, Run
 
 _EVENT = re.compile(r"\breq#(\d+) (started|done) \| (.*)")
 _COUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)"
@@ -156,8 +156,48 @@ def _summary(rows):
     }
 
 
+def _sent_probes(run: Run) -> list[Attempt]:
+    """Mirror workloads.probe's independent prerequisite chains for sessions A and B."""
+    results = run.evidence.get("probe_results")
+    if not isinstance(results, str) or not results:
+        raise ValueError("Missing preflight results.")
+    sent = []
+    failed = set()
+    passes = 0
+    for probe, result in zip(workloads.probe_plan(), results.split(", "), strict=True):
+        name, _, outcome = result.partition(" ")
+        session = probe.case.split("-")[1]
+        if name != probe.case:
+            raise ValueError("Unexpected preflight order.")
+        if session in failed:
+            if outcome != "missing_prerequisite":
+                raise ValueError("Expected a skipped probe.")
+            continue
+        if outcome == "invalid_response":
+            failed.add(session)
+        elif outcome == "pass":
+            passes += 1
+        else:
+            raise ValueError("Unexpected preflight outcome.")
+        sent.append(probe)
+    if run.evidence.get("probe_passes") != passes:
+        raise ValueError("Preflight counts disagree.")
+    return sent
+
+
+def _completed(job: Attempt) -> bool:
+    if job.status in ("pass", "fail"):
+        return True
+    return (
+        (job.status, job.error) == ("error", "adjudication_pending")
+        and bool(job.answer_hash)
+        and (job.metrics.get("review_pending") or 0) > 0
+        and job.checks.get("no_pending") is False
+    )
+
+
 def summary(run: Run, before: bytes, after: bytes):
-    """Check all six preliminary calls separately, then balance every Pi job."""
+    """Check preliminary calls separately, then balance every Pi job."""
     effort = run.settings.get("mapped_effort")
     cap = run.settings.get("pi_output_limit")
     budget = run.evidence.get("thinking_budget")
@@ -175,13 +215,13 @@ def summary(run: Run, before: bytes, after: bytes):
         or type(budget) is not int
         or not 0 < budget <= cap
         or tuple(a.case for a in run.attempts) != tasks.SUITES["screen"]
-        or any(a.status not in ("pass", "fail") for a in run.attempts)
+        or not all(_completed(a) for a in run.attempts)
     ):
         raise ValueError(
             "Need a completed sequential Infernix thinking screen with reviewed evidence."
         )
     pairs = list(_pairs(before, after))
-    probes = workloads.probe_plan()
+    probes = _sent_probes(run)
     counts: list[int] = []
     for job in run.attempts:
         n = job.metrics.get("bridge_requests")
@@ -189,7 +229,7 @@ def summary(run: Run, before: bytes, after: bytes):
             raise ValueError("Missing Pi request count.")
         counts.append(n)
     if len(pairs) != len(probes) + sum(counts):
-        raise ValueError("Expected six preflight requests plus all Pi requests.")
+        raise ValueError("Expected the recorded preflight requests plus all Pi requests.")
     for probe, pair in zip(probes, pairs[: len(probes)], strict=True):
         if not probe.cache:
             raise ValueError("Missing probe stage.")
@@ -206,7 +246,11 @@ def summary(run: Run, before: bytes, after: bytes):
         for key in ("input_tokens", "output_tokens", "cached_tokens"):
             if sum(r[key] for r in rows) != job.metrics.get(key):
                 raise ValueError("Job counters disagree with Pi.")
-        jobs[job.key] = {**_summary(rows), "pi_reasoning": job.metrics.get("reasoning_tokens")}
+        jobs[job.key] = {
+            **_summary(rows),
+            "pi_reasoning": job.metrics.get("reasoning_tokens"),
+            "adjudication_pending": job.error == "adjudication_pending",
+        }
         offset += n
         all_rows.extend(rows)
     reasoning = [job["pi_reasoning"] for job in jobs.values()]
@@ -219,6 +263,9 @@ def summary(run: Run, before: bytes, after: bytes):
         "correlation": "order-and-counters-only",
         "run": run.id,
         "preflight_excluded": len(probes),
+        "preflight_skipped": len(workloads.probe_plan()) - len(probes),
+        "attempts_covered": len(jobs),
+        "adjudication_pending": sum(a.error == "adjudication_pending" for a in run.attempts),
         "effort": effort,
         "output_limit": cap,
         "thinking_budget": budget,
