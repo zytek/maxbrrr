@@ -37,6 +37,22 @@ Generate the same task inputs for both sides. Retain the actual request hashes a
 
 ### Harness trials
 
+The current runner supports three variants in the trusted request bridge. Use `--harness stock` for the control. After validating one control against the same deployment, pair experiments using its frozen inputs. For example, on a configured Lima target with fresh runtime evidence, run a small validation first.
+
+```sh
+spark-eval run task bash-dispatch-review -p flash-low --runner lima --target spark --smoke
+spark-eval replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness numbered
+spark-eval replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness schema
+```
+
+Set `CONTROL_ID` to the collected first run. Validation replays remain validation. For scored work supply fresh evidence and omit `--smoke` on the original. Check the per-job metrics and any HTTP failures before interpreting gains.
+
+- `numbered` labels matching read-tool text on the way to the model. The bridge joins by call ID and uses the 1-based offset. It preserves recognized Pi pagination notices and skips recognized errors, ambiguous IDs and unsupported content. Error detection uses the visible Pi text. Inspect unexpected results when changing Pi versions. Bash output, files and Pi session records remain unchanged. `numbered_reads` counts distinct labeled call IDs within each invocation, including any previous history resent on resume.
+- `schema` adds the same strict JSON response format to clean and defective review requests. This includes turns offering tools. It skips investigations, repairs and tool-free compaction. The server may reject the combination, suppress tools or ignore the schema. There is no automatic fallback. Check `schema_valid`, tool calls, missed defects and strict success together. No review in a run means no schema exposure.
+- The report shows assignment, eligible executions, modified requests prepared and jobs receiving validated streams. A validated stream establishes transport success only. The variant digest pins the transformation source and, for schema, the public response shape. No variant changes the grading rules.
+
+**Further experiments**
+
 Keep the current four-tool runner as the control. Add a registry of reviewed, content-pinned variants in the isolated runner. Never load arbitrary personal configuration or extensions from the evaluation repository. Mount reviewed code read-only and keep credentials, network permissions and grader contents unchanged. Use a no-op variant to measure extension overhead. Record activation with a synthetic preflight before scoring.
 
 For each eligible task, distinguish **assigned**, **actually exercised**, **intervened**, **recovered** and **independently passed**. Report all assigned jobs first. Whether an agent happens to call a tool can itself depend on the change. Comparing only exposed jobs can bias the answer.

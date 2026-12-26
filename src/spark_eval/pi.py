@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import intervals, sandbox
+from . import harness, intervals, sandbox
 from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
@@ -225,6 +225,7 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
 @dataclass
 class _Coverage:
     validated: int = 0
+    treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
 
 
@@ -247,6 +248,7 @@ async def _bridge(
             if n > 8 * 1024**2:
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed)
+            modified = coverage.treatment.apply(data)
             async with intervals.post(http, url + "/chat/completions", data) as response:
                 response.raise_for_status()
                 started = True
@@ -259,6 +261,8 @@ async def _bridge(
                 ):
                     return error
                 coverage.validated += 1
+                if modified:
+                    coverage.treatment.validated += 1
                 writer.write(b"0\r\n\r\n")
         except _RequestLimit:
             return "pi_request_limit"
@@ -498,6 +502,8 @@ def _summarize(
                 metrics["uncached_tokens"] = None
             for key in coverage.missing:
                 metrics[key] = None
+    if coverage:
+        metrics.update(coverage.treatment.metrics(answer, finish))
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
     return PiResult(
@@ -519,6 +525,7 @@ async def run_pi(
     persist: bool = False,
     compact_at: int | None = None,
     forbidden: str | None = None,
+    review: bool = False,
 ) -> PiResult:
     if (
         reasoning not in ("off", "low", "medium", "high", "xhigh")
@@ -572,7 +579,7 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            coverage = _Coverage()
+            coverage = _Coverage(treatment=harness.Treatment(review=review))
             bridge = asyncio.create_task(_bridge(listener, http, url, fixed, coverage, forbidden))
             try:
                 start = time.monotonic_ns()
