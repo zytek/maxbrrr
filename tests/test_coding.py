@@ -1,0 +1,165 @@
+import json
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from spark_eval import coding, history, replay, sessions, tasks
+from spark_eval.domain import Run, digest, utc
+
+ROOT = Path(__file__).parents[1]
+
+
+def make(root, name, key, suite="full", build="base", width=1):
+    if not (root / "fixtures").exists():
+        (root / "fixtures").symlink_to(ROOT / "fixtures")
+    jobs = (
+        sessions.plan()
+        if suite == "sessions"
+        else tasks.select(root, "agent" if width > 1 else suite, None, 4 if width > 1 else None)
+    )
+    r = Run(
+        id=name,
+        profile="pi",
+        model="model",
+        engine="example",
+        evaluator="1",
+        protocol=suite + "-v1",
+        attempts=jobs,
+        settings={"timing": "pi-json-v1", "timeout_s": 300},
+        evidence={
+            "review_digest": digest(build),
+            "preflight": "verified",
+            "launch_id": "launch-" + str(key % 2),
+        },
+        duration_s=80,
+        ended=utc(),
+    )
+    if width > 1:
+        r.settings["concurrency"] = width
+        r.evidence["client_peak"] = width
+    bundle = replay.Bundle(entropy=digest(key), contract=replay._contract(r))
+    r.evidence["input_digest"] = digest(bundle.model_dump())
+    history.atomic(root / ".local" / "replay" / (name + ".json"), bundle.model_dump_json())
+    for a in r.attempts:
+        a.status = "pass"
+        a.metrics = {"validated_s": 5}
+        a.checks = (
+            {"answer": True, "tools": True, "isolated": True}
+            if suite == "sessions"
+            else {k: True for k in coding._checks(tasks.fixtures(root)[a.case])}
+        )
+    save(root, r)
+    return r
+
+
+def save(root, r):
+    history.atomic(root / "results" / (r.id + ".json"), r.model_dump_json())
+
+
+def campaign(root, prefix):
+    return [make(root, prefix + str(i), i, build=prefix) for i in range(5)] + [
+        make(root, prefix + "s", 5, "sessions", prefix),
+        make(root, prefix + "c", 6, "confirmation", prefix),
+    ]
+
+
+def invoke(root, *args):
+    return CliRunner().invoke(coding.app, list(args), obj=root)
+
+
+def propose(root, runs):
+    result = invoke(
+        root,
+        "propose",
+        "interactive-c1",
+        *[r.id for r in runs[:-2]],
+        "--session",
+        runs[-2].id,
+        "--confirmation",
+        runs[-1].id,
+        "--reason",
+        "tested",
+    )
+    assert result.exit_code == 0, (result.exception, result.output)
+    return result.output.split()[1].rstrip(".")
+
+
+def test_select_upgrade_restore(tmp_path):
+    base = campaign(tmp_path, "a")
+    key = propose(tmp_path, base)
+    path = tmp_path / "baselines/coding-interactive-c1-overall.json"
+    assert not path.exists()
+    assert invoke(tmp_path, "promote", key).exit_code == 0
+    assert invoke(tmp_path, "promote", key).exit_code != 0
+    new = campaign(tmp_path, "b")
+    result = invoke(tmp_path, "compare", *[r.id for r in new[:-2]], "--baseline", "interactive-c1")
+    assert result.exit_code == 0, (result.exception, result.output)
+    assert "5 matched repeats" in result.output
+    assert invoke(tmp_path, "promote", propose(tmp_path, new)).exit_code == 0
+    assert invoke(tmp_path, "promote", propose(tmp_path, base)).exit_code == 0
+    records = json.loads(path.read_text())
+    assert records[2]["proposal"]["previous"] == records[1]["id"]
+    assert records[0]["proposal"]["runs"] == records[2]["proposal"]["runs"]
+
+
+def test_stale_proposal(tmp_path):
+    runs = campaign(tmp_path, "a")
+    key = propose(tmp_path, runs)
+    runs[1].duration_s = 55
+    save(tmp_path, runs[1])
+    assert invoke(tmp_path, "promote", key).exit_code != 0
+    assert not (tmp_path / "baselines").exists()
+
+
+def test_equal_score_hides_loss(tmp_path):
+    a = campaign(tmp_path, "a")
+    b = campaign(tmp_path, "b")
+    for run, index in [(a[0], 0), (b[0], 1)]:
+        run.attempts[index].status = "fail"
+        run.attempts[index].checks["edit_scope"] = False
+        save(tmp_path, run)
+    report, problems = coding.comparison(a[:-2], b[:-2][::-1])
+    assert "Net strict change +0" in report and "scope × 1" in report
+    assert problems and "go-cancellation-fix" in problems[0]
+    assert invoke(tmp_path, "promote", propose(tmp_path, a)).exit_code == 0
+    with pytest.raises(ValueError, match="new losses"):
+        coding._propose(
+            tmp_path, "interactive-c1", [r.id for r in b[:-2]], "bs", "bc", "upgrade", False
+        )
+
+
+def test_invalid_evidence(tmp_path):
+    runs = campaign(tmp_path, "a")
+
+    def check():
+        coding._check(tmp_path, "interactive-c1", runs[:-2], *runs[-2:])
+
+    runs[-2].attempts[0].checks["isolated"] = False
+    with pytest.raises(ValueError, match="integrity"):
+        check()
+    runs[-2].attempts[0].checks["isolated"] = True
+    runs[0].machine["service_oom"] = True
+    with pytest.raises(ValueError, match="verified"):
+        check()
+    runs[0].machine.clear()
+    for r in runs:
+        r.evidence["launch_id"] = "one"
+    with pytest.raises(ValueError, match="launches"):
+        check()
+    runs[0].evidence["launch_id"] = "two"
+    (tmp_path / ".local/replay/a0.json").unlink()
+    with pytest.raises(ValueError, match="altered"):
+        check()
+
+
+def test_queue_cost_and_missing_pair(tmp_path):
+    a, b = [make(tmp_path, name, 1, "parallel-agent", width=2) for name in ["x", "y"]]
+    b.duration_s = 60
+    b.attempts[0].status = "fail"
+    text, problems = coding.comparison([a], [b])
+    assert "11/12 strict · 5.45 s/pass" in text and problems
+    b.evidence["input_digest"] = digest(2)
+    assert "Unpaired workloads" in coding.comparison([a], [b])[1][0]
+    with pytest.raises(ValueError, match="distinct"):
+        coding.comparison([a, a.model_copy(update={"id": "more"})], [b])

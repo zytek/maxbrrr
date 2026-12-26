@@ -1,0 +1,60 @@
+# Controlled coding references
+
+Run these commands offline in the controller checkout. Keep private replay bundles under
+`.local/replay` alongside the portable run records. Only the references and their run IDs
+belong under `baselines/`. The raw-speed selector remains independent.
+
+## Compare
+
+```sh
+spark-eval coding compare A1 A2 --against B1 --against B2
+spark-eval coding compare B1 B2 B3 B4 B5 --baseline interactive-c1
+```
+
+Use a fresh input bundle per original repeat, replay each on the challenger and preserve
+the seed policy. List order does not determine pairing. Comparisons verify the private
+input records against the current workload. They require a shared suite, job sequence,
+fixture and budget, and a consistent configuration per side. Different deployment
+dimensions are listed. A changed initial request digest can include a deliberate model or
+reasoning change. Matching workload inputs cannot establish byte-identical adaptive
+requests, deterministic generation or cold caches.
+
+Read the loss column before the total. The per-case table counts only matched workloads.
+The two headline summaries include **every** supplied attempt, including failures.
+Seconds per strict pass charges each campaign's entire measured duration once, including
+grading and failed jobs. Zero successes have no cost estimate. The paired median uses
+only jobs both setups passed with timing evidence. An increase of 10% raises a warning
+and 20% flags a candidate slowdown. Inspect the first-useful-action coverage, per-run
+spread and sensitivity to the largest case contribution. Use `repeats` for additional
+run-level detail. This is descriptive evidence. A single pair or repeated trials of the
+same problem cannot establish general superiority.
+
+## Select or restore a reference
+
+```sh
+spark-eval coding propose interactive-c1 A1 A2 A3 A4 A5 \
+  --session S1 --confirmation C1 --reason initial-lima
+spark-eval coding promote PROPOSAL_DIGEST
+```
+
+Replace IDs with your own. Choose `interactive-c1` for full runs (one trial),
+`unattended-c2` or `unattended-c4` for the fixed parallel-agent queue with the matching
+observed client peak. Use `--engine` on propose and baseline comparison for a separate
+per-engine reference. Each reference needs five or more distinct frozen runs on at
+least two operator-identified launches, a passing sessions run, and the two-trial
+confirmation suite on the same setup. Require reviewed preflight, complete jobs and
+passing-check evidence. Unresolved jobs, conflicts, session leaks and recorded engine
+incidents block selection.
+
+On replacement, replay both the original repeat inputs and the confirmation inputs.
+A newly lost strict job, even at equal total score, blocks replacement. Investigate
+latency warnings, changes in individual checks, session evidence, tool traces and expected
+deployment differences before promoting. The short public reason label and immutable
+source digests are recorded. Promotion revalidates the evidence under a lock, checks the
+prior selection and atomically appends to the history. To restore an earlier qualifying
+reference, propose its IDs again with a fresh reason, compare against the current
+selection and promote explicitly. The same loss checks apply.
+
+This selects a controlled benchmark reference. The current confirmation suite reuses
+core cases and adds a real repair. Daily-driver adoption also needs an independent
+held-out workload and a personal Pi trial. These commands do not certify either one.
