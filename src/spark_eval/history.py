@@ -345,7 +345,7 @@ def report(r: Run) -> str:
                 m = a.metrics
                 out.append(
                     f"Deadline · {a.key} · {m['timeout_open_tools_v1']} open tools "
-                    f"({m.get('timeout_open_tests_v1')} recognized tests) · "
+                    f"({fmt(m.get('timeout_open_tests_v1'))} recognized tests) · "
                     f"oldest open at exit {fmt(m.get('timeout_oldest_open_s_v1'))} s."
                 )
     if "review_digest" in r.evidence:

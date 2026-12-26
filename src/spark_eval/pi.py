@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import harness, intervals, sandbox
+from . import _pi_child, harness, intervals, sandbox
 from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
@@ -342,6 +342,8 @@ def _summarize(
     threshold = False
     failed_test = None
     test_calls = set()
+    timeout_tests = set()
+    unknown_tests = set()
     active = {}
     seen = set()
     inspected = set()
@@ -395,11 +397,17 @@ def _summarize(
                 path = event["args"].get("path")
                 if path:
                     path = posixpath.normpath(posixpath.join("/work", path))
-                if name == "bash" and re.search(
-                    r"(?:^|\s)(?:pytest|go test|npm test|python3? -m unittest|make test|vitest|bash test\S*)(?:\s|$)",
-                    event["args"].get("command") or "",
-                ):
-                    test_calls.add(event["toolCallId"])
+                if name == "bash":
+                    command = event["args"].get("command") or ""
+                    # Preserve the original preview-based failure metric.
+                    if _pi_child.is_test_command(command):
+                        test_calls.add(event["toolCallId"])
+                    if event.get("testCommandV1") is True or (
+                        "testCommandV1" not in event and event["toolCallId"] in test_calls
+                    ):
+                        timeout_tests.add(event["toolCallId"])
+                    elif "testCommandV1" not in event and re.search(r"…[0-9a-f]{64}$", command):
+                        unknown_tests.add(event["toolCallId"])
                 active[event["toolCallId"]] = (t, name, path, len(rows))
                 if name in _TOOLS:
                     key = f"{name}_calls"
@@ -473,7 +481,9 @@ def _summarize(
         # This is the age of an open event at exit, never billed as additional tool time.
         if result.timed_out and not result.truncated:
             metrics["timeout_open_tools_v1"] = len(active)
-            metrics["timeout_open_tests_v1"] = len(active.keys() & test_calls)
+            metrics["timeout_open_tests_v1"] = (
+                None if active.keys() & unknown_tests else len(active.keys() & timeout_tests)
+            )
             if active:
                 metrics["timeout_oldest_open_s_v1"] = elapsed - min(v[0] for v in active.values())
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):

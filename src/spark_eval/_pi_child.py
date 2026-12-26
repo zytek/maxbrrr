@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import socket
 import subprocess
@@ -33,6 +34,15 @@ def _short(text: str, limit: int = 512) -> str:
         return text
     digest = hashlib.sha256(text.encode(errors="replace")).hexdigest()
     return text[: limit - 65] + "…" + digest
+
+
+def is_test_command(command: str) -> bool:
+    return bool(
+        re.search(
+            r"(?:^|\s)(?:pytest|go test|npm test|python3? -m unittest|make test|vitest|bash test\S*)(?:\s|$)",
+            command,
+        )
+    )
 
 
 def _counts(usage: dict) -> dict:
@@ -77,6 +87,8 @@ def _project(event: dict) -> dict | None:
             name = out["toolName"] = _short(event["toolName"], 128)
             arg = "command" if name == "bash" else "path"
             value = event["args"].get(arg)
+            if arg == "command" and isinstance(value, str):
+                out["testCommandV1"] = is_test_command(value)
             out["args"] = (
                 {arg: _short(value, 512 if arg == "command" else 4096)}
                 if isinstance(value, str)

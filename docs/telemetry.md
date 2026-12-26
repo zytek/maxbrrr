@@ -67,3 +67,9 @@ age of the oldest such open call at process exit, including any shutdown time.
 It cannot prove that the command was executing throughout. Never add it to
 wall time. Missing counts mean unknown. These diagnostics leave timing,
 grading and the deadline unchanged.
+
+For the timeout diagnostic, the isolated child records a single boolean
+before shortening a Bash preview. This recognizes test invocations late in
+a long command. It does not parse shell control flow or prove execution.
+Truncated historical previews without a visible match leave the count unknown.
+The earlier reasoning-after-failure metric continues to use the preview.

@@ -449,3 +449,21 @@ def test_timeout_separates_unfinished_tests_from_completed_tool_time():
     result = pi._summarize(sandbox.Result(1, done, b"", timed_out=True), 0, 10)
     assert result.metrics["timeout_open_tools_v1"] == 0
     assert "timeout_oldest_open_s_v1" not in result.metrics
+
+
+def test_long_bash_commands_keep_a_test_flag_without_retaining_the_suffix():
+    event = _pi_child._project(
+        {
+            "type": "tool_execution_start",
+            "toolCallId": "a",
+            "toolName": "bash",
+            "args": {"command": "echo " + "x" * 700 + " && go test ./private"},
+        }
+    )
+    assert event["testCommandV1"] is True
+    assert len(event["args"]["command"]) == 512 and "private" not in str(event)
+    for expected in [1, None]:
+        data = b"1\t" + json.dumps(event).encode() + b"\n"
+        result = pi._summarize(sandbox.Result(1, data, b"", timed_out=True), 0, 3)
+        assert result.metrics["timeout_open_tests_v1"] == expected
+        event.pop("testCommandV1", None)
