@@ -45,6 +45,14 @@ ANALYSIS = (
 )
 CORE = REPAIRS + ANALYSIS
 SUITES = {
+    "expansion": (
+        "go-shutdown-fix",
+        "python-escaping-clean",
+        "typescript-rename-fix",
+        "bash-launch-review",
+        "python-import-fix",
+        "python-report-fix",
+    ),
     "screen": (
         "go-cancellation-fix",
         "bash-dispatch-review",

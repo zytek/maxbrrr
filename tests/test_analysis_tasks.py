@@ -25,7 +25,7 @@ def metadata(task):
 
 
 def test_complete_matrix():
-    assert len(TASKS) == 13
+    assert len(TASKS) == 15
     assert {(metadata(t)["language"], metadata(t)["kind"]) for t in TASKS} == set(
         product(RUN, ["review", "clean", "investigation"])
     )
