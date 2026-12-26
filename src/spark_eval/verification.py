@@ -42,7 +42,41 @@ async def _job(data: dict) -> tuple[int, bytes]:
         return result.returncode, result.stdout
 
 
-async def _serve(listener: socket.socket):
+def _go_outcome(code: int, output: bytes) -> str:
+    """Summarize only the requested regression. Never copy candidate output to a result."""
+    action = "not_run"
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        text = event.get("Output")
+        if isinstance(text, str):
+            if text.startswith("panic: test timed out"):
+                return "timeout"
+            if text.startswith(("panic:", "fatal error:")):
+                return "panic"
+        if event.get("FailedBuild") or event.get("Action") == "build-fail":
+            return "build_failed"
+        if event.get("Test") != "TestRegression":
+            continue
+        if event.get("Action") == "pass":
+            action = "passed" if code == 0 else "suite_failed"
+        elif event.get("Action") == "fail":
+            elapsed = event.get("Elapsed")
+            action = (
+                "failed"
+                if code == 1 and type(elapsed) in (float, int) and 0 <= elapsed <= 2
+                else "inconclusive"
+            )
+        elif event.get("Action") == "skip":
+            action = "skipped"
+    return action
+
+
+async def _serve(listener: socket.socket, regression: dict[str, str] | None = None):
     loop = asyncio.get_running_loop()
     for _ in range(32):
         conn, _ = await loop.sock_accept(listener)
@@ -51,20 +85,26 @@ async def _serve(listener: socket.socket):
             n = int.from_bytes(await reader.readexactly(4), "big")
             if n > 4 * 1024**2:
                 raise ValueError("oversized job")
-            code, output = await _job(json.loads(await reader.readexactly(n)))
+            data = json.loads(await reader.readexactly(n))
+            code, output = await _job(data)
+            if regression is not None and "regression_test.go" in data["files"]:
+                side = "original" if "-run=^TestRegression$" in data["command"] else "fixed"
+                regression[side] = _go_outcome(code, output)
             writer.write(json.dumps([code, b64encode(output).decode()]).encode())
             await writer.drain()
         finally:
             writer.close()
 
 
-async def verify(work: Path, grader: Path) -> sandbox.Result:
+async def verify(
+    work: Path, grader: Path, *, regression: dict[str, str] | None = None
+) -> sandbox.Result:
     """The verifier has no evaluator credentials. Candidates see only one job each."""
     with TemporaryDirectory(dir="/tmp") as tmp, socket.socket(socket.AF_UNIX) as listener:
         listener.bind(tmp + "/socket")
         listener.listen(1)
         listener.setblocking(False)
-        server = asyncio.create_task(_serve(listener))
+        server = asyncio.create_task(_serve(listener, regression))
         try:
             output = await sandbox.run(
                 work,

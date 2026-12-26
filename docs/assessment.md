@@ -17,3 +17,10 @@ Markdown and HTML summarize strict successes and individual requirements. CSV an
 With `--citations` or the archived December cohort, the projection checks the fixture and answer digest, replays the original static grader and requires agreement with saved checks and review counts. Known review witnesses are matched by trigger and expected and actual output, independent of citation, and deduplicated by defect. For an in-scope failed submission with valid format, each quote must occur exactly once in the specified pristine file. Change only the cited line numbers in memory and require every original check to pass. The `line_only_recovery` diagnostic never upgrades the strict result. No answer text appears in the assessment.
 
 The original ledger has 55/80, 65/80 and 74/80 passes on Qwen4 low, Flash medium and Flash low respectively. The private evidence replay recovered six, three and zero line-only cases. The absence of a recovery row can indicate zero eligible failures. Inspect `answer_replay` coverage and missing evidence before making a claim.
+
+For new Go cancellation repairs the isolated job broker also records fixed and original
+test outcomes from the same verifier executions. The `go_regression_v1` reason identifies
+missing tests, failures on the fix, and tests which pass, panic, time out or give
+inconclusive evidence on the original. These are diagnostic labels from test output.
+The frozen verifier still decides strict red/green. No extra candidate execution is
+needed. Historical results without this evidence retain their boolean check.

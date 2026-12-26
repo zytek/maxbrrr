@@ -166,7 +166,11 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
         for name, text in files.items():
             (work / name).write_text(text)
         start = perf_counter()
-        output = await verification.verify(work, grader)
+        regression: dict[str, str] = {}
+        if task.name == "go-cancellation-fix":
+            output = await verification.verify(work, grader, regression=regression)
+        else:
+            output = await verification.verify(work, grader)
         a.metrics["validation_s"] = perf_counter() - start
         (private / "grader.log").write_bytes(output.stdout + b"\n" + output.stderr)
         if output.timed_out or output.truncated or output.returncode not in (0, 1):
@@ -186,6 +190,19 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
                 raise ValueError
             # The verifier's own check names must be static identifiers.
             a.checks.update({valid_id(k): v for k, v in checks.items()})
+            if task.name == "go-cancellation-fix":
+                # Preserve the frozen verifier's decision, even if the diagnostic is incomplete.
+                if checks["regression_test"]:
+                    reason = "red_green"
+                elif not files.get("regression_test.go"):
+                    reason = "missing"
+                elif regression.get("fixed") != "passed":
+                    reason = "fixed_" + regression.get("fixed", "unknown")
+                else:
+                    reason = "original_" + regression.get("original", "unknown")
+                a.outcomes["go_regression_v1"] = reason
+                for side, outcome in regression.items():
+                    a.outcomes[f"go_{side}_v1"] = outcome
         except (ValueError, TypeError, KeyError):
             a.status = "error"
             a.error = "grader_error"
