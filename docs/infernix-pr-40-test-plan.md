@@ -2,7 +2,9 @@
 
 See the [current controller workflow](benchmark-workflow.md) for review, evidence, replay and the screen. Run the separate tool checks alongside the four coding cases. Offline mocks do not satisfy any live pilot gate.
 
-Proposed experiment · 26 December 2026 · Awaiting evaluation framework updates
+Updated 26 December 2026 · [Flash and Qwen4 pilot results](../reports/2026-12-26-pilots.md)
+
+The controller and Lima worker are qualified for one, two and four clients. The live screen isolated the Flash drafter on the existing base build. DFlash2 merits confirmation, but the repeat missed the time threshold and both draws had exact-edit misses. No default changed. The [updated PR recipe](https://github.com/agostino-code/Infernix-dgx-spark-gb10/blob/c8fd474e76417d9e15f94946d2017693d0220f98/recipes/qwen3.8-fastq.toml) now uses eight lanes and NVFP4 KV. The table below describes the earlier revision. Rebuild the deployment matrix before testing the full current branch. The base-to-PR build test and the paired tests on the PR binary remain open.
 
 **First question — can DFlash2 make Flash Next low complete verified Pi jobs faster while retaining four full 262K windows and the reliability of MTP?** Then decide whether to adopt individual changes from [PR #40](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/40), use a complete preset for a narrower workload, or keep the current deployment.
 
