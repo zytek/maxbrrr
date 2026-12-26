@@ -49,6 +49,10 @@ The evaluator never starts or replaces a server. Measurements need an idle machi
 | Understand what can be compared after an upgrade | [History and regressions](docs/history.md) |
 | Reproduce or interpret an author's benchmark | [NInfer, Hibana and external benchmarks](docs/upstream.md) |
 
+## Development plan
+
+The [agentic coding benchmark plan](docs/agentic-benchmark-plan.md) covers grading, model and engine research, replayable inputs, remote inference hosts and coding baselines. The [macOS and Lima implementation plan](docs/macos-lima-plan.md) details the Linux runner, SSH forwarding and result collection. Both describe proposed work.
+
 ## Target use
 
 - Pick a daily driver for one interactive Pi session. Check two and four simultaneous sessions separately. Rank interactive use by absolute foreground latency under load and unattended work by successful tasks per hour. Eight is optional.

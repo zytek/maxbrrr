@@ -23,6 +23,8 @@ Example for a new review harness, adapted to the requested schema.
 
 ## External leads
 
+See [Improving Pi reliability on Qwen4 and Flash Next](pi-reliability-2026-12-26.md) for adapter comparisons, engine compatibility and a proposed test order.
+
 The [Qwen4 model card](https://huggingface.co/Qwen/Qwen4-35B-A3B) documents reasoning retention. Verify what the Pi bridge and server preserve on tool turns before comparing it. The [Flash Next card](https://huggingface.co/Qwen/Qwen3.8-Flash-Next) warns about retry costs. [Hugging Face's Pi harness adapter](https://huggingface.co/blog/qwen4-harness-adapters) specifically targets Qwen4 agent efficiency. Its authors report 21% fewer generated tokens per solved attempt for adapted high compared with base low on SWE-bench Pro Hard. Treat it as a different model. A future comparison needs compatible weights and a matched base model in the same engine and quantization. No adapter is applied to these runs.
 
 ## Qwen4 prompt trial results
