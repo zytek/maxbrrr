@@ -7,10 +7,12 @@ template_sha256 = "5b335362c5e725dc3d17b1feae93f0593d50c49e57712566d6c5a659f01f6
 sources = [
   "https://huggingface.co/Qwen/Qwen3.8-Flash-Next",
   "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/82500f47316b383ca2175419c96b8d64bdb98427/tools/chat_templates/qwen3_8.jinja",
+  "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/82500f47316b383ca2175419c96b8d64bdb98427/src/serve/translate.cpp",
+  "https://huggingface.co/wallawalla47/Qwen3.8-Flash-Next-DFlash2-Infernix/tree/8b6e9a54c819086aaa2a8c2b79d8a5248130b922",
   "docs/gb10-day-results-2026-12-25.md"
 ]
-behavior = "Chat Completions with tools. Low adds a brevity instruction, medium has no effort sentence, high aliases xhigh. The thinking allowance applies per reply. Use the actual observed token and tool totals."
-limitations = "Reviewed 26 December for FastQ MTP with INT8 KV and volume n-grams. Seed effectiveness is unknown. Recheck tool recovery, forced closes, cache pressure and the actual shared pool at each launch."
+behavior = "Chat Completions with tools. Low adds a brevity instruction, medium has no effort sentence, xhigh asks for deliberate checking of assumptions and alternatives. High aliases xhigh. A per-request effort overrides the launcher default. The thinking allowance applies per reply. Use the actual observed token and tool totals."
+limitations = "Reviewed 26 December for FastQ MTP and the matching DFlash2 drafter with INT8 KV and volume n-grams. Card thinking sampler, with repetition penalty left at the engine default. Lower effort can increase total turns and latency. Seed effectiveness is unknown. Recheck tool recovery, forced closes, cache pressure and the actual shared pool at each launch."
 thinking_budget = 12288
 modes = {low="low", medium="medium", high="xhigh", xhigh="xhigh", off="off"}
 sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
