@@ -12,12 +12,15 @@ from typing import Literal
 import typer
 from markdown_it import MarkdownIt
 
-from . import analysis_tasks, history, tasks
+from . import adjudication, analysis_tasks, history, tasks
 from .domain import Attempt, Run, digest
 
 app = typer.Typer(
     no_args_is_help=True, help="Explain strict grades and audit saved evidence offline."
 )
+app.command()(adjudication.queue)
+app.command()(adjudication.adjudicate)
+app.command()(adjudication.decisions)
 VERSION = "assessment-v1"
 Result = Literal["pass", "fail", "unknown", "blocked", "not_applicable"]
 Format = Literal["markdown", "html", "csv", "json"]
