@@ -110,3 +110,32 @@ async def test_dry_plan_does_not_infer_destination(tmp_path):
         replay._options(tmp_path, a, replay.load(tmp_path, a))
     with pytest.raises(replay.ReplayError, match="No frozen inputs"):
         replay.load(Path("."), example())
+
+
+def test_cli_seed_is_part_of_effective_sampling(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from spark_eval import cli, config
+
+    a = example()
+    a.settings.update(config.settings(P.model_copy(update={"sampling": {"seed": 42}}), False, 60.0))
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "profiles/demo.toml").write_text(
+        'model="demo"\nurl="http://localhost/v1"\ncontext=32768\n'
+    )
+
+    async def freeze():
+        async with httpx.AsyncClient() as http:
+            await replay.prepare(tmp_path, a, None, http, P)
+
+    asyncio.run(freeze())
+    history.finish(tmp_path, a)
+    calls = []
+    monkeypatch.setattr(cli, "dispatch", lambda *args, **kwargs: calls.append(kwargs))
+    runner = CliRunner()
+    args = ["--root", str(tmp_path), "replay", a.id, "-p", "demo"]
+    dry = runner.invoke(cli.app, [*args, "--dry-run"])
+    assert dry.exit_code == 0 and not calls and "none detected" in dry.output, dry.output
+    actual = runner.invoke(cli.app, args)
+    assert actual.exit_code == 0, (actual.output, actual.exception)
+    assert calls[0]["inputs"] == a.id and calls[0]["seed"] == 42

@@ -1,6 +1,7 @@
 """Private, keyed input recipes. No endpoint, executable or arbitrary path comes from a recipe."""
 
 import asyncio
+import inspect
 import json
 import secrets
 from contextlib import contextmanager
@@ -79,7 +80,16 @@ def _contract(run: Run) -> str:
         "sizes_tokens",
         "purpose",
     )
-    return digest([run.protocol, jobs, {k: run.settings.get(k) for k in keys}])
+    from . import stability, workloads
+
+    generators = [inspect.getsource(challenge), inspect.getsource(workloads.marker)]
+    if run.protocol in ("stability-v1", "speed-v1", "parallel-speed-v1", "foreground-v1"):
+        generators += [inspect.getsource(workloads.speed_request), digest(workloads.TASKS)]
+        if run.protocol == "stability-v1":
+            generators.append(digest(stability._CYCLE))
+    if run.protocol == "agent-probe-v1":
+        generators += [inspect.getsource(workloads.probe), inspect.getsource(workloads.tool)]
+    return digest([run.protocol, generators, jobs, {k: run.settings.get(k) for k in keys}])
 
 
 def _path(root: Path, run: Run) -> Path:
@@ -165,7 +175,7 @@ def _options(root: Path, source: Run, bundle: Bundle):
     settings = source.settings
     args = ["run", suite]
     trials = max((a.trial for a in source.attempts), default=1)
-    if not 1 <= trials <= 20:
+    if suite in (*single.SUITES, *tasks.SUITES, "task") and not 1 <= trials <= 20:
         raise ReplayError("Invalid trial count.")
     if suite in tasks.SUITES or suite == "task":
         case = source.attempts[0].case if suite == "task" else None
@@ -187,6 +197,10 @@ def _options(root: Path, source: Run, bundle: Bundle):
             raise ReplayError("Invalid concurrency.")
         plan = parallel.plan(root, suite, width)
         args.extend(["--concurrency", str(width)])
+    elif suite == "journey":
+        from . import journey
+
+        plan = journey.plan(root)
     elif suite == "sessions":
         padding = int(str(settings.get("padding_k", 0)))
         plan = sessions.plan(padding)
@@ -243,6 +257,10 @@ def command(
         args = _options(ctx.obj, old, bundle)
         if profile:
             _, candidate = config.load_profile(ctx.obj, profile, None, None)
+            if "--seed" in args:
+                candidate.sampling["seed"] = int(args[args.index("--seed") + 1])
+            elif "--unseeded" in args:
+                candidate.sampling.pop("seed", None)
             changed = {"engine": candidate.engine, "model": candidate.model}
             changed.update(
                 config.settings(
@@ -251,6 +269,7 @@ def command(
                     float(str(old.settings["timeout_s"])),
                 )
             )
+            changed["concurrency"] = old.settings.get("concurrency", 1)
             before = {**old.settings, "engine": old.engine, "model": old.model}
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])
             typer.echo("Declared changes: " + (", ".join(keys) or "none detected"))

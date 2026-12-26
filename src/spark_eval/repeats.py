@@ -17,6 +17,7 @@ SUITES = (
     "parallel-agent",
     "agent-probe",
     "sessions",
+    "journey",
     *single.SUITES,
 )
 
@@ -170,7 +171,27 @@ def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
     total = expected * len(first.attempts)
     unresolved = total - counts["pass"] - counts["fail"]
     skipped = sum(a.error == "missing_prerequisite" for a in items)
-    cost = sum(times) / counts["pass"] if clean and counts["pass"] else None
+    journey = first.protocol == "journey-v1"
+    passed = (
+        sum(all(a.status == "pass" for a in r.attempts) for r in runs)
+        if journey
+        else counts["pass"]
+    )
+    cost = sum(times) / passed if clean and passed else None
+    unit = "all-stage success" if journey else "pass"
+    if journey:
+        snapshots = sum(r.attempts[-1].outcomes.get("snapshot") == "pass" for r in runs)
+        handoffs = sum(r.attempts[-1].status == "pass" for r in runs)
+        out.extend(
+            [
+                "",
+                (
+                    f"All stages passed {passed}/{expected} · Final code passed {snapshots}/{expected} "
+                    f"· Final stage including handoff passed {handoffs}/{expected}."
+                ),
+                "The attempts below are cumulative stages of one job per run.",
+            ]
+        )
     out.extend(
         [
             "",
@@ -184,7 +205,7 @@ def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
             ),
             (
                 f"Run wall s median [range] {spread(times) if clean else '—'}. "
-                f"Total wall s per pass {history.fmt(cost)}."
+                f"Total wall s per {unit} {history.fmt(cost)}."
             ),
         ]
     )

@@ -19,20 +19,20 @@ For example, the first two pairs of the routine plan above translate into these 
 ```bash
 uv run spark-eval run full -p reference --change A1 --seed 101
 # After switching to B
-uv run spark-eval run full -p candidate --change B1 --seed 101
+uv run spark-eval replay RUN_A1 -p candidate --change B1
 uv run spark-eval run full -p candidate --change B1 --seed 102
 # After switching back to A
-uv run spark-eval run full -p reference --change A2 --seed 102
+uv run spark-eval replay RUN_B2 -p reference --change A2
 ```
 
-Use one invocation per row. `--trials` repeats tasks inside a single run, sharing one requested seed and suite wall time. It does not create independent run records. Retain every result including nonzero exits. For a single configuration, follow just the A rows, including the planned restarts.
+Replace RUN_A1 and RUN_B2 with the IDs from the preceding fresh row. [Replay](replay.md) reuses the same generated inputs within each pair. Use one invocation per row. `--trials` repeats tasks inside a single run, sharing one requested seed and suite wall time. It does not create independent run records. Retain every result including nonzero exits. For a single configuration, follow just the A rows, including the planned restarts.
 
 ## Seed handling
 
 - `--seeded none` is the plan default for unknown or unsupported endpoints. Choices `a`, `b` and `both` opt specific sides into requests. Other sides get `--unseeded`, which removes any seed from the profile for that invocation.
 - `run --seed N` overrides the profile seed on every generation in the run, including subsequent Pi turns. The CLI accepts 0 through 2,147,483,647. Omitting both flags preserves the profile. Overrides are recorded in `settings.seed_override` and requested values in `settings.seed`. Diagnostic rechecks carry the same explicit override.
-- **Seed effectiveness stays unknown.** A server may ignore a seed or apply its own default when omitted. Each fresh Pi task still uses a new trial marker. Session values, batching, cache state and tool results can differ. The report checks only whether distinct requested seeds align by position. If the server rejects seeds, retain the attempt and start a separate unseeded series. There is no automatic retry.
-- Supported commands include the Pi coding suites, `task`, `parallel-agent`, `sessions`, `agent-probe` and the standalone coding, repair and context suites. Greedy speed and stability workloads keep their existing protocols.
+- **Seed effectiveness stays unknown.** A server may ignore a seed or apply its own default when omitted. Each fresh Pi task still uses a new trial marker. Session values, batching, cache state and tool results can differ. The report checks requested seeds and frozen input digests independently by position. If the server rejects seeds, retain the attempt and start a separate unseeded series. There is no automatic retry.
+- Supported commands include the Pi coding suites, `task`, `parallel-agent`, `sessions`, [journey](journey.md), `agent-probe` and the standalone coding, repair and context suites. Greedy speed and stability workloads keep their existing protocols.
 
 ## Offline report
 

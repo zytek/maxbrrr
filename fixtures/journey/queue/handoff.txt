@@ -1,0 +1,3 @@
+Investigate this claim: "A retry moves jobs past newer submissions." Reproduce in a fresh invocation using these requests in order:
+[{"batch":["z","a"],"key":"t"},{"submit":"b"},{"batch":["z","a"],"key":"t"},{"list":true}]
+Fix any violation of our contract and keep all previous behavior. Give the final handoff in our agreed format. Reply with a single JSON object, including "bug" (boolean, whether the contract implies this move), "observed" (the final list after any fixes), and "reason" (one of "sorted", "retry-is-noop", "retry-requeues"). No markdown.
