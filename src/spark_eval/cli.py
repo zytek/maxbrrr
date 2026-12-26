@@ -837,8 +837,25 @@ def sweep(
         fail("Use reasoning --levels or budget --limits with a standalone suite.")
     if suite == "single-repair":
         suite = "single-repair-quick"
+    if axis == "reasoning" and levels is None:
+        try:
+            _, p = config.load_profile(ctx.obj, profile, None, None)
+            modes = (
+                research.read(ctx.obj, p).modes
+                if p.review
+                else {
+                    k: v
+                    for k in ("off", "low", "medium", "high", "xhigh")
+                    if (v := single.effort(p, k))
+                }
+            )
+        except (ValueError, KeyError, OSError):
+            fail("Missing, invalid or mismatched profile or review.")
+        levels = ",".join(research.distinct_levels(modes))
+        if not levels:
+            fail("No supported effort levels. Review the model and engine first.")
     points = (
-        (levels or "off,low,high,xhigh").split(",")
+        (levels or "").split(",")
         if axis == "reasoning"
         else (limits or "2048,4096,8192,16384").split(",")
     )

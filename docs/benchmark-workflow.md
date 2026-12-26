@@ -93,3 +93,23 @@ spark-eval runner collect JOB_ID
 ```
 
 Cancel sends an interrupt to the evaluator so it can finalize partial results. Wait for a terminal state before collection. Collection checks job, run, snapshot, checksums and private recipe before importing. A second identical collection is safe. A lost unit may lack a finalized result. Retain the guest directory under the benchmark user's `~/jobs/JOB_ID` for inspection. Keep raw workspaces there. Preserve the controller's private `.local/replay` and `.local/runner` data with the selected records. Power down with `runner stop` after completion.
+
+## Selecting reasoning levels
+
+Run `spark-eval research check -p PROFILE` before collecting data. It lists
+the sources, aliases and distinct requests for the reviewed build. Review the
+card, active template, request parser, tool recovery, sampling and output cap
+again whenever they change. The reported allowance comes from the operator.
+Verify its application at each cap in engine logs. A small preflight and a
+full Pi turn can have different limits. An entire coding job can consume many
+turns.
+
+By default the standalone `sweep reasoning` picks each mapped behavior once,
+preferring the native name. The reviewed Flash modes are off, low, medium and
+xhigh. Qwen4 uses off, low, high and xhigh. Explicit `--levels` still permits
+alias tests. A sweep without a review uses the existing standalone engine
+mapping and is exploratory. For scored Pi trials use an individual profile
+and fresh launch evidence for each resolved mode, replay the same private
+bundle, and compare timeouts, thinking tokens, tools and strict outcomes.
+Evaluate off separately with its own reviewed sampler when the card changes
+sampling in that mode.

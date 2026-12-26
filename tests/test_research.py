@@ -116,3 +116,34 @@ async def test_replay_rejects_reduced_cap(tmp_path):
     history.finish(tmp_path, r)
     with pytest.raises(replay.ReplayError, match="limits"):
         await replay.prepare(tmp_path, run(8192), r.id, None, p)
+
+
+def test_distinct_sweep_prefers_native_effort_including_xhigh():
+    for name, levels in (
+        ("flash-xhigh", ["off", "low", "medium", "xhigh"]),
+        ("infernix-qwen4-xhigh", ["off", "low", "high", "xhigh"]),
+    ):
+        _, p = config.load_profile(ROOT, name, None, None)
+        assert research.distinct_levels(research.read(ROOT, p).modes) == levels
+    assert research.distinct_levels({"low": "low", "high": "max"}) == ["low", "high"]
+    assert research.distinct_levels({"template": "unknown"}) == []
+
+
+def test_default_sweep_dispatches_native_levels_once(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from spark_eval import cli
+
+    for folder in ("profiles", "research"):
+        (tmp_path / folder).symlink_to(ROOT / folder)
+    sent = []
+    monkeypatch.setattr(cli, "dispatch", lambda *args, **kw: sent.append(kw["level"]))
+    for profile, levels in (
+        ("flash-low", ["off", "low", "medium", "xhigh"]),
+        ("infernix-qwen4-low", ["off", "low", "high", "xhigh"]),
+    ):
+        result = CliRunner().invoke(
+            cli.app, ["--root", str(tmp_path), "sweep", "reasoning", "--profile", profile]
+        )
+        assert result.exit_code == 1 and sent == levels, result.output
+        sent.clear()

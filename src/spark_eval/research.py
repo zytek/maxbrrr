@@ -55,6 +55,16 @@ def read(root: Path, p: config.Profile):
     return review
 
 
+def distinct_levels(modes: dict[str, str]) -> list[str]:
+    """Prefer a native request over any aliases targeting that same behavior."""
+    choices = {}
+    for requested in ("off", "low", "medium", "high", "xhigh"):
+        resolved = modes.get(requested)
+        if resolved and (resolved not in choices or requested == resolved):
+            choices[resolved] = requested
+    return list(choices.values())
+
+
 @app.command()
 def check(ctx: typer.Context, profile: str = typer.Option(..., "--profile", "-p")):
     """Check a pinned research record and profile without contacting a server."""
@@ -65,8 +75,15 @@ def check(ctx: typer.Context, profile: str = typer.Option(..., "--profile", "-p"
         typer.echo("Missing, invalid or mismatched model review.")
         raise typer.Exit(2) from None
     typer.echo(f"{profile} · {p.reasoning} → {rev.modes[p.reasoning]} · {digest(rev.model_dump())}")
+    typer.echo("Distinct requests · " + ", ".join(distinct_levels(rev.modes)))
+    aliases = [f"{k} → {v}" for k, v in rev.modes.items() if k != v]
+    if aliases:
+        typer.echo("Aliases · " + ", ".join(aliases))
+    typer.echo(f"Reviewed per-reply allowance · {rev.thinking_budget or 'check at launch'}")
     typer.echo(rev.behavior)
     typer.echo(rev.limitations)
+    for source in rev.sources:
+        typer.echo(source)
 
 
 def launch_evidence(path: Path, p: config.Profile, review: Review, observed: dict, mode: str):
