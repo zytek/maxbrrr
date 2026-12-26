@@ -48,7 +48,7 @@ run a first offline check. The temporary directory remains in the guest so
 you can inspect its report.
 
 ```sh
-git archive HEAD -- src fixtures tests ops/lima uv.lock pyproject.toml |
+git archive HEAD -- src fixtures tests profiles research ops/lima uv.lock pyproject.toml |
   ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-spark-eval '
     set -e
     cd "$(mktemp -d "$HOME/qualification.XXXXXXXX")"

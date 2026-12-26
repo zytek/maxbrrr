@@ -1,5 +1,7 @@
 # History, baselines and regression review
 
+Use [frozen inputs](replay.md) for new comparisons, [requirement-level evidence](assessment.md) and [blind adjudication](adjudication.md) for disputed grades, and [coding selection](coding.md) for explicit Pi baselines. Server [sidecars](sidecar.md) remain private and are rechecked during selection.
+
 **Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in Git. Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. The initial thresholds and comparison modes are agreed. Record fields remain proposals.
 
 The [December import and regrading protocol](diagnostics.md#import-and-regrade-offline) retains original request metrics, linked corrections and privately stored answers. The [telemetry guide](telemetry.md) defines the optional run-wide counters.

@@ -1,5 +1,7 @@
 # Testing Infernix GB10 PR #40 with Pi
 
+See the [current controller workflow](benchmark-workflow.md) for review, evidence, replay and the screen. Run the separate tool checks alongside the four coding cases. Offline mocks do not satisfy any live pilot gate.
+
 Proposed experiment · 26 December 2026 · Awaiting evaluation framework updates
 
 **First question — can DFlash2 make Flash Next low complete verified Pi jobs faster while retaining four full 262K windows and the reliability of MTP?** Then decide whether to adopt individual changes from [PR #40](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/40), use a complete preset for a narrower workload, or keep the current deployment.

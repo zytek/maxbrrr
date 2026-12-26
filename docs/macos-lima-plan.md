@@ -1,5 +1,7 @@
 # macOS support with a Lima Linux runner
 
+This document records the design. Use the [implemented workflow](benchmark-workflow.md) for current commands. The first deployment uses direct LAN HTTP on a private trusted network per the chosen topology. The two-hop SSH route below remains a proposal.
+
 Implementation plan · 26 December 2026 · Starting revision `b30a829`
 
 **Goal** — from a Mac checkout, run an existing spark-eval suite against either SSH-accessible inference machine, inspect the results locally and repeat the same workload after an update. Use one persistent ARM64 Linux VM for Pi, tools, independent grading and all timed HTTP requests. Keep the existing native Linux workflow.

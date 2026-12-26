@@ -1,8 +1,10 @@
 # spark-eval
 
+Start with the [Mac and Lima workflow](docs/benchmark-workflow.md) for private LAN inference. It covers the Linux sandbox, launch evidence, paired trials and recovery. The [coding guide](docs/coding.md) shows how to compare changed setups and select a baseline. Use the [assessment guide](docs/assessment.md) to understand strict failures before tuning for speed.
+
 Which setup finishes Pi coding work fastest on this machine, and what gets worse when we change it?
 
-**Local evaluation CLI · 23 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. A [one-model live validation](docs/concurrency.md#live-validation-on-23-december-2026) exercised vLLM and Pi. These checks are excluded from engine rankings.
+**Local evaluation CLI · 26 December 2026.** The runner connects to an existing OpenAI-compatible endpoint. Offline tests exercise installed Pi, real toolchains and isolated grading with simulated model responses. A [one-model live validation](docs/concurrency.md#live-validation-on-23-december-2026) exercised vLLM and Pi. These checks are excluded from engine rankings.
 
 Every run records [hardware and software inventory](docs/systems.md). Use `uv run spark-eval machine` to inspect it. The [concurrency guide](docs/concurrency.md) covers foreground latency, Pi queues and compaction.
 

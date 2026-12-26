@@ -1,5 +1,7 @@
 # Running on different machines
 
+In the [Mac workflow](benchmark-workflow.md), the controller records its platform, the Lima guest records client inventory and an operator snapshot identifies the engine host. Use a fresh series when changing topology.
+
 A new run records inventory v1 automatically before measurement. The JSON `machine` object and the Markdown machine table distinguish the client running spark-eval from the server performing inference. Inspect the fields offline with `uv run spark-eval machine`.
 
 ## Record the server environment

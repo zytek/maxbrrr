@@ -1,5 +1,7 @@
 # Optional telemetry v1
 
+With a separate engine host, use [service sidecars](sidecar.md) for operator observations. Guest host pressure and remote GPU pressure are separate measurements.
+
 Add `--telemetry` to a run to observe an existing endpoint and the evaluator's Linux host. For a local server, add `--service my-engine.service` to track its systemd user unit and cgroup v2. For vLLM or SGLang, add `--engine-log /path/to/active.log` to include periodic statistics appended to a local file. Choose the unit and log belonging to the endpoint. The evaluator cannot verify that association. Neither option starts a service, follows the journal or changes any server settings.
 
 The Markdown report and `machine` fields in the saved run contain selected numeric observations and status flags. URLs, paths, unit names, Prometheus label values, raw logs and server responses stay out of telemetry. Missing fields mean unavailable. A measured zero is recorded explicitly.

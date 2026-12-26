@@ -1,5 +1,7 @@
 # Workloads and scoring
 
+The [coding workflow](benchmark-workflow.md#run-one-matched-experiment) adds a four-case screen, six new cases, a fixed mixed queue, [tool decisions](tool-decisions.md) and a [persistent repository journey](journey.md). The original full suite still has 16 cases.
+
 Time targets apply per already-warm profile, excluding engine startup. The optional stability duration is an initial pilot target. The speed matrix and strict scoring rule are agreed. Pilot the remaining subsets to determine what fits. Record over-budget attempts explicitly. Never silently omit the slowest cases.
 
 | Check | Time target | What it answers | Coverage |

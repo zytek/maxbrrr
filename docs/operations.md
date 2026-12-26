@@ -1,5 +1,7 @@
 # Running spark-eval
 
+For macOS, follow the [Lima operating workflow](benchmark-workflow.md) first. The Linux guest runs the timed workload. A scored guest run requires a qualified width, reviewed profile and fresh operator evidence. Existing local Linux commands without those records remain exploratory.
+
 Run commands from the main checkout. With `uv run spark-eval --root DIR …` the selected directory supplies profiles and fixtures and receives all results. Use the same checkout to keep grading code pinned. The examples below use the console script from `uv sync --frozen` via `uv run`.
 
 ## Environment and isolation

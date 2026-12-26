@@ -1,5 +1,7 @@
 # Choosing and maintaining a local coding setup
 
+For current usage see the [benchmark workflow](benchmark-workflow.md). The original and expansion suites are separate so historical comparisons retain the original task mix. The research record is checked before a scored guest job. Launch details remain operator evidence until independently corroborated.
+
 Implementation plan · 26 December 2026 · Starting revision `b30a829`
 
 **The decision we need to make** is which combination of model, weights, server, machine, settings and Pi harness to use for a particular kind of coding work. After an update we need to know what got faster, which abilities changed and what became less dependable. The unit of success is a user's job. A working fix, a fully compliant submission and an agent process that exits normally are three different observations.
