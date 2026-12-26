@@ -27,6 +27,7 @@ class Review(Record):
     limitations: str = Field(min_length=10)
     sampling: dict[str, float]
     thinking_budget: int | None = Field(default=None, gt=0)
+    probe_thinking_budget: int | None = Field(default=None, gt=0)
     adapter: Label = "off"
     adapter_sha256: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
@@ -80,19 +81,32 @@ def check(ctx: typer.Context, profile: str = typer.Option(..., "--profile", "-p"
     if aliases:
         typer.echo("Aliases · " + ", ".join(aliases))
     typer.echo(f"Reviewed per-reply allowance · {rev.thinking_budget or 'check at launch'}")
+    if rev.probe_thinking_budget:
+        typer.echo(f"2,048-token tool probe allowance · {rev.probe_thinking_budget}")
     typer.echo(rev.behavior)
     typer.echo(rev.limitations)
     for source in rev.sources:
         typer.echo(source)
 
 
-def launch_evidence(path: Path, p: config.Profile, review: Review, observed: dict, mode: str):
+def launch_evidence(
+    path: Path,
+    p: config.Profile,
+    review: Review,
+    observed: dict,
+    mode: str,
+    *,
+    suite: str | None = None,
+):
     """Require the same verified snapshot as config.attest, plus explicit launch facts."""
     file = tomllib.loads(path.read_text())
     raw = (path.parent / file["source"]).read_bytes()
     if hashlib.sha256(raw).hexdigest() != observed.get("operator_source"):
         raise ValueError("runtime evidence changed")
     data = json.loads(raw)
+    expected_budget = review.thinking_budget
+    if suite in ("agent-probe", "tool-decisions") and review.probe_thinking_budget is not None:
+        expected_budget = review.probe_thinking_budget
     for k in config.CRITICAL:
         if observed.get("operator_" + k) is None:
             raise ValueError("incomplete launch evidence")
@@ -100,9 +114,7 @@ def launch_evidence(path: Path, p: config.Profile, review: Review, observed: dic
         data.get("template_sha256") != review.template_sha256
         or type(data.get("thinking_budget")) is not int
         or data["thinking_budget"] <= 0
-        or (
-            review.thinking_budget is not None and data["thinking_budget"] != review.thinking_budget
-        )
+        or (expected_budget is not None and data["thinking_budget"] != expected_budget)
         or data.get("adapter") != review.adapter
         or data.get("reasoning") != review.modes.get(mode)
     ):

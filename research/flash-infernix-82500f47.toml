@@ -16,3 +16,4 @@ limitations = "Reviewed 26 December for FastQ MTP and the matching DFlash2 draft
 thinking_budget = 12288
 modes = {low="low", medium="medium", high="xhigh", xhigh="xhigh", off="off"}
 sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
+probe_thinking_budget = 1536

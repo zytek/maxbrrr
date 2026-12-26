@@ -51,17 +51,24 @@ def test_snapshot_identity(tmp_path):
     }
     facts.update({k: config.settings(p, False, 90)[k] for k in config.CRITICAL})
 
-    def verify():
+    def verify(suite=None):
         raw = json.dumps(facts).encode()
         path = tmp_path / "snapshot.toml"
         path.write_text(f'source="facts.json"\nsource_sha256="{hashlib.sha256(raw).hexdigest()}"')
         (tmp_path / "facts.json").write_bytes(raw)
         observed = {"model": p.model}
         config.attest(path, p, observed)
-        research.launch_evidence(path, p, review, observed, "low")
+        research.launch_evidence(path, p, review, observed, "low", suite=suite)
         return observed
 
     assert verify()["launch_id"] == "lab01"
+    with pytest.raises(ValueError):
+        verify("tool-decisions")
+    facts["thinking_budget"] = 1536
+    assert verify("tool-decisions")["thinking_budget"] == 1536
+    with pytest.raises(ValueError):
+        verify("full")
+    facts["thinking_budget"] = 12288
     before = verify()["recipe_digest"]
     facts["recipe"]["host_cache_mib"] = 1024
     assert verify()["recipe_digest"] != before

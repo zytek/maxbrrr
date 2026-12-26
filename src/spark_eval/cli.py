@@ -155,7 +155,7 @@ async def execute(
             intended.update(mapped_effort=review.modes[mode], mapping="reviewed", adapter=p.adapter)
             observed.update(review_digest=digest(review.model_dump()))
             if evidence:
-                research.launch_evidence(evidence, p, review, observed, mode)
+                research.launch_evidence(evidence, p, review, observed, mode, suite=suite)
         if seed is not None or unseeded:
             intended["seed_override"] = True
         intended["timing"] = (

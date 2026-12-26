@@ -134,3 +134,8 @@ replay inputs, including clean cases. The example changes only the prompt.
 Schema requests the review response shape. Both keep the original parser,
 tool definitions and strict checks. Require validated treatment exposure and
 inspect false positives, missed defects and argument accuracy separately.
+
+For `tool-decisions` and `agent-probe`, reviews may pin a distinct
+`probe_thinking_budget` for their 2,048-token responses. The two Infernix
+reviews use 1,536 here. A full coding launch still uses the main allowance.
+Verify both against the engine journal at the corresponding request caps.

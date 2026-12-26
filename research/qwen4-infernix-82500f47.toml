@@ -13,3 +13,4 @@ behavior = "Chat Completions with tools. Medium is an alias for high in this tem
 limitations = "December DFlash2 recipe. Verify the draft artifact and active head independently. Record the observed thinking budget at each launch. Seed effectiveness is unknown."
 modes = {low="low", medium="high", high="high", xhigh="xhigh", off="off"}
 sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
+probe_thinking_budget = 1536
