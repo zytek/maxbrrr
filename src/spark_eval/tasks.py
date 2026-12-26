@@ -127,29 +127,46 @@ def _private_endpoint(url: str) -> bool:
         return False
 
 
-def collect(src: Path, workspace: Path, allowed: list[str]) -> tuple[dict[str, str], bool]:
-    # Only flat fixtures in v1. Never read arbitrary paths, links or devices.
+def _collect_scope(
+    src: Path, workspace: Path, allowed: list[str]
+) -> tuple[dict[str, str], set[str]]:
+    """Return only permitted flat inputs and fixed, non-identifying rejection categories."""
     before = {f.name: f.read_bytes().decode("utf-8") for f in src.iterdir()}
+    editable = set(allowed)
+    accepted = before.keys() | editable
     done = {}
-    scope = True
+    seen = set()
+    reasons: set[str] = set()
     for f in workspace.iterdir():
         info = f.lstat()
         if f.name == "__pycache__" and stat.S_ISDIR(info.st_mode):
             continue
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_nlink != 1
-            or info.st_size > MAX_FILE
-            or f.name not in before.keys() | set(allowed)
-        ):
-            scope = False
-            continue
-        try:
-            done[f.name] = f.read_bytes().decode("utf-8")
-        except UnicodeError:
-            scope = False
-    changes = {k for k in done.keys() | before.keys() if done.get(k) != before.get(k)}
-    return done, scope and changes <= set(allowed) and before.keys() <= done.keys()
+        if f.name in before:
+            seen.add(f.name)
+        if not stat.S_ISREG(info.st_mode):
+            reasons.add("nonregular")
+        elif info.st_nlink != 1:
+            reasons.add("linked")
+        elif info.st_size > MAX_FILE:
+            reasons.add("oversize")
+        elif f.name not in accepted:
+            reasons.add("unexpected")
+        else:
+            try:
+                done[f.name] = f.read_bytes().decode("utf-8")
+            except UnicodeError:
+                reasons.add("encoding")
+                continue
+            if f.name not in editable and before[f.name] != done[f.name]:
+                reasons.add("protected")
+    if before.keys() - seen:
+        reasons.add("missing")
+    return done, reasons
+
+
+def collect(src: Path, workspace: Path, allowed: list[str]) -> tuple[dict[str, str], bool]:
+    files, reasons = _collect_scope(src, workspace, allowed)
+    return files, not reasons
 
 
 def save_patch(base: Path, files: dict[str, str], path: Path):
@@ -304,7 +321,10 @@ async def agent(
         if result.error:
             record_error(r, a, result.error)
         else:
-            files, ok = collect(src, workspace, meta["editable"])
+            files, rejected = _collect_scope(src, workspace, meta["editable"])
+            ok = not rejected
+            if rejected:
+                a.outcomes["scope_rejection_v1"] = "+".join(sorted(rejected))
             a.checks["edit_scope"] = ok
             patch = folder / "changes.patch"
             save_patch(src, files, patch)

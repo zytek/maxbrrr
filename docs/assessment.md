@@ -52,3 +52,38 @@ Both the prompt and grading changed. The new fingerprint includes the timing
 helper. Start new paired runs. For exact v1 replays use the original checkout
 and its private bundle. December ledger verification alone pins the original
 Go digest. Static assessment of historical records still reads v1 outcomes.
+
+## Review JSON after commentary
+
+With `--citations`, `trailing_review_v1` checks a narrow question for a failed
+review or clean check. Would a single trailing JSON object satisfy every original
+check on its own? It requires an in-scope format failure and the same verified
+answer, fixture and grade replay as the other diagnostics.
+
+The first opening brace must begin the object on a new line after prose.
+The object must consume the remainder except JSON whitespace. The check abstains
+on multiple objects, duplicate keys, fences, malformed or ambiguous structure
+and pending findings. It never searches later in the text for a better answer,
+repairs a field or combines this with another recovery. A pass describes the
+object alone. The prefix may contain conflicting claims. Review the whole
+answer before judging semantic quality. Strict grades remain unchanged.
+
+## Scope rejection and tool decisions
+
+New rejected Pi workspaces record `scope_rejection_v1` in the attempt outcomes.
+The sorted tags distinguish unexpected files, nonregular entries, multiple links,
+oversize files, invalid encoding, missing originals and protected-file changes.
+They contain no proposed filenames or file contents. The same rules still block
+repair grading. A private patch can omit rejected entries and cannot prove that
+the workspace was clean. Older records and failures before collection may have
+no tags. Treat their causes as unknown.
+
+Use `spark-eval repeat report RUN1 RUN2` on a set of `tool-decisions` runs.
+The v1 breakdown separates an incorrect response after correctly avoiding an
+action from a proposed call, a call count failure, an invalid tool envelope,
+a byte mismatch and other argument errors. It reports one primary reason per
+failed decision. An invalid tool envelope can mean a missing ID or wrong call
+type. No tool executes in this suite. Inspect the error count separately from
+unresolved transports. For reviewed runs the repeat report also validates
+preflight order, dependency chains and totals and separates failed replies from
+skipped probes. Preflight stays outside scored time.

@@ -322,3 +322,35 @@ async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
                     ]
                 )
         save()
+
+
+def sent_probes(run: Run) -> list[Attempt]:
+    """Mirror workloads.probe's independent prerequisite chains for sessions A and B."""
+    results = run.evidence.get("probe_results")
+    if not isinstance(results, str) or not results:
+        raise ValueError("Missing preflight results.")
+    sent = []
+    failed = set()
+    passes = 0
+    for probe, result in zip(probe_plan(), results.split(", "), strict=True):
+        name, _, outcome = result.partition(" ")
+        session = probe.case.split("-")[1]
+        if name != probe.case:
+            raise ValueError("Unexpected preflight order.")
+        if session in failed:
+            if outcome != "missing_prerequisite":
+                raise ValueError("Expected a skipped probe.")
+            continue
+        if outcome == "invalid_response":
+            failed.add(session)
+        elif outcome == "pass":
+            passes += 1
+        else:
+            raise ValueError("Unexpected preflight outcome.")
+        sent.append(probe)
+    if (
+        type(run.evidence.get("probe_passes")) is not int
+        or run.evidence.get("probe_passes") != passes
+    ):
+        raise ValueError("Preflight counts disagree.")
+    return sent

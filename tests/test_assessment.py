@@ -156,3 +156,71 @@ def test_unwrapped_finding_preserves_failed_grade_and_validates_every_field(tmp_
     a.checks["edit_scope"] = True
     f.write_bytes(raw + b" ")
     assert assessment.replay(ROOT, tmp_path, r, a)[0].reason == "answer_changed"
+
+
+def test_trailing_review_keeps_prose_unassessed_and_strict_failure(tmp_path):
+    task = ROOT / "fixtures/analysis/go-leases-clean"
+    raw = 'Untrusted prefix contradicting the answer.\n  {"verdict":"clean","findings":[]}\n'
+    checks, metrics = score(task, raw)
+    a = tasks.plan(task)
+    a.status, a.error = "fail", "requirements"
+    a.checks = {"edit_scope": True, **checks}
+    a.metrics = metrics
+    a.answer_hash = hashlib.sha256(raw.encode()).hexdigest()
+    run = example(a)
+    source = tmp_path / ".local/tasks" / run.id / a.key / "answer.txt"
+    source.parent.mkdir(parents=True)
+    source.write_text(raw)
+    before = run.model_dump()
+    rows = assessment.project(run, root=ROOT, archive=tmp_path)
+    diag = next(q for q in rows[0].requirements if q.name == "trailing_review_v1")
+    assert diag.result == "pass" and diag.reason == "prose_unassessed" and not diag.required
+    assert run.model_dump() == before and not checks["answer_format"]
+    assert rows[0].status == "fail"
+    for fmt in ("markdown", "html", "csv", "json"):
+        assert "Untrusted prefix" not in assessment.render({"example": rows}, fmt)
+    a.checks["edit_scope"] = False
+    assert len(assessment.replay(ROOT, tmp_path, run, a)) == 1
+    a.checks["edit_scope"] = True
+    source.write_text(raw + " ")
+    assert assessment.replay(ROOT, tmp_path, run, a)[0].reason == "answer_changed"
+
+
+def test_trailing_review_abstains_on_ambiguity_and_runs_unchanged_checks():
+    task = ROOT / "fixtures/analysis/bash-dispatch-review"
+    meta = json.loads((task / "task.json").read_text())
+    probe = meta["probes"]["night"]
+    n = meta["defects"][probe["defect"]][0]
+    line = (task / "workspace" / meta["file"]).read_text().splitlines()[n - 1].strip()
+    finding = {
+        "file": meta["file"],
+        "line": n,
+        "trigger": "night",
+        "expected": probe["expected"],
+        "actual": probe["actual"],
+        "evidence": line,
+    }
+
+    def encode(**changes):
+        return json.dumps({"verdict": "defects", "findings": [finding | changes]})
+
+    prefix = "A review follows.\n"
+    obj = encode()
+    assert assessment._trailing_review(task, prefix + obj).result == "pass"
+    assert assessment._trailing_review(task, prefix + encode(line=1)).result == "fail"
+    assert assessment._trailing_review(task, prefix + encode(trigger="other:x")).result == "unknown"
+    assert assessment._trailing_review(task, obj).result == "not_applicable"
+    for text in (
+        obj + "\n" + obj,
+        prefix + obj + "\n" + obj,
+        prefix + "{}\n" + obj,
+        prefix + obj + " commentary",
+        prefix + obj.replace('"line":', '"line":1, "line":'),
+        prefix + obj.replace('"verdict":', '"verdict":"clean", "verdict":'),
+        prefix + "```json\n" + obj,
+        prefix + "[\n" + obj,
+        prefix + json.dumps(finding),
+        prefix + "{" * 5000 + obj,
+        "Commentary " + obj,
+    ):
+        assert assessment._trailing_review(task, text).result == "unknown"

@@ -160,3 +160,60 @@ def test_queue_attempts_do_not_multiply_suite_wall_or_mask_failed_trials():
     b.conflicts = ["unconfirmed_overlap"]
     b.evidence["client_peak"] = 1
     assert "Suite timing aggregates withheld" in repeats.render([[a, b]])
+
+
+def test_decision_diagnostics_separate_answers_arguments_and_actions():
+    run = sample("test")
+    run.protocol = "tool-decisions-v1"
+    run.attempts = [
+        Attempt(
+            case=f"choice{i}", fixture="v1", status="fail", error="invalid_response", checks=checks
+        )
+        for i, checks in enumerate(
+            [
+                {"no_action": True, "answer": False, "complete": True},
+                {"no_action": False, "answer": False, "complete": True},
+                {
+                    "single_call": True,
+                    "tool": True,
+                    "complete": True,
+                    "arguments": False,
+                    "utf8_bytes": False,
+                },
+                {
+                    "single_call": True,
+                    "tool": False,
+                    "complete": True,
+                    "arguments": False,
+                    "utf8_bytes": False,
+                },
+                {"single_call": True, "tool": True, "complete": True, "arguments": False},
+                {},
+            ]
+        )
+    ]
+    text = repeats.render([[run]])
+    for detail in (
+        "answer mismatch with no call",
+        "unexpected call proposed",
+        "UTF-8 byte mismatch",
+        "tool name, type or ID",
+        "arguments",
+        "other or missing evidence",
+    ):
+        assert f"- {detail} · 1" in text
+    assert "Failed 6." in text
+
+
+def test_preflight_invalid_and_skipped_are_distinct():
+    run = sample("one")
+    run.evidence.update(
+        probe_results="read-a pass, read-b pass, edit-a invalid_response, edit-b pass, resume-a missing_prerequisite, resume-b pass",
+        probe_passes=4,
+    )
+    bad = run.model_copy(deep=True)
+    bad.id = "two"
+    bad.evidence["probe_passes"] = 5
+    output = repeats.render([[run, bad]])
+    assert "1/2 records verified" in output
+    assert "Passed 4/5 sent · invalid replies 1 · dependent skips 1" in output

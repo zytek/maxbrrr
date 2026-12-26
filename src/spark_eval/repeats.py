@@ -6,7 +6,7 @@ from typing import Literal
 
 import typer
 
-from . import history, quality, single, tasks
+from . import history, quality, single, tasks, workloads
 from .domain import Attempt, Run
 
 app = typer.Typer(no_args_is_help=True)
@@ -135,6 +135,57 @@ def spread(values):
     return f"{median(values):.2f} [{min(values):.2f}–{max(values):.2f}]"
 
 
+def _decision_reason(a: Attempt) -> str:
+    """Explain failed checks without inferring actual side effects."""
+    c = a.checks
+    if a.status != "fail" or a.error != "invalid_response":
+        return "other or missing evidence"
+    if c.get("no_action") is False:
+        return "unexpected call proposed"
+    if c.get("complete") is False:
+        return "incomplete response"
+    if c.get("complete") is not True:
+        return "other or missing evidence"
+    if c.get("no_action") is True and c.get("answer") is False:
+        return "answer mismatch with no call"
+    if c.get("single_call") is False:
+        return "call count"
+    if c.get("single_call") is True:
+        if c.get("tool") is False:
+            return "tool name, type or ID"
+        if c.get("tool") is True and c.get("arguments") is False:
+            return "UTF-8 byte mismatch" if c.get("utf8_bytes") is False else "arguments"
+    return "other or missing evidence"
+
+
+def _diagnostics(runs: list[Run]) -> list[str]:
+    out = []
+    if runs[0].protocol == "tool-decisions-v1":
+        counts = Counter(
+            _decision_reason(a) for r in runs for a in r.attempts if a.status == "fail"
+        )
+        out.extend(["", "Tool decisions v1 · proposed actions only. No tool was executed."])
+        out.extend(f"- {reason} · {count}" for reason, count in sorted(counts.items()))
+    if any("probe_results" in r.evidence or "preflight" in r.evidence for r in runs):
+        covered = passed = sent = 0
+        for r in runs:
+            try:
+                probes = workloads.sent_probes(r)
+            except ValueError:
+                continue
+            covered += 1
+            sent += len(probes)
+            passed += int(str(r.evidence["probe_passes"]))
+        out.extend(["", f"Preflight v1 · {covered}/{len(runs)} records verified outside timing."])
+        if covered:
+            skipped = covered * len(workloads.probe_plan()) - sent
+            out.append(
+                f"Passed {passed}/{sent} sent · invalid replies {sent - passed} · "
+                f"dependent skips {skipped}."
+            )
+    return out
+
+
 def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
     first = runs[0]
     out = [
@@ -241,6 +292,7 @@ def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
         out.append(
             f"| {case} | {passed}/{n} | {unresolved} | {spread(latency)} ({len(latency)}) | {history.fmt(slow)} |"
         )
+    out.extend(_diagnostics(runs))
     return out
 
 

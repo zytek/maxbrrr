@@ -151,6 +151,41 @@ def _bare_finding(task: Path, raw: bytes) -> str:
     return "recovered" if all(checks.values()) else "remaining_failure"
 
 
+def _trailing_review(task: Path, text: str) -> Requirement:
+    """Check one complete suffix once. Never search for a passing substring."""
+
+    def diagnostic(result: Result, reason: str) -> Requirement:
+        return Requirement("trailing_review_v1", "diagnostic", result, reason, "replay", False)
+
+    start = text.find("{")
+    if start < 0:
+        return diagnostic("not_applicable", "no_object")
+    prefix = text[:start]
+    suffix = text[start:]
+    try:
+        # Reject additional documents, nested duplicate keys and trailing commentary.
+        obj = json.loads(suffix, object_pairs_hook=analysis_tasks._unique)
+        if not prefix.strip():
+            return diagnostic("not_applicable", "no_prose")
+        if (
+            "}" in prefix
+            or "```" in prefix
+            or prefix.rstrip(" \t")[-1:] != "\n"
+            or prefix.lstrip().startswith(("[", '"'))
+            or prefix.rstrip().endswith("[")
+            or not any(c.isalpha() for c in prefix)
+        ):
+            return diagnostic("unknown", "ambiguous_prefix")
+        analysis_tasks._Review.model_validate(obj)
+    except (ValueError, RecursionError, TypeError):
+        return diagnostic("unknown", "ambiguous_or_invalid_object")
+
+    checks, metrics = analysis_tasks.score(task, suffix)
+    if metrics.get("review_pending"):
+        return diagnostic("unknown", "pending_prose_unassessed")
+    return diagnostic(_result(all(checks.values())), "prose_unassessed")
+
+
 def replay(root: Path, archive: Path, run: Run, a: Attempt) -> list[Requirement]:
     """Check the original verdict and provenance before producing diagnostics."""
 
@@ -178,11 +213,14 @@ def replay(root: Path, archive: Path, run: Run, a: Attempt) -> list[Requirement]
         rows = [Requirement("answer_replay", "evidence", "pass", "", "replay", False)]
         if not checks["answer_format"]:
             if (
-                meta["kind"] == "review"
+                meta["kind"] in ("review", "clean")
                 and a.status == "fail"
                 and a.error == "requirements"
                 and a.checks.get("edit_scope") is True
             ):
+                rows.append(_trailing_review(task, raw.decode()))
+                if meta["kind"] == "clean":
+                    return rows
                 result = _bare_finding(task, raw)
                 rows.append(
                     Requirement(

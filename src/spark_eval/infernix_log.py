@@ -156,35 +156,6 @@ def _summary(rows):
     }
 
 
-def _sent_probes(run: Run) -> list[Attempt]:
-    """Mirror workloads.probe's independent prerequisite chains for sessions A and B."""
-    results = run.evidence.get("probe_results")
-    if not isinstance(results, str) or not results:
-        raise ValueError("Missing preflight results.")
-    sent = []
-    failed = set()
-    passes = 0
-    for probe, result in zip(workloads.probe_plan(), results.split(", "), strict=True):
-        name, _, outcome = result.partition(" ")
-        session = probe.case.split("-")[1]
-        if name != probe.case:
-            raise ValueError("Unexpected preflight order.")
-        if session in failed:
-            if outcome != "missing_prerequisite":
-                raise ValueError("Expected a skipped probe.")
-            continue
-        if outcome == "invalid_response":
-            failed.add(session)
-        elif outcome == "pass":
-            passes += 1
-        else:
-            raise ValueError("Unexpected preflight outcome.")
-        sent.append(probe)
-    if run.evidence.get("probe_passes") != passes:
-        raise ValueError("Preflight counts disagree.")
-    return sent
-
-
 def _completed(job: Attempt) -> bool:
     if job.status in ("pass", "fail"):
         return True
@@ -222,7 +193,7 @@ def summary(run: Run, before: bytes, after: bytes):
             "Need a completed sequential Infernix thinking screen or full run with reviewed evidence."
         )
     pairs = list(_pairs(before, after))
-    probes = _sent_probes(run)
+    probes = workloads.sent_probes(run)
     counts: list[int] = []
     for job in run.attempts:
         n = job.metrics.get("bridge_requests")
