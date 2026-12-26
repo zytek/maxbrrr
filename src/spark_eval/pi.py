@@ -469,6 +469,13 @@ def _summarize(
             metrics["after_failure_reasoning"] = _usage(rows[failed_test:])["reasoning_tokens"]
         if compactions:
             metrics.update({"compaction_" + key: v for key, v in _usage(compactions).items()})
+        # Completed durations alone omit the most expensive command on some deadlines.
+        # This is the age of an open event at exit, never billed as additional tool time.
+        if result.timed_out and not result.truncated:
+            metrics["timeout_open_tools_v1"] = len(active)
+            metrics["timeout_open_tests_v1"] = len(active.keys() & test_calls)
+            if active:
+                metrics["timeout_oldest_open_s_v1"] = elapsed - min(v[0] for v in active.values())
     except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError):
         error = "pi_protocol"
 

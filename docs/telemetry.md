@@ -56,3 +56,14 @@ The CPU path requires g++ with OpenMP. It defaults to one worker per allowed log
 The diagnostic warms up for two windows, then measures consecutive windows of at least one second each. Four copies per batch amortize synchronization. The final buffer must match byte for byte. The sustained rate is total useful bytes read plus written divided by total measured seconds, in decimal GB/s. This excludes initialization, compilation and verification. It describes a streaming copy workload. Cache effects, write allocation, cooling, competing clients and the driver affect the result. Physical bus traffic can differ. The CPU and GPU share bandwidth on GB10, so their independent rates cannot be summed.
 
 Each successful run writes a fresh `diagnostics/<id>.json` with machine and firmware inventory, source fingerprint, compiler, per-window rates and sensor observations near each window boundary. Keep this history separate from model results. Repeated low rates or persistently low clocks during busy windows warrant checking competing work, power and thermal limits and recent firmware or driver changes. A single run cannot diagnose a firmware fault.
+
+## Pi timeouts
+
+`tool_s` sums completed tool calls and can double count concurrent work. On a
+deadline with a parsable, untruncated event stream, `timeout_open_tools_v1`
+counts starts without a matching end and `timeout_open_tests_v1` counts those
+recognized as test commands by Pi telemetry. `timeout_oldest_open_s_v1` is the
+age of the oldest such open call at process exit, including any shutdown time.
+It cannot prove that the command was executing throughout. Never add it to
+wall time. Missing counts mean unknown. These diagnostics leave timing,
+grading and the deadline unchanged.

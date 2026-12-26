@@ -426,3 +426,26 @@ async def test_partial_usage_and_interrupted_leak():
             )
             events.append({"choices": [{"delta": delta}]})
         assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"
+
+
+def test_timeout_separates_unfinished_tests_from_completed_tool_time():
+    out = (
+        b'1000000000\t{"type":"tool_execution_start","toolCallId":"a","toolName":"bash","args":{"command":"go test ./..."}}\n'
+        b'2000000000\t{"type":"tool_execution_start","toolCallId":"b","toolName":"read","args":{"path":"a"}}\n'
+        b'3000000000\t{"type":"tool_execution_end","toolCallId":"b","isError":false}\n'
+    )
+    result = pi._summarize(sandbox.Result(1, out, b"", timed_out=True), 0, 10)
+    assert result.error == "pi_timeout"
+    assert result.metrics["tool_s"] == 1
+    assert result.metrics["timeout_open_tools_v1"] == 1
+    assert result.metrics["timeout_open_tests_v1"] == 1
+    assert result.metrics["timeout_oldest_open_s_v1"] == 9
+    for data, truncated in [(out, True), (out + b"bad", False)]:
+        result = pi._summarize(
+            sandbox.Result(1, data, b"", timed_out=True, truncated=truncated), 0, 10
+        )
+        assert "timeout_open_tools_v1" not in result.metrics
+    done = out + b'4000000000\t{"type":"tool_execution_end","toolCallId":"a","isError":true}\n'
+    result = pi._summarize(sandbox.Result(1, done, b"", timed_out=True), 0, 10)
+    assert result.metrics["timeout_open_tools_v1"] == 0
+    assert "timeout_oldest_open_s_v1" not in result.metrics
