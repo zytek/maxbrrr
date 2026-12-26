@@ -1,0 +1,19 @@
+# Explain saved Pi grades
+
+The `assessment-v1` projection is offline. It reads a v1 result and never executes candidate code, calls an endpoint or rewrites history. Pi reports include the breakdown. Run the separate commands to assess existing files.
+
+```sh
+uv run spark-eval assessment report RUN_ID
+uv run spark-eval assessment report RUN_ID OTHER_ID --citations --format csv
+uv run spark-eval assessment report RUN_ID --format html --save .local/detail.html
+uv run spark-eval assessment december
+uv run spark-eval assessment december --archive .local/assessment/december --format json
+```
+
+The archive is a directory shaped like a data root. `results/<id>.json` contains the original saved records. Optional `.local/tasks/<id>/<case>.<trial>/answer.txt` contains private text for static analysis tasks. Keep it outside tracked history. Select the matching fixture revision with the global `--root`. The December command reads the tracked ledger alone by default. Give it the selected 15 result records from the Spark's private `.local/night1` to import all three cohorts into a separate assessment. It checks IDs, original suite, seeds, profile, effort, order, counts and fixture fingerprints before grouping. These cohorts include different host cache sizes and are historical diagnostics only.
+
+Markdown and HTML summarize strict successes and individual requirements. CSV and JSON expose each result, reason, evidence origin, original status, run ID and source-record digest. Use `--save` for a new file. Unavailable evidence stays unknown. A failed parse prevents interpreting the grader's dependent checks, including apparently successful no-false-positive checks. Functional repairs count the checked behavior and existing tests independently of a required red/green regression. A rejected edit scope blocks that assessment. Pending judgments remain unresolved.
+
+With `--citations` or the archived December cohort, the projection checks the fixture and answer digest, replays the original static grader and requires agreement with saved checks and review counts. Known review witnesses are matched by trigger and expected and actual output, independent of citation, and deduplicated by defect. For an in-scope failed submission with valid format, each quote must occur exactly once in the specified pristine file. Change only the cited line numbers in memory and require every original check to pass. The `line_only_recovery` diagnostic never upgrades the strict result. No answer text appears in the assessment.
+
+The original ledger has 55/80, 65/80 and 74/80 passes on Qwen4 low, Flash medium and Flash low respectively. The private evidence replay recovered six, three and zero line-only cases. The absence of a recovery row can indicate zero eligible failures. Inspect `answer_replay` coverage and missing evidence before making a claim.

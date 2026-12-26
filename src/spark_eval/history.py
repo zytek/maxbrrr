@@ -302,6 +302,10 @@ def report(r: Run) -> str:
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
     if pi or r.protocol.startswith(("single-", "context-curve", "legacy-dec")):
         out.extend(["", efficiency.summary(r)])
+    if pi and any(a.checks for a in r.attempts):
+        from .assessment import breakdown, project
+
+        out.extend(["", "## Requirement breakdown · assessment-v1", "", breakdown(project(r))])
     if r.settings.get("seed_override"):
         seed = r.settings.get("seed", "omitted")
         out.append(f"\nGeneration seed request · {seed}. Effective server seed unverified.")

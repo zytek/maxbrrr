@@ -1,0 +1,112 @@
+import hashlib
+import json
+from pathlib import Path
+
+from spark_eval import assessment, history, tasks
+from spark_eval.analysis_tasks import score
+from spark_eval.domain import Attempt, Run
+
+ROOT = Path(__file__).parents[1]
+
+
+def example(a):
+    return Run(
+        id="sample",
+        profile="p",
+        model="m",
+        protocol="task-v1",
+        engine="generic",
+        evaluator="test",
+        settings={},
+        attempts=[a],
+    )
+
+
+def test_explain_partial_failures():
+    a = Attempt(
+        case="go-cancellation-fix",
+        status="fail",
+        checks={"edit_scope": True, "existing_tests": True, "regression_test": False},
+    )
+    run = example(a)
+    before = run.model_dump()
+    rows = assessment.project(run)
+    assert rows[0].status == "fail"
+    assert rows[0].requirements[-1].result == "pass"
+    assert run.model_dump() == before
+    for fmt in ("markdown", "html", "csv", "json"):
+        assert "functional" in assessment.render({"example": rows}, fmt)
+    a.checks = {"edit_scope": False}
+    assert assessment.project(example(a))[0].requirements[-1].result == "blocked"
+    a.checks = {}
+    assert assessment.project(example(a))[0].requirements[-2].result == "unknown"
+
+
+def test_invalid_format_and_pending_are_not_wrong_diagnoses():
+    a = Attempt(
+        case="sample-review",
+        status="fail",
+        checks={"answer_format": False, "verdict": False, "no_duplicates": True},
+    )
+    assert [r.result for r in assessment.project(example(a))[0].requirements] == [
+        "fail",
+        "unknown",
+        "unknown",
+    ]
+    a.checks = {"answer_format": True, "no_pending": False}
+    assert assessment.project(example(a))[0].requirements[-1].result == "unknown"
+
+
+def test_quote_replay_is_hash_checked_and_never_rescores_original(tmp_path):
+    task = ROOT / "fixtures/analysis/go-snapshots-review"
+    meta = json.loads((task / "task.json").read_text())
+    lines = (task / "workspace" / meta["file"]).read_text().splitlines()
+    n = meta["defects"]["alias"][0]
+    probe = meta["probes"]["loop"]
+    finding = {
+        "file": meta["file"],
+        "line": n - 1,
+        "evidence": lines[n - 1].strip(),
+        "trigger": "loop",
+        "expected": probe["expected"],
+        "actual": probe["actual"],
+    }
+    raw = json.dumps({"verdict": "defects", "findings": [finding]}).encode()
+    checks, metrics = score(task, raw.decode())
+    a = tasks.plan(task)
+    a.checks = {"edit_scope": True, **checks}
+    a.metrics = metrics
+    a.status = "fail"
+    a.error = "requirements"
+    a.answer_hash = hashlib.sha256(raw).hexdigest()
+    run = example(a)
+    source = tmp_path / ".local/tasks" / run.id / a.key / "answer.txt"
+    source.parent.mkdir(parents=True)
+
+    def rows():
+        return assessment.project(run, root=ROOT, archive=tmp_path)[0].requirements
+
+    assert rows()[-1].reason == "answer_unavailable"
+    source.write_bytes(raw)
+    assert rows()[-1].reason == "recovered"
+    assert rows()[-2].name == "all_witnesses" and rows()[-2].result == "pass"
+    assert source.read_bytes() == raw and a.status == "fail"
+    source.write_bytes(raw + b" ")
+    assert rows()[-1].reason == "answer_changed"
+    a.fixture = "changed"
+    assert rows()[-1].reason == "fixture_changed"
+
+
+def test_ambiguous_evidence_is_never_repaired(tmp_path):
+    (tmp_path / "workspace").mkdir()
+    (tmp_path / "workspace" / "mod.py").write_text("a\na\nb")
+    obj = {"file": "mod.py", "line": 3, "evidence": "a"}
+    assert assessment._citation(tmp_path, {"file": "mod.py"}, obj) == "ambiguous_quote"
+    obj["file"] = "elsewhere"
+    assert assessment._citation(tmp_path, {"file": "mod.py"}, obj) == "wrong_file"
+
+
+def test_all_tracked_v1_records_readable():
+    for path in (ROOT / "results").glob("*.json"):
+        run = history.read(ROOT, path.stem)
+        assert len(assessment.project(run)) == len(run.attempts)
