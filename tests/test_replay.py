@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from spark_eval import history, replay, sessions, single, workloads
+from spark_eval import decisions, harness, history, replay, sessions, single, workloads
 from spark_eval.config import Profile
 from spark_eval.domain import Run
 
@@ -136,6 +136,95 @@ def test_cli_seed_is_part_of_effective_sampling(tmp_path, monkeypatch):
     args = ["--root", str(tmp_path), "replay", a.id, "-p", "demo"]
     dry = runner.invoke(cli.app, [*args, "--dry-run"])
     assert dry.exit_code == 0 and not calls and "none detected" in dry.output, dry.output
+    assert "stock (legacy default)" in dry.output
     actual = runner.invoke(cli.app, args)
     assert actual.exit_code == 0, (actual.output, actual.exception)
     assert calls[0]["inputs"] == a.id and calls[0]["seed"] == 42
+
+
+@pytest.fixture
+def invoke_replay(tmp_path, monkeypatch):
+    from typer.testing import CliRunner
+
+    from spark_eval import cli
+
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "profiles/demo.toml").write_text(
+        'model="demo"\nurl="http://localhost/v1"\ncontext=32768\n'
+    )
+    calls = []
+    monkeypatch.setattr(cli, "dispatch", lambda *args, **kwargs: calls.append(kwargs))
+    runner = CliRunner()
+
+    def freeze(source):
+        async def save():
+            async with httpx.AsyncClient() as http:
+                await replay.prepare(tmp_path, source, None, http, P)
+
+        asyncio.run(save())
+        history.finish(tmp_path, source)
+
+        def invoke(*args):
+            return runner.invoke(cli.app, ["--root", str(tmp_path), "replay", source.id, *args])
+
+        return invoke, calls
+
+    return freeze
+
+
+def test_harness_inheritance_and_explicit_stock(invoke_replay):
+    source = example()
+    source.settings.update(harness="numbered", harness_digest=harness.fingerprint("numbered"))
+    invoke, calls = invoke_replay(source)
+    for mode in (["--dry-run"], ["-p", "demo", "--runner", "lima", "--target", "spark"]):
+        mismatch = invoke(*mode, "--expect-harness", "stock")
+        assert mismatch.exit_code != 0 and "--expect-harness" in mismatch.output
+        assert "numbered (inherited)" in mismatch.output
+        assert not calls
+    dry = invoke("--dry-run", "--expect-harness", "numbered")
+    assert dry.exit_code == 0 and "numbered (inherited)" in dry.output and not calls
+    actual = invoke("-p", "demo")
+    assert actual.exit_code == 0 and "numbered (inherited)" in actual.output
+    assert calls[-1]["harness"] == "numbered"
+    control = invoke("-p", "demo", "--harness", "stock", "--expect-harness", "stock")
+    assert control.exit_code == 0 and "stock (explicit)" in control.output
+    assert calls[-1]["harness"] == "stock"
+
+
+@pytest.mark.parametrize("recorded", [None, "0" * 64])
+def test_replay_refuses_changed_or_unverified_treatment(invoke_replay, tmp_path, recorded):
+    source = example()
+    source.settings["harness"] = "numbered"
+    if recorded is not None:
+        source.settings["harness_digest"] = recorded
+    invoke, calls = invoke_replay(source)
+    for mode in (["--dry-run"], ["-p", "demo", "--harness", "numbered"]):
+        result = invoke(*mode)
+        assert result.exit_code != 0 and "Harness implementation" in result.output
+        assert not calls
+    assert invoke("--dry-run", "--harness", "stock").exit_code == 0
+
+    async def direct_inputs():
+        candidate = example()
+        candidate.settings.update(
+            harness="numbered", harness_digest=harness.fingerprint("numbered")
+        )
+        async with httpx.AsyncClient() as http:
+            with pytest.raises(replay.ReplayError, match="Harness implementation"):
+                await replay.prepare(tmp_path, candidate, source.id, http, P)
+
+    asyncio.run(direct_inputs())
+
+
+def test_dry_run_rejects_invalid_harness_and_non_pi_treatments(invoke_replay):
+    invoke, calls = invoke_replay(example())
+    invalid = invoke("--dry-run", "--harness", "unknown")
+    assert invalid.exit_code != 0 and "Unsupported harness" in invalid.output
+    source = example()
+    source.protocol = "tool-decisions-v1"
+    source.attempts = decisions.plan()
+    invoke, calls = invoke_replay(source)
+    for flag in ("--expect-harness", "--harness"):
+        invalid = invoke("--dry-run", flag, "example")
+        assert invalid.exit_code != 0 and "Pi workload" in invalid.output
+    assert invoke("--dry-run").exit_code == 0 and not calls

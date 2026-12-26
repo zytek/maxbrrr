@@ -127,6 +127,25 @@ cannot guarantee that a later request will reach the server.
 
 ## Prompt and schema controls
 
+Pi replay prints which harness will run, including whether the command
+inherits it from the source. Omitting `--harness` on an example run repeats
+the example. Older records without a harness default to stock. Set
+`--expect-harness` to the intended arm on both the dry run and the live
+command. A mismatch stops the replay before it schedules a guest job.
+
+```sh
+spark-eval replay RUN_EXAMPLE --dry-run --harness stock --expect-harness stock
+spark-eval replay RUN_EXAMPLE -p flash-low --runner lima --target spark \
+  --harness stock --expect-harness stock \
+  --evidence .local/launch/evidence.toml --server-spec .local/spark-hardware.json
+```
+
+Reusing a named treatment requires its saved harness digest to match the
+current implementation. This also applies to `run --inputs` when repeating
+the same treatment. For a changed implementation, restore the pinned
+version or start a fresh series. Switching to another arm remains possible
+using the same source inputs. Check actual treatment exposure after the run.
+
 Use `--harness example` to append two complete JSON examples to the first
 user message sent to the model on review and clean-review jobs. Both use a
 fictional unrelated fixture. Compare with `stock` and `schema` on the same

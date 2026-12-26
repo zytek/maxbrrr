@@ -120,6 +120,46 @@ def load(root: Path, source: Run) -> Bundle:
         raise ReplayError("Missing or altered replay bundle. Restore the original copy.") from exc
 
 
+def _check_treatment(source: Run, name: str) -> None:
+    """A deliberate change of harness may reuse inputs. Same-name treatments stay pinned."""
+    from . import harness
+
+    if (
+        name != "stock"
+        and name == source.settings.get("harness")
+        and source.settings.get("harness_digest") != harness.fingerprint(name)
+    ):
+        raise ReplayError(
+            "Harness implementation changed or unverified. Restore the pinned version "
+            "or start a fresh series."
+        )
+
+
+def _resolve_harness(source: Run, override: str | None, expected: str | None) -> str | None:
+    from . import harness, tasks
+
+    suite = source.protocol.removesuffix("-v1")
+    if suite not in (*tasks.SUITES, "task", "sessions", "journey", "parallel-agent", "mixed-agent"):
+        if override not in (None, "stock") or expected is not None:
+            raise ReplayError("Harness controls require a Pi workload.")
+        return None
+
+    original = source.settings.get("harness", "stock")
+    name = original if override is None else override
+    if not isinstance(name, str) or name not in harness.VARIANTS:
+        raise ReplayError("Unsupported harness.")
+    origin = (
+        "explicit"
+        if override is not None
+        else ("inherited" if "harness" in source.settings else "legacy default")
+    )
+    typer.echo(f"Pi harness · {name} ({origin})")
+    if expected is not None and name != expected:
+        raise ReplayError("Resolved harness does not match --expect-harness.")
+    _check_treatment(source, name)
+    return name
+
+
 async def prepare(
     root: Path, run: Run, inputs: str | None, http: httpx.AsyncClient, profile: Profile
 ):
@@ -136,6 +176,9 @@ async def prepare(
             raise ReplayError("A replay must link to its input source.")
         source = history.read(root, inputs)
         bundle = load(root, source)
+        name = run.settings.get("harness")
+        if isinstance(name, str):
+            _check_treatment(source, name)
         if contract != bundle.contract:
             raise ReplayError("Workload, fixture, grading or limits changed. Use a fresh series.")
         run.parent = inputs
@@ -245,6 +288,9 @@ def command(
     runner: str = "local",
     target: str | None = None,
     harness: str | None = None,
+    expect_harness: Annotated[
+        str | None, typer.Option(help="Require this resolved Pi harness before dispatch.")
+    ] = None,
     change: str = "replay",
     dry_run: bool = False,
     telemetry: bool = False,
@@ -255,6 +301,8 @@ def command(
     from . import cli, config, history, recording
 
     if source.endswith(".json") or "/" in source:
+        if harness is not None or expect_harness is not None:
+            cli.fail("Harness controls require a Pi workload.")
         try:
             typer.echo(json.dumps(asyncio.run(recording.replay(Path(source)))))
             return
@@ -264,6 +312,7 @@ def command(
         old = history.read(ctx.obj, source)
         bundle = load(ctx.obj, old)
         args = _options(ctx.obj, old, bundle)
+        resolved = _resolve_harness(old, harness, expect_harness)
         if profile:
             _, candidate = config.load_profile(ctx.obj, profile, None, None)
             if "--seed" in args:
@@ -278,13 +327,13 @@ def command(
                     float(str(old.settings["timeout_s"])),
                 )
             )
-            before_harness = old.settings.get("harness")
-            if before_harness:
-                changed["harness"] = harness or before_harness
+            if resolved is not None:
+                changed["harness"] = resolved
             if "adapter" in old.settings or candidate.adapter != "off":
                 changed["adapter"] = candidate.adapter
             changed["concurrency"] = old.settings.get("concurrency", 1)
             before = {**old.settings, "engine": old.engine, "model": old.model}
+            before.setdefault("harness", "stock")
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])
             typer.echo("Declared changes: " + (", ".join(keys) or "none detected"))
         typer.echo(
@@ -301,7 +350,7 @@ def command(
             args.extend(["--profile", profile, "--runner", runner, "--change", change])
         for option, value in (
             ("--target", target),
-            ("--harness", harness or old.settings.get("harness")),
+            ("--harness", resolved),
             ("--server-spec", server_spec),
             ("--evidence", evidence),
         ):
