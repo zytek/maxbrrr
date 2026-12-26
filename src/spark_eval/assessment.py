@@ -139,14 +139,26 @@ def _citation(task: Path, meta: dict, obj: dict) -> str:
     return "recovered" if all(checks.values()) else "remaining_failure"
 
 
+def _bare_finding(task: Path, raw: bytes) -> str:
+    """Test one missing review envelope. Never edit, drop or infer finding fields."""
+    try:
+        obj = json.loads(raw, object_pairs_hook=analysis_tasks._unique)
+        analysis_tasks._Finding.model_validate(obj)
+        wrapped = json.dumps({"verdict": "defects", "findings": [obj]})
+    except (ValueError, TypeError, RecursionError):
+        return "not_one_finding"
+    checks, _ = analysis_tasks.score(task, wrapped)
+    return "recovered" if all(checks.values()) else "remaining_failure"
+
+
 def replay(root: Path, archive: Path, run: Run, a: Attempt) -> list[Requirement]:
     """Check the original verdict and provenance before producing diagnostics."""
 
     def unavailable(reason: str):
         return [Requirement("answer_replay", "evidence", "unknown", reason, "replay", False)]
 
-    if not a.checks.get("answer_format"):
-        return unavailable("missing_or_invalid_format")
+    if "answer_format" not in a.checks:
+        return unavailable("ungraded")
     task = root / "fixtures" / "analysis" / history.valid_id(a.case)
     source = archive / ".local" / "tasks" / run.id / history.valid_id(a.key) / "answer.txt"
     try:
@@ -158,15 +170,32 @@ def replay(root: Path, archive: Path, run: Run, a: Attempt) -> list[Requirement]
         if hashlib.sha256(raw).hexdigest() != a.answer_hash:
             return unavailable("answer_changed")
         checks, metrics = analysis_tasks.score(task, raw.decode())
-        if (
-            not checks.get("answer_format")
-            or checks != {k: v for k, v in a.checks.items() if k != "edit_scope"}
-            or any(a.metrics.get(k) != v for k, v in metrics.items())
+        if checks != {k: v for k, v in a.checks.items() if k != "edit_scope"} or any(
+            a.metrics.get(k) != v for k, v in metrics.items()
         ):
             return unavailable("score_changed")
-        obj = json.loads(raw, object_pairs_hook=analysis_tasks._unique)
         meta = json.loads((task / "task.json").read_text())
         rows = [Requirement("answer_replay", "evidence", "pass", "", "replay", False)]
+        if not checks["answer_format"]:
+            if (
+                meta["kind"] == "review"
+                and a.status == "fail"
+                and a.error == "requirements"
+                and a.checks.get("edit_scope") is True
+            ):
+                result = _bare_finding(task, raw)
+                rows.append(
+                    Requirement(
+                        "bare_finding_v1",
+                        "diagnostic",
+                        _result(result == "recovered"),
+                        result,
+                        "replay",
+                        False,
+                    )
+                )
+            return rows
+        obj = json.loads(raw, object_pairs_hook=analysis_tasks._unique)
         if meta["kind"] == "review" and meta["defects"]:
             # Detect known behavior independently of file and line attribution.
             found = set()

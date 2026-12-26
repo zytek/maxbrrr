@@ -24,3 +24,7 @@ missing tests, failures on the fix, and tests which pass, panic, time out or giv
 inconclusive evidence on the original. These are diagnostic labels from test output.
 The frozen verifier still decides strict red/green. No extra candidate execution is
 needed. Historical results without this evidence retain their boolean check.
+
+## Single finding without the review wrapper
+
+With `--citations`, the `bare_finding_v1` diagnostic is available for strict format failures on defect reviews with verified scope and saved evidence. The answer must be exactly one valid finding with the original field types and no duplicate or extra keys. Replay places it inside a defects review and runs the unchanged verifier. The diagnostic passes only if every check then passes. It cannot change a line number, add missing findings or satisfy the original format requirement. The stored answer, strict result and eligibility remain unchanged. Other malformed answers can go to [blind review](adjudication.md).

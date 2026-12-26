@@ -110,3 +110,49 @@ def test_all_tracked_v1_records_readable():
     for path in (ROOT / "results").glob("*.json"):
         run = history.read(ROOT, path.stem)
         assert len(assessment.project(run)) == len(run.attempts)
+
+
+def test_unwrapped_finding_preserves_failed_grade_and_validates_every_field(tmp_path):
+    task = ROOT / "fixtures/analysis/bash-dispatch-review"
+    meta = json.loads((task / "task.json").read_text())
+    probe = meta["probes"]["night"]
+    n = meta["defects"][probe["defect"]][0]
+    line = (task / "workspace" / meta["file"]).read_text().splitlines()[n - 1].strip()
+    finding = {
+        "file": meta["file"],
+        "line": n,
+        "trigger": "night",
+        "expected": probe["expected"],
+        "actual": probe["actual"],
+        "evidence": line,
+    }
+    raw = json.dumps(finding).encode()
+    checks, metrics = score(task, raw.decode())
+    a = tasks.plan(task)
+    a.status, a.error = "fail", "requirements"
+    a.checks = {"edit_scope": True, **checks}
+    a.metrics = metrics
+    a.answer_hash = hashlib.sha256(raw).hexdigest()
+    r = example(a)
+    f = tmp_path / ".local/tasks" / r.id / a.key / "answer.txt"
+    f.parent.mkdir(parents=True)
+    f.write_bytes(raw)
+    before = r.model_dump()
+    rows = assessment.replay(ROOT, tmp_path, r, a)
+    assert rows[-1].name == "bare_finding_v1" and rows[-1].result == "pass"
+    assert not rows[-1].required and not a.checks["answer_format"]
+    assert before == r.model_dump()
+    for change in (
+        {"file": "elsewhere"},
+        {"actual": "wrong"},
+        {"line": n + 1},
+        {"extra": True},
+        {"line": str(n)},
+    ):
+        assert assessment._bare_finding(task, json.dumps(finding | change).encode()) != "recovered"
+    assert assessment._bare_finding(task, b'{"line":1,' + raw[1:]) == "not_one_finding"
+    a.checks["edit_scope"] = False
+    assert len(assessment.replay(ROOT, tmp_path, r, a)) == 1
+    a.checks["edit_scope"] = True
+    f.write_bytes(raw + b" ")
+    assert assessment.replay(ROOT, tmp_path, r, a)[0].reason == "answer_changed"
