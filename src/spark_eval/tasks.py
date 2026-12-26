@@ -104,6 +104,8 @@ def fingerprint(task: Path) -> str:
         files.append(Path(__file__).with_name("analysis_tasks.py"))
     else:
         files.extend([Path(__file__).with_name("_grader.py"), task / "verify.py"])
+    if task.name == "go-cancellation-fix":
+        files.append(Path(__file__).with_name("go_timing.py"))
     if (task / "workspace").is_symlink() or any(f.is_symlink() or not f.is_file() for f in files):
         raise ValueError("unsafe fixture")
     return digest([(f.name, f.read_bytes().decode("utf-8")) for f in files])
@@ -177,6 +179,7 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
         shutil.copyfile(Path(__file__).with_name("_grader.py"), grader / "grader.py")
         if task.name == "go-cancellation-fix":
             shutil.copyfile(task / "workspace" / "worker.go", grader / "original.go")
+            shutil.copyfile(Path(__file__).with_name("go_timing.py"), grader / "go_timing.py")
         for name, text in files.items():
             (work / name).write_text(text)
         start = perf_counter()
@@ -205,7 +208,7 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
             # The verifier's own check names must be static identifiers.
             a.checks.update({valid_id(k): v for k, v in checks.items()})
             if task.name == "go-cancellation-fix":
-                # Preserve the frozen verifier's decision, even if the diagnostic is incomplete.
+                # Timing observations explain the strict result without overriding the verifier.
                 if checks["regression_test"]:
                     reason = "red_green"
                 elif not files.get("regression_test.go"):
@@ -214,9 +217,12 @@ async def grade(task: Path, files: dict[str, str], a: Attempt, private: Path):
                     reason = "fixed_" + regression.get("fixed", "unknown")
                 else:
                     reason = "original_" + regression.get("original", "unknown")
-                a.outcomes["go_regression_v1"] = reason
+                a.outcomes["go_regression_v2"] = reason
                 for side, outcome in regression.items():
-                    a.outcomes[f"go_{side}_v1"] = outcome
+                    if side.endswith("_ns"):
+                        a.metrics[f"go_{side.removesuffix('_ns')}_s_v2"] = int(outcome) / 1e9
+                    else:
+                        a.outcomes[f"go_{side}_v2"] = outcome
         except (ValueError, TypeError, KeyError):
             a.status = "error"
             a.error = "grader_error"

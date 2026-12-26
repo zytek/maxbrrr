@@ -8,7 +8,7 @@ from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from . import sandbox
+from . import go_timing, sandbox
 
 
 async def _job(data: dict) -> tuple[int, bytes]:
@@ -42,40 +42,6 @@ async def _job(data: dict) -> tuple[int, bytes]:
         return result.returncode, result.stdout
 
 
-def _go_outcome(code: int, output: bytes) -> str:
-    """Summarize only the requested regression. Never copy candidate output to a result."""
-    action = "not_run"
-    for line in output.splitlines():
-        try:
-            event = json.loads(line)
-        except (ValueError, RecursionError):
-            continue
-        if not isinstance(event, dict):
-            continue
-        text = event.get("Output")
-        if isinstance(text, str):
-            if text.startswith("panic: test timed out"):
-                return "timeout"
-            if text.startswith(("panic:", "fatal error:")):
-                return "panic"
-        if event.get("FailedBuild") or event.get("Action") == "build-fail":
-            return "build_failed"
-        if event.get("Test") != "TestRegression":
-            continue
-        if event.get("Action") == "pass":
-            action = "passed" if code == 0 else "suite_failed"
-        elif event.get("Action") == "fail":
-            elapsed = event.get("Elapsed")
-            action = (
-                "failed"
-                if code == 1 and type(elapsed) in (float, int) and 0 <= elapsed <= 2
-                else "inconclusive"
-            )
-        elif event.get("Action") == "skip":
-            action = "skipped"
-    return action
-
-
 async def _serve(listener: socket.socket, regression: dict[str, str] | None = None):
     loop = asyncio.get_running_loop()
     for _ in range(32):
@@ -89,7 +55,10 @@ async def _serve(listener: socket.socket, regression: dict[str, str] | None = No
             code, output = await _job(data)
             if regression is not None and "regression_test.go" in data["files"]:
                 side = "original" if "-run=^TestRegression$" in data["command"] else "fixed"
-                regression[side] = _go_outcome(code, output)
+                reason, span = go_timing.regression_result(code, output)
+                regression[side] = reason
+                if span is not None:
+                    regression[side + "_ns"] = str(span)
             writer.write(json.dumps([code, b64encode(output).decode()]).encode())
             await writer.drain()
         finally:

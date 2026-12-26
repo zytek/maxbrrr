@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import _grader, verification
+from spark_eval import _grader, go_timing, verification
 
 REPAIRS = Path(__file__).parents[1] / "fixtures" / "repairs"
 
@@ -60,9 +60,10 @@ async def test_repair(tmp_path, name, file, before, after, missed):
     shutil.copyfile(task / "verify.py", grader / "verify.py")
     if name == "go-cancellation-fix":
         shutil.copyfile(work / "worker.go", grader / "original.go")
+        shutil.copyfile(go_timing.__file__, grader / "go_timing.py")
 
-    async def verify():
-        result = await verification.verify(work, grader)
+    async def verify(regression=None):
+        result = await verification.verify(work, grader, regression=regression)
         assert not result.timed_out and not result.truncated, result
         assert result.returncode in (0, 1) and result.stdout, result
         checks = json.loads(result.stdout)["checks"]
@@ -107,7 +108,10 @@ raise SystemExit(0)
     if name == "go-cancellation-fix":
         # A late assertion still fails on the original code, but misses the deadline.
         path.write_text(reference.replace("500 * time.Millisecond", "2500 * time.Millisecond"))
-        assert await verify() == {**expected, "regression_test": False}
+        observations = {}
+        assert await verify(observations) == {**expected, "regression_test": False}
+        assert observations["original"] == "late"
+        assert int(observations["original_ns"]) > go_timing.DEADLINE_NS
 
     if name == "typescript-config-fix":
         # Erasing a type export leaves all runtime examples green.

@@ -28,3 +28,27 @@ needed. Historical results without this evidence retain their boolean check.
 ## Single finding without the review wrapper
 
 With `--citations`, the `bare_finding_v1` diagnostic is available for strict format failures on defect reviews with verified scope and saved evidence. The answer must be exactly one valid finding with the original field types and no duplicate or extra keys. Replay places it inside a defects review and runs the unchanged verifier. The diagnostic passes only if every check then passes. It cannot change a line number, add missing findings or satisfy the original format requirement. The stored answer, strict result and eligibility remain unchanged. Other malformed answers can go to [blind review](adjudication.md).
+
+## Go cancellation grading v2
+
+The revised task asks for the entire regression test, including subtests, to
+finish with an assertion on the original worker within two seconds. It advises
+leaving scheduling margin. The verifier measures the interval from the Go JSON
+parent run event to its terminal failure with nanosecond precision. Compilation
+and package startup precede this interval. Parallel subtests are included even
+when Go reports zero elapsed for the parent. A separate seven-second binary
+watchdog bounds hangs. Missing or contradictory timing cannot earn credit.
+A panic, skip, build failure, missing test or package failure alone cannot
+substitute for the requested assertion.
+
+Read `go_regression_v2` and the separate `go_original_s_v2` and
+`go_fixed_s_v2` intervals when available. `original_late` records a test
+which reached failure after the deadline. `original_timeout` records a
+watchdog expiry. The repair still has to pass the unchanged behavior checks
+and the added test must also pass on the repair. Candidate execution stays
+inside the disposable guest verifier.
+
+Both the prompt and grading changed. The new fingerprint includes the timing
+helper. Start new paired runs. For exact v1 replays use the original checkout
+and its private bundle. December ledger verification alone pins the original
+Go digest. Static assessment of historical records still reads v1 outcomes.

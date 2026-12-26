@@ -85,7 +85,7 @@ def _requirements(a: Attempt, kind: str) -> list[Requirement]:
         elif name == "no_pending" and not ok:
             result, reason = "unknown", "awaiting_review"
         elif name == "regression_test":
-            reason = a.outcomes.get("go_regression_v1", "")
+            reason = a.outcomes.get("go_regression_v2") or a.outcomes.get("go_regression_v1", "")
         rows.append(Requirement(name, category, result, reason))
     if kind == "repair":
         behavior = [v for k, v in checks.items() if k not in ("edit_scope", "regression_test")]
@@ -353,6 +353,14 @@ _COHORTS = {
 }
 
 
+def _december_fixture(task: Path) -> str:
+    # v1 is pinned only for the frozen December ledger. Live replays never
+    # substitute legacy inputs, scoring rules or grader code.
+    if task.name == "go-cancellation-fix":
+        return "115ff54281d642dcef34ac821b39db984287b171de435942f7f18332ccff45ef"
+    return tasks.fingerprint(task)
+
+
 def december_groups(root: Path, archive: Path | None):
     with (root / "reports/2026-12-25-pi.csv").open() as f:
         ledger = [
@@ -379,7 +387,7 @@ def december_groups(root: Path, archive: Path | None):
                 or [a.key for a in run.attempts] != [f"{k}.1" for k in tasks.CORE]
                 or sum(a.status == "pass" for a in run.attempts) != int(r["passed"])
                 or len(run.attempts) != int(r["attempts"])
-                or any(tasks.fingerprint(fixtures[a.case]) != a.fixture for a in run.attempts)
+                or any(_december_fixture(fixtures[a.case]) != a.fixture for a in run.attempts)
             ):
                 raise ValueError
             group.extend(project(run, root=root, archive=archive))

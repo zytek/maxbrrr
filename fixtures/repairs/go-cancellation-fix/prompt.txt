@@ -8,5 +8,6 @@ Preserve the signature and avoid background workers that outlive the call.
 
 Add a Go test named TestRegression in regression_test.go that fails on
 the original implementation and passes after your repair. Make it fail
-with a test assertion within two seconds rather than hanging the suite.
+with a test assertion and finish the entire TestRegression tree within
+two seconds on the original. Leave margin for scheduling and cleanup.
 Edit only worker.go and regression_test.go. Run go test ./... to check.

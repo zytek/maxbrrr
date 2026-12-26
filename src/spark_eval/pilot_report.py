@@ -143,8 +143,9 @@ def summarize(root: Path, runs: list[Run]) -> str:
         cells = []
         for a in group:
             outcome = a.error or a.status
-            if a.checks.get("regression_test") is False and "go_regression_v1" in a.outcomes:
-                outcome += " / " + a.outcomes["go_regression_v1"]
+            reason = a.outcomes.get("go_regression_v2") or a.outcomes.get("go_regression_v1")
+            if a.checks.get("regression_test") is False and reason:
+                outcome += " / " + reason
             secs = history.fmt(a.metrics.get("validated_s"))
             cells.append(f"{outcome} · {secs} s")
         lines.append(f"| {p.case} | " + " | ".join(cells) + " |")

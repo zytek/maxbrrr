@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+from go_timing import WATCHDOG, regression_result
 from grader import report, run
 
 # Synchronize through the channels. No sleep to guess when Forward started.
@@ -94,8 +95,11 @@ func TestBlockedOutput(t *testing.T) {
 def tests(files, *, original=False):
     # On the original worker run just the requested regression. The timeout
     # applies to the test binary, excluding the cold build and unrelated tests.
-    flags = ["-run=^TestRegression$", "-timeout=2s"] if original else ["-timeout=5s"]
+    flags = ["-run=^TestRegression$", f"-timeout={WATCHDOG}"] if original else ["-timeout=5s"]
     status, output = run(files, "go", "test", "-json", "-count=1", *flags, ".")
+    if original:
+        reason, _ = regression_result(status, output)
+        return status, {"TestRegression": "fail"} if reason == "failed" else {}
     outcomes = {}
     for line in output.splitlines():
         try:
@@ -104,14 +108,7 @@ def tests(files, *, original=False):
             continue
         if not isinstance(event, dict):
             continue
-        if original and str(event.get("Output", "")).startswith(("panic:", "fatal error:")):
-            # Go may report a failed test before printing a panic or a suite timeout.
-            return status, {}
         if isinstance(event.get("Test"), str):
-            if original and event.get("Action") == "fail":
-                elapsed = event.get("Elapsed")
-                if type(elapsed) not in (int, float) or not 0 <= elapsed <= 2:
-                    continue
             outcomes[event["Test"]] = event.get("Action")
     return status, outcomes
 
