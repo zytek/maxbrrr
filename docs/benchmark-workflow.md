@@ -115,3 +115,12 @@ and fresh launch evidence for each resolved mode, replay the same private
 bundle, and compare timeouts, thinking tokens, tools and strict outcomes.
 Evaluate off separately with its own reviewed sampler when the card changes
 sampling in that mode.
+
+Read probe results by dependency chain. A failed edit prevents the matching
+recall from being attempted. The headline denominator remains six planned
+steps. `probe_misses_v1` for newly recorded invalid replies separates missing
+or multiple calls, a wrong tool, invalid arguments, finish conditions and an
+incorrect value in a correctly shaped response. It retains only fixed labels.
+Earlier records without these diagnostics cannot identify the exact mistake.
+A verified launch can still have capability misses. A passed preflight
+cannot guarantee that a later request will reach the server.

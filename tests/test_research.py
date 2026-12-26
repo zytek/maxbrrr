@@ -147,3 +147,35 @@ def test_default_sweep_dispatches_native_levels_once(tmp_path, monkeypatch):
         )
         assert result.exit_code == 1 and sent == levels, result.output
         sent.clear()
+
+
+async def test_probe_shapes_keep_values_private_and_do_not_change_scoring(monkeypatch):
+    from spark_eval import workloads
+    from spark_eval.stream import Response
+
+    _, p = config.load_profile(ROOT, "flash-low", None, None)
+    sent = []
+
+    async def stream(http, url, payload, **kwargs):
+        sent.append(payload)
+        if len(sent) > 2:
+            args = '{"content":"private-generated-value"}' if len(sent) == 3 else '{"extra":1}'
+            name = "write_file"
+        else:
+            args = json.dumps({"path": f"src/{'ab'[len(sent) - 1]}.txt"})
+            name = "read_file"
+        return Response(
+            finish="tool_calls",
+            calls=[{"id": "id", "type": "function", "function": {"name": name, "arguments": args}}],
+        )
+
+    monkeypatch.setattr(workloads, "stream", stream)
+    data = {"model": p.model, "launch_id": "unit"}
+    async with config.client(1) as client:
+        await research.preflight(client, p, data)
+    assert data["probe_passes"] == 2 and len(sent) == 4
+    assert data["probe_results"].count("missing_prerequisite") == 2
+    assert data["probe_misses_v1"] == "edit-a wrong_value, edit-b arguments"
+    assert "private-generated-value" not in str(data)
+    assert workloads._probe_shape("edit-a", Response(finish="stop")) == "no_call"
+    assert workloads._probe_shape("resume-a", Response(finish="length")) == "length"

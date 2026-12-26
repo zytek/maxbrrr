@@ -108,6 +108,33 @@ def marker(key: str) -> str:
     return " ".join(f"{value:016d}")
 
 
+def _probe_shape(case: str, reply: Response) -> str:
+    """Describe the response schema without keeping generated strings or synthetic secrets."""
+    if reply.finish == "length":
+        return "length"
+    if case.startswith("resume-"):
+        return "unexpected_tool" if reply.calls else "text" if reply.finish == "stop" else "finish"
+    if not reply.calls:
+        return "no_call"
+    if len(reply.calls) > 1:
+        return "multiple_calls"
+    if reply.finish not in ("stop", "tool_calls"):
+        return "finish"
+    name, arg = ("read_file", "path") if case.startswith("read-") else ("write_file", "content")
+    try:
+        call = reply.calls[0]
+        if not call.get("id") or call.get("type") != "function":
+            return "envelope"
+        if call["function"]["name"] != name:
+            return "wrong_tool"
+        args = json.loads(call["function"]["arguments"], object_pairs_hook=_unique)
+        if not isinstance(args, dict) or set(args) != {arg} or not isinstance(args[arg], str):
+            return "arguments"
+        return "one_string"
+    except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
+        return "malformed"
+
+
 async def request(
     http: httpx.AsyncClient,
     p: Profile,
@@ -130,6 +157,15 @@ async def request(
             )
     except TimeoutError:
         result = Response(error="timeout", metrics={"elapsed_s": perf_counter() - start})
+    if not result.error and a.case in (
+        "read-a",
+        "read-b",
+        "edit-a",
+        "edit-b",
+        "resume-a",
+        "resume-b",
+    ):
+        a.outcomes["probe_shape_v1"] = _probe_shape(a.case, result)
     a.metrics = result.metrics
     a.finish = result.finish
     a.error = result.error

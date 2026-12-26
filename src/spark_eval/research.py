@@ -167,6 +167,14 @@ async def preflight(http, p, observed):
     await workloads.probe(probe, http, p, 90, lambda: None)
     observed["probe_passes"] = sum(a.status == "pass" for a in probe.attempts)
     observed["probe_results"] = ", ".join(f"{a.case} {a.error or a.status}" for a in probe.attempts)
+    misses = []
+    for a in probe.attempts:
+        if a.error == "invalid_response":
+            shape = a.outcomes.get("probe_shape_v1", "unknown")
+            reason = "wrong_value" if shape in ("one_string", "text") else shape
+            misses.append(f"{a.case} {reason}")
+    if misses:
+        observed["probe_misses_v1"] = ", ".join(misses)
     blocked = probe.conflicts or any(
         a.error == "session_leak" or (a.status == "error" and a.error != "missing_prerequisite")
         for a in probe.attempts

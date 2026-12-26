@@ -358,9 +358,17 @@ def report(r: Run) -> str:
             ]
         )
         if "probe_passes" in r.evidence:
+            probes = str(r.evidence.get("probe_results") or "")
+            skips = probes.count(" missing_prerequisite")
             out.append(
-                f"Preflight passed {r.evidence['probe_passes']}/6 outside the timer. {r.evidence.get('probe_results', '')}"
+                f"Preflight passed {r.evidence['probe_passes']}/6 outside the timer. {probes}"
             )
+            if skips:
+                out.append(
+                    f"Dependent steps skipped · {skips}. These are not additional model responses."
+                )
+            if detail := r.evidence.get("probe_misses_v1"):
+                out.append(f"Invalid replies · {detail}.")
     if pi and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
