@@ -1,0 +1,12 @@
+engine = "infernix"
+model = "qwen4"
+url = "http://127.0.0.1:9001/v1"
+review = "qwen4-infernix-82500f47"
+build = "82500f47316b383ca2175419c96b8d64bdb98427"
+weights = "a3907a25a16b38ba82c20ee1e9513c54e7789285"
+context = 262144
+speculation = "dflash2"
+cache = "on"
+reasoning = "high"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
