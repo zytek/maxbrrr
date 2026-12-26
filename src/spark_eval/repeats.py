@@ -11,7 +11,14 @@ from .domain import Attempt, Run
 
 app = typer.Typer(no_args_is_help=True)
 MAX_SEED = 2**31 - 1
-SUITES = (*tasks.SUITES, "task", "parallel-agent", "agent-probe", "sessions", *single.SUITES)
+SUITES = (
+    *tasks.SUITES,
+    "task",
+    "parallel-agent",
+    "agent-probe",
+    "sessions",
+    *single.SUITES,
+)
 
 
 @app.command()
@@ -49,6 +56,8 @@ def dimensions(r: Run):
         "observed.operator_captured_at",
         "observed.operator_source",
         "observed.client_peak",
+        "observed.input_digest",
+        "observed.launch_id",
     ):
         data.pop(k, None)
     return data
@@ -219,6 +228,13 @@ def render(groups: list[list[Run]], expected: int | None = None) -> str:
     ]
     if len(groups) == 2:
         a, b = groups
+        inputs = [[r.evidence.get("input_digest") for r in group] for group in groups]
+        if inputs[0] == inputs[1] and len(a) == n and all(inputs[0]):
+            out.append("Frozen inputs match by repeat position.")
+            if len(set(inputs[0])) != n:
+                out.append("Input bundles were reused across repeats.")
+        else:
+            out.append("Frozen input pairing is incomplete or unverified.")
         seeds = [[r.settings.get("seed") for r in group] for group in groups]
         if (
             seeds[0] == seeds[1]

@@ -112,7 +112,7 @@ async def run(
         a.fixture = digest(workloads.speed_request(a, "<fresh>"))
         save()
         result = await workloads.request(
-            http, p, a, workloads.speed_request(a, workloads.marker()), timeout
+            http, p, a, workloads.speed_request(a, workloads.marker(a.key)), timeout
         )
         workloads.score_speed(a, result)
         save()

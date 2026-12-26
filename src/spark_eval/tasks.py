@@ -233,7 +233,7 @@ async def agent(
         a.cache = "fresh"
         result = await run_pi(
             workspace,
-            f"Trial {marker()}.\n" + (task / "prompt.txt").read_text(),
+            f"Trial {marker(a.key)}.\n" + (task / "prompt.txt").read_text(),
             url=p.url,
             model=p.model,
             context=ctx,
@@ -250,6 +250,8 @@ async def agent(
         if a.metrics.get("cached_tokens") is None:
             a.flags.append("cache_unknown")
         a.request_hash = getattr(result, "request_hash", None)
+        if initial := getattr(result, "initial_request_hash", None):
+            a.outcomes["initial_request_hash"] = initial
         a.finish = getattr(result, "finish", None)
         if p.reasoning == "off" and (
             a.metrics.get("reasoning_tokens") or a.metrics.get("first_reasoning_s") is not None

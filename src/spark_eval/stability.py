@@ -32,7 +32,7 @@ async def stability(
         source = "short" if a.case == "cancel" else a.case
         template = a.model_copy(update={"case": source})
         a.fixture = digest(speed_request(template, "<fresh>"))
-        body = speed_request(template, marker())
+        body = speed_request(template, marker(a.key))
         a.status = "running"
         save()
         dispatched = perf_counter() - start

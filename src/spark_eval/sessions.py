@@ -1,11 +1,11 @@
 """Interleave real Pi sessions, including an unrelated turn before resumption."""
 
 import os
-import secrets
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+from . import replay
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .pi import record_error, run_pi
@@ -57,7 +57,7 @@ def plan(padding: int = 0):
 async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
     parent = root / ".local/tasks" / r.id
     parent.mkdir(parents=True, mode=0o700)
-    values = {s: secrets.token_hex(8) for s in ("a", "b")}
+    values = {s: replay.challenge("session-" + s, 8) for s in ("a", "b")}
     ready = set()
     for a in r.attempts:
         step, s = a.case.split("-")
@@ -76,7 +76,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         if step == "read":
             work.mkdir()
             (work / "release.txt").write_text(values[s] + "\n")
-            prompt = f"Trial {marker()}.\n" + prompt
+            prompt = f"Trial {marker(a.key)}.\n" + prompt
         result = await run_pi(
             work,
             prompt,
@@ -92,6 +92,8 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             forbidden=values["b" if s == "a" else "a"],
         )
         a.request_hash = result.request_hash
+        if initial := getattr(result, "initial_request_hash", None):
+            a.outcomes["initial_request_hash"] = initial
         a.finish = result.finish
         a.metrics = result.metrics
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")

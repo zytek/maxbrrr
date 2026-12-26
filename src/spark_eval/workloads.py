@@ -2,12 +2,12 @@
 
 import asyncio
 import json
-import secrets
 from collections.abc import Callable
 from time import perf_counter
 
 import httpx
 
+from . import replay
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .stream import Response, stream
@@ -103,8 +103,9 @@ def speed_request(a: Attempt, marker: str) -> dict:
     return req
 
 
-def marker() -> str:
-    return " ".join(str(secrets.randbelow(10)) for _ in range(16))
+def marker(key: str) -> str:
+    value = int(replay.challenge("marker-" + key, 16), 16) % 10**16
+    return " ".join(f"{value:016d}")
 
 
 async def request(
@@ -179,13 +180,13 @@ def cache_flags(a: Attempt):
 
 async def speed(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, save: Callable):
     run.warmup = Attempt(case="warmup", cap=32, cache="fresh")
-    shared = marker()
+    shared = marker("shared")
     start = None
     try:
         for a in [run.warmup, *run.attempts]:
             a.status = "running"
             a.fixture = digest(speed_request(a, "<fresh>"))
-            prefix = shared if a.case in ("analysis", "followup") else marker()
+            prefix = shared if a.case in ("analysis", "followup") else marker(a.key)
             save()
             if a is not run.warmup and start is None:
                 start = perf_counter()
@@ -213,7 +214,7 @@ def probe_plan() -> list[Attempt]:
 
 async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, save: Callable):
     sessions: dict[str, list] = {}
-    values = {s: secrets.token_hex(6) for s in ("a", "b")}
+    values = {s: replay.challenge("probe-" + s, 6) for s in ("a", "b")}
     paths = {s: f"src/{s}.txt" for s in values}
     for a in run.attempts:
         step, s = a.case.split("-")
@@ -222,7 +223,7 @@ async def probe(run: Run, http: httpx.AsyncClient, p: Profile, timeout: float, s
         value = values[s]
         expected = paths[s] if step == "read" else "release=" + value
         if step == "read":
-            prompt = f"Trial {marker()}. Repository contains src/a.txt and src/b.txt. Read the release code for module {s} using read_file exactly once."
+            prompt = f"Trial {marker(a.key)}. Repository contains src/a.txt and src/b.txt. Read the release code for module {s} using read_file exactly once."
         elif step == "edit":
             prompt = "Call write_file exactly once with content release=CODE replacing CODE with the exact code just read."
         else:

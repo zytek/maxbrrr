@@ -1,0 +1,292 @@
+"""Private, keyed input recipes. No endpoint, executable or arbitrary path comes from a recipe."""
+
+import asyncio
+import json
+import secrets
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Annotated, Literal
+
+import httpx
+import typer
+from pydantic import Field
+
+from .config import Profile
+from .domain import Label, Record, Run, digest
+
+
+class ReplayError(ValueError):
+    """Fixed diagnostics safe to print from the CLI."""
+
+
+class Curve(Record):
+    lines: int = Field(strict=True, gt=0, le=52429)
+    calibration: Literal["tokenized_prefix", "estimated_prefix"]
+
+
+class Bundle(Record):
+    version: Literal[1] = 1
+    entropy: str = Field(pattern=r"^[a-f0-9]{64}$")
+    contract: str = Field(pattern=r"^[a-f0-9]{64}$")
+    curves: dict[Label, Curve] = Field(default_factory=dict)
+
+
+_active: ContextVar[Bundle | None] = ContextVar("input_bundle", default=None)
+
+
+@contextmanager
+def _activate(bundle: Bundle):
+    token = _active.set(bundle)
+    try:
+        yield
+    finally:
+        _active.reset(token)
+
+
+def challenge(key: str, size: int) -> str:
+    """Different keys are independent of worker ordering. Never use for verifier nonces."""
+    bundle = _active.get()
+    if bundle is None:
+        return secrets.token_hex(size)
+    return digest([bundle.version, bundle.entropy, key, size])[: 2 * size]
+
+
+def curve(key: str) -> Curve | None:
+    bundle = _active.get()
+    return bundle.curves.get(key) if bundle else None
+
+
+def _contract(run: Run) -> str:
+    # Freeze the user-controlled work. Runtime settings such as the model, reasoning level
+    # and sampler stay visible in comparisons and can differ between paired deployments.
+    jobs = []
+    if run.protocol != "stability-v1":
+        for a in run.attempts:
+            jobs.append((a.key, a.fixture, a.cache, a.target, a.cap))
+    keys = (
+        "timeout_s",
+        "concurrency",
+        "timing",
+        "usage",
+        "bridge",
+        "tools",
+        "limit",
+        "padding_k",
+        "compact_at",
+        "budget_s",
+        "grader",
+        "sizes_tokens",
+        "purpose",
+    )
+    return digest([run.protocol, jobs, {k: run.settings.get(k) for k in keys}])
+
+
+def _path(root: Path, run: Run) -> Path:
+    from .history import valid_id
+
+    folder = root / ".local" / "replay"
+    path = folder / (valid_id(run.id) + ".json")
+    if any(p.is_symlink() for p in (folder.parent, folder, path)):
+        raise ReplayError("Refusing linked replay input.")
+    return path
+
+
+def load(root: Path, source: Run) -> Bundle:
+    expected = source.evidence.get("input_digest")
+    if not expected:
+        raise ReplayError("No frozen inputs for this run. Use a fresh run with --parent instead.")
+    path = _path(root, source)
+    try:
+        if not path.is_file() or path.stat().st_size > 2**20:
+            raise OSError
+        raw = path.read_bytes()
+        bundle = Bundle.model_validate_json(raw)
+        if raw != bundle.model_dump_json().encode() or digest(bundle.model_dump()) != expected:
+            raise ValueError
+        return bundle
+    except (ValueError, OSError) as exc:
+        raise ReplayError("Missing or altered replay bundle. Restore the original copy.") from exc
+
+
+async def prepare(
+    root: Path, run: Run, inputs: str | None, http: httpx.AsyncClient, profile: Profile
+):
+    """Freeze once before timed dispatch, including tokenizer-dependent filler lengths."""
+    from . import history, single
+
+    contract = _contract(run)
+    if inputs:
+        if run.parent and run.parent != inputs:
+            raise ReplayError("A replay must link to its input source.")
+        source = history.read(root, inputs)
+        bundle = load(root, source)
+        if contract != bundle.contract:
+            raise ReplayError("Workload, fixture, grading or limits changed. Use a fresh series.")
+        run.parent = inputs
+    else:
+        bundle = Bundle(entropy=secrets.token_hex(32), contract=contract)
+        if run.protocol == "context-curve-v1":
+            with _activate(bundle):
+                for a in run.attempts:
+                    if a.target and a.cache == "fresh":
+                        prefix, calibration = await single.calibrate(
+                            http, profile, a.target, key=a.key
+                        )
+                        bundle.curves[a.key] = Curve.model_validate(
+                            {"lines": prefix.count("def transform_"), "calibration": calibration}
+                        )
+    if run.protocol == "context-curve-v1":
+        expected = {a.key: a.target for a in run.attempts if a.target and a.cache == "fresh"}
+        if bundle.curves.keys() != expected.keys() or any(
+            row.lines > (expected[key] or 0) // 5 for key, row in bundle.curves.items()
+        ):
+            raise ReplayError("Invalid frozen context sizes.")
+        run.settings["curve_calibration"] = "before-timing-v1"
+    path = _path(root, run)
+    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    history.atomic(path, bundle.model_dump_json(), create=True)
+    run.evidence["input_digest"] = digest(bundle.model_dump())
+    return _activate(bundle)
+
+
+def _options(root: Path, source: Run, bundle: Bundle):
+    """Reconstruct the initial plan from the trusted local workload, even on dry run."""
+    from . import parallel, repeats, sessions, single, tasks, workloads
+
+    suite = source.protocol.removesuffix("-v1")
+    if source.protocol != suite + "-v1" or suite not in {
+        *repeats.SUITES,
+        "speed",
+        "stability",
+        *parallel.SUITES,
+    }:
+        raise ReplayError("Unsupported replay protocol.")
+    settings = source.settings
+    args = ["run", suite]
+    trials = max((a.trial for a in source.attempts), default=1)
+    if not 1 <= trials <= 20:
+        raise ReplayError("Invalid trial count.")
+    if suite in tasks.SUITES or suite == "task":
+        case = source.attempts[0].case if suite == "task" else None
+        if case:
+            args.append(case)
+        plan = tasks.select(root, suite, case, trials)
+        args.extend(["--trials", str(trials)])
+    elif suite in single.SUITES:
+        limit = int(str(settings["limit"]))
+        sizes = None
+        if suite == "context-curve":
+            sizes = ",".join(v + "t" for v in str(settings["sizes_tokens"]).split(","))
+            args.extend(["--sizes", sizes])
+        plan = single.plan(suite, trials, limit, sizes)
+        args.extend(["--limit", str(limit), "--trials", str(trials)])
+    elif suite in parallel.SUITES:
+        width = int(str(settings["concurrency"]))
+        if width not in (1, 2, 4, 8):
+            raise ReplayError("Invalid concurrency.")
+        plan = parallel.plan(root, suite, width)
+        args.extend(["--concurrency", str(width)])
+    elif suite == "sessions":
+        padding = int(str(settings.get("padding_k", 0)))
+        plan = sessions.plan(padding)
+        args.extend(["--padding", str(padding)])
+        if settings.get("compact_at"):
+            args.extend(["--compact-at", str(settings["compact_at"])])
+    elif suite == "stability":
+        plan = []
+        args.extend(["--seconds", str(settings["budget_s"])])
+    elif suite == "speed":
+        plan = workloads.speed_plan()
+    elif suite == "agent-probe":
+        plan = workloads.probe_plan()
+    else:
+        raise ReplayError("Unsupported suite for replay.")
+    if _contract(source.model_copy(update={"attempts": plan})) != bundle.contract:
+        raise ReplayError("Source inputs no longer match current suite. Restore pinned fixtures.")
+    if suite in repeats.SUITES:
+        if settings.get("seed") is None:
+            args.append("--unseeded")
+        else:
+            args.extend(["--seed", str(settings["seed"])])
+    if settings.get("purpose") == "validation":
+        args.append("--smoke")
+    args.extend(["--timeout", str(settings["timeout_s"]), "--inputs", source.id])
+    return args
+
+
+def command(
+    ctx: typer.Context,
+    source: str,
+    profile: Annotated[str | None, typer.Option("-p", "--profile")] = None,
+    runner: str = "local",
+    target: str | None = None,
+    harness: str | None = None,
+    change: str = "replay",
+    dry_run: bool = False,
+    telemetry: bool = False,
+    server_spec: Path | None = None,
+    evidence: Path | None = None,
+):
+    """Replay frozen benchmark inputs at an explicit destination or parse an SSE recording."""
+    from . import cli, config, history, recording
+
+    if source.endswith(".json") or "/" in source:
+        try:
+            typer.echo(json.dumps(asyncio.run(recording.replay(Path(source)))))
+            return
+        except (ValueError, TypeError, KeyError, OSError):
+            cli.fail("Recording unreadable or parser behavior changed.")
+    try:
+        old = history.read(ctx.obj, source)
+        bundle = load(ctx.obj, old)
+        args = _options(ctx.obj, old, bundle)
+        if profile:
+            _, candidate = config.load_profile(ctx.obj, profile, None, None)
+            changed = {"engine": candidate.engine, "model": candidate.model}
+            changed.update(
+                config.settings(
+                    candidate,
+                    old.settings.get("sampling") == "greedy",
+                    float(str(old.settings["timeout_s"])),
+                )
+            )
+            before = {**old.settings, "engine": old.engine, "model": old.model}
+            keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])
+            typer.echo("Declared changes: " + (", ".join(keys) or "none detected"))
+        typer.echo(
+            f"Verified recipe {old.evidence['input_digest']} · {old.protocol} · {len(old.attempts)} source attempts"
+        )
+        typer.echo(
+            "Replay controls task inputs only. Verify actual requests, cache and launch evidence."
+        )
+        if dry_run:
+            return
+        if not profile:
+            cli.fail("Choose a destination with --profile.")
+        else:
+            args.extend(["--profile", profile, "--runner", runner, "--change", change])
+        for option, value in (
+            ("--target", target),
+            ("--harness", harness or old.settings.get("harness")),
+            ("--server-spec", server_spec),
+            ("--evidence", evidence),
+        ):
+            if value is not None:
+                args.extend([option, str(value)])
+        if telemetry or old.settings.get("telemetry"):
+            args.append("--telemetry")
+    except ReplayError as exc:
+        cli.fail(str(exc))
+        return
+    except (ValueError, TypeError, IndexError, KeyError, OSError):
+        cli.fail("Invalid or missing replay source, fixture or destination.")
+        return
+
+    # Go through the ordinary parsed run command, including target and runner safeguards.
+    code = typer.main.get_command(cli.app).main(
+        args=["--root", str(ctx.obj), *args],
+        standalone_mode=False,
+    )
+    if code:
+        raise typer.Exit(code)

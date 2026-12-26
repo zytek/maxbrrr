@@ -79,7 +79,7 @@ async def record(root: Path, profile: str, kind: str) -> Path:
         client.event_hooks["response"].append(hook)
         client.headers["accept-encoding"] = "identity"
         a = Attempt(case="tool" if kind == "tool" else "short", target=512, cap=256)
-        body = speed_request(a, marker())
+        body = speed_request(a, marker(a.key))
         body.update(model=p.model, stream=True, stream_options={"include_usage": True})
         if kind == "reasoning":
             kwargs: dict = {"enable_thinking": True}

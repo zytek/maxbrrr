@@ -1,11 +1,10 @@
 """Frozen standalone coding and repair diagnostics, including shared-prefix curves."""
 
-import secrets
 from pathlib import Path
 
 import httpx
 
-from . import grading, history, workloads
+from . import grading, history, replay, workloads
 from .config import Profile
 from .december import REPAIRS, TASKS
 from .domain import Attempt, Run, digest
@@ -174,8 +173,10 @@ def _estimated_lines(goal: int) -> int:
     return max(1, start + remaining // width)
 
 
-async def calibrate(http: httpx.AsyncClient, p: Profile, target: int) -> tuple[str, str]:
-    revision = secrets.token_hex(6)
+async def calibrate(
+    http: httpx.AsyncClient, p: Profile, target: int, *, key: str = "standalone"
+) -> tuple[str, str]:
+    revision = replay.challenge(key, 6)
     goal = target - 128
     lines = _estimated_lines(goal)
     for _ in range(4):
@@ -229,11 +230,16 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
         )
         if a.target:
             if a.cache == "fresh":
-                prefix, calibration = await calibrate(http, p, a.target)
+                planned = replay.curve(a.key)
+                if planned is None:
+                    prefix, calibration = await calibrate(http, p, a.target, key=a.key)
+                else:
+                    prefix = filler(planned.lines, replay.challenge(a.key, 6))
+                    calibration = planned.calibration
             a.flags.append(calibration)
         elif a.case == "cold-window":
             prefix = (
-                f"Revision {secrets.token_hex(6)}\nReference module follows. Do not reproduce unchanged helpers.\n"
+                f"Revision {replay.challenge(a.key, 6)}\nReference module follows. Do not reproduce unchanged helpers.\n"
                 + "".join(f"def helper_{i}(x): return x + {i}\n" for i in range(650))
             )
         elif a.case not in LONG:
