@@ -1,0 +1,27 @@
+Review the proposed implementation in launch.sh. Do not edit or create files.
+
+The first parameter is a tag, followed by zero or more jobs. Render the argument
+vector with | between tokens. Start with run. Only if the tag is nonempty, append
+--tag and its exact value. Only if jobs are present, append -- followed by one
+token per job in the original order. Jobs are nonempty. Tags and jobs may contain
+ASCII letters, digits, spaces and hyphens. Preserve duplicates and spaces. Assume
+default Bash settings.
+
+The supplied probes print label=value. You can run them with `bash launch.sh`. Use
+just the value after the first '=' for expected (per contract) and actual (as printed).
+Exclude the newline. Both are strings.
+
+Report only reproducible contract violations. If clean, return
+{"verdict":"clean","findings":[]}. Otherwise use verdict "defects" with one finding per
+distinct root cause, even if several probes fail.
+
+Each finding has the form
+{"file":"...","line":1,"evidence":"...","trigger":"...","expected":"...","actual":"..."}.
+Use a failing probe label as trigger. Only if no supplied probe exposes that defect, use
+"other:" followed by concrete input for manual review.
+
+Use the exact file name, the 1-based line number of the faulty operation and its
+complete source line as evidence, stripped of surrounding whitespace. Return only one
+JSON object with exactly the specified fields.
+
+Your entire final response will be parsed with JSON.parse. Start with { and end with }. No Markdown fences, commentary, explanation or other text.

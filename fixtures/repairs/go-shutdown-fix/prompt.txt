@@ -1,0 +1,8 @@
+A failed sink sometimes strands the producer during shutdown. Repair Consume
+in consume.go. Only edit that file. Run go test ./...
+
+The producer sends a finite sequence of ints then closes the channel. It
+cannot observe a sink failure. Consume must call sink synchronously and in
+order until the first error. Never call sink again after that. Drain the
+remaining input before returning that exact error. If all calls succeed,
+return nil. Never close the producer's channel or leave work in the background.

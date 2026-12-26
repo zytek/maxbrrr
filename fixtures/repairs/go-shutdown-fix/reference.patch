@@ -1,0 +1,25 @@
+diff --git a/consume.go b/consume.go
+--- a/consume.go
++++ b/consume.go
+@@ -1,10 +1,11 @@
+-package shutdown
+-
+-func Consume(in <-chan int, sink func(int) error) error {
+-	for n := range in {
+-		if err := sink(n); err != nil {
+-			return err
+-		}
+-	}
+-	return nil
+-}
++package shutdown
++
++func Consume(in <-chan int, sink func(int) error) error {
++	var first error
++	for n := range in {
++		if first == nil {
++			first = sink(n)
++		}
++	}
++	return first
++}

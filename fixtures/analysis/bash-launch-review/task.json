@@ -1,0 +1,14 @@
+{
+  "language": "bash",
+  "kind": "review",
+  "editable": [],
+  "file": "launch.sh",
+  "probes": {
+    "empty": {"expected": "run|--|night shift", "actual": "run|--|night shift"},
+    "idle": {"expected": "run", "actual": "run"},
+    "mirror": {"expected": "run|--tag|prod|--|echo|echo", "actual": "run|--tag|prod|--|echo echo", "defect": "merge"},
+    "label": {"expected": "run|--tag|a b|--|report", "actual": "run|--tag|ab|--|report", "defect": "tag"},
+    "pair": {"expected": "run|--|one job|-x", "actual": "run|--|one job -x", "defect": "merge"}
+  },
+  "defects": {"merge": [12], "tag": [9]}
+}

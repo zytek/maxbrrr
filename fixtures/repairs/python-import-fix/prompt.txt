@@ -1,0 +1,13 @@
+A failed stock import left partially updated quantities and outgoing audit
+entries. Fix apply_batch in catalog.py. Edit only that file.
+
+rows is a single-pass iterable of (SKU, quantity) tuples. SKU is always a
+nonempty string. A quantity must be a nonnegative Python int, excluding bool.
+On the first invalid quantity, raise ValueError with message "row N" where N
+is the one-based row number. Stop reading then. On failure leave the original
+stock dict and audit list exactly unchanged.
+
+On success apply rows in order to the supplied dict, append a (SKU, quantity)
+tuple to the supplied list per input row, and return the count of rows.
+Preserve existing unrelated data. Repeated SKUs are valid and last update
+wins. Do not write to stdout. Run python3 -m unittest.

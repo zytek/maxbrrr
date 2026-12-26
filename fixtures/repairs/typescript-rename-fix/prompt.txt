@@ -1,0 +1,10 @@
+Migrate the public formatId helper in keys.ts to the name routeKey. Keep
+formatId as an export of the exact same function object for compatibility.
+For every string input, preserve the current behavior of trimming outer
+whitespace and lowercasing the result. Keep the TypeScript string signature.
+
+Migrate every consumer in routes.ts to call the new export. That module
+must keep working if the old alias is removed from keys.ts later. Keep
+the existing route formats and all other exports unchanged, including the
+literal formatId: prefix in the log protocol. Edit only keys.ts and routes.ts.
+Run node test_routes.ts.

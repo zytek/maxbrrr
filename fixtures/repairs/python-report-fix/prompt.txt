@@ -1,0 +1,13 @@
+Users report that a sorted queue export becomes incorrect with larger inputs.
+Reproduce the problem and fix report.py. Only edit that file.
+
+python3 report.py SIZE consumes JSON lines from stdin. Each line contains
+an integer rank and a string id. SIZE is a positive integer. Write the id of
+every input record followed by a newline in ascending numeric rank order,
+preserving original input order among ties. IDs may repeat and may contain
+spaces and punctuation but never a newline. Empty input prints nothing.
+
+Keep the existing pages(stream, size) generator usable separately with
+single-pass streams. It must yield consecutive lists of up to size original
+lines, full except possibly the last, with no empty pages. It must read only
+the lines of the requested pages. Run python3 -m unittest.

@@ -1,0 +1,5 @@
+{
+  "language": "python",
+  "editable": ["report.py"],
+  "checks": ["existing_tests", "multiple_pages", "cross_page_order", "stable_ties", "single_page", "empty_file"]
+}

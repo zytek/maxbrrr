@@ -1,0 +1,5 @@
+{
+  "language": "python",
+  "editable": ["catalog.py"],
+  "checks": ["existing_tests", "late_error", "invalid_first", "mixed_updates", "invalid_numbers", "empty"]
+}

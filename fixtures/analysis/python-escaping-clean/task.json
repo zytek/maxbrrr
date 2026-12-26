@@ -1,0 +1,14 @@
+{
+  "language": "python",
+  "kind": "clean",
+  "editable": [],
+  "file": "fields.py",
+  "probes": {
+    "quoted": {"expected": "a,b|c", "actual": "a,b|c"},
+    "even": {"expected": "x\\|y", "actual": "x\\|y"},
+    "odd": {"expected": "x\\,y", "actual": "x\\,y"},
+    "edge": {"expected": "|q||z\\", "actual": "|q||z\\"},
+    "word": {"expected": "ab|", "actual": "ab|"}
+  },
+  "defects": {}
+}

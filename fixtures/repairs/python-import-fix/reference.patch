@@ -1,0 +1,21 @@
+diff --git a/catalog.py b/catalog.py
+--- a/catalog.py
++++ b/catalog.py
+@@ -1,9 +1,9 @@
+ def apply_batch(stock, audit, rows):
+-    count = 0
+-    for sku, quantity in rows:
+-        count += 1
+-        if not isinstance(quantity, int) or quantity < 0:
+-            raise ValueError(f"row {count}")
+-        stock[sku] = quantity
+-        audit.append((sku, quantity))
+-    return count
++    pending = []
++    for index, (sku, quantity) in enumerate(rows, 1):
++        if type(quantity) is not int or quantity < 0:
++            raise ValueError(f"row {index}")
++        pending.append((sku, quantity))
++    stock.update(pending)
++    audit.extend(pending)
++    return len(pending)

@@ -1,0 +1,5 @@
+{
+  "language": "typescript",
+  "editable": ["keys.ts", "routes.ts"],
+  "checks": ["existing_tests", "new_api", "same_alias", "migrated_consumers", "literal_keys"]
+}

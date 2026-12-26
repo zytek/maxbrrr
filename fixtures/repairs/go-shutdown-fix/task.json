@@ -1,0 +1,5 @@
+{
+  "language": "go",
+  "editable": ["consume.go"],
+  "checks": ["existing_tests", "blocked_producer", "first_error", "suite_exit"]
+}
