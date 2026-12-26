@@ -7,6 +7,7 @@ import stat
 from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from . import replay, tasks
 from .config import Profile
@@ -32,7 +33,7 @@ def plan(root: Path) -> list[Attempt]:
     ]
     if any(f.is_symlink() or not f.is_file() for f in files):
         raise ValueError("Invalid journey fixture")
-    fixture = digest([STAGES, [(f.name, f.read_bytes().decode()) for f in files]])
+    fixture = digest(["pi-history-v2", STAGES, [(f.name, f.read_bytes().decode()) for f in files]])
     return [
         Attempt(
             case="queue-" + stage,
@@ -43,22 +44,64 @@ def plan(root: Path) -> list[Attempt]:
     ]
 
 
-def _snapshot(work: Path) -> tuple[str | None, bool, bool]:
+History = tuple[str, bytes, str]
+
+
+def _advance(work: Path, prompt: str, previous: History | None) -> History | None:
+    """Check that the pinned Pi session appended the current turn to its previous leaf."""
+    folder = work / ".sessions"
+    if folder.is_symlink() or not folder.is_dir():
+        return None
+    try:
+        (path,) = folder.glob("*.jsonl")
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 16 * 1024**2:
+            return None
+        name, prefix, leaf = previous or (path.name, b"", None)
+        data = path.read_bytes()
+        if path.name != name or not data.startswith(prefix) or not data.endswith(b"\n"):
+            return None
+        rows = iter(data[len(prefix) :].splitlines())
+        if not previous:
+            header = json.loads(next(rows), object_pairs_hook=_unique)
+            if (
+                not isinstance(header, dict)
+                or header.get("type") != "session"
+                or header.get("id") != "controlled"
+            ):
+                return None
+        seen_prompt = answered = False
+        for line in rows:
+            entry = json.loads(line, object_pairs_hook=_unique)
+            if not isinstance(entry, dict) or entry.get("parentId") != leaf:
+                return None
+            leaf = entry.get("id")
+            if not isinstance(leaf, str) or not leaf:
+                return None
+            if entry.get("type") != "message":
+                continue
+            msg = entry.get("message")
+            if not isinstance(msg, dict):
+                return None
+            if msg.get("role") == "user":
+                if seen_prompt or msg.get("content") != [{"type": "text", "text": prompt.strip()}]:
+                    return None
+                seen_prompt = True
+            elif msg.get("role") == "assistant" and seen_prompt:
+                answered = True
+        return (name, data, leaf) if answered and isinstance(leaf, str) else None
+    except (OSError, ValueError, RecursionError, StopIteration):
+        return None
+
+
+def _snapshot(work: Path) -> tuple[str | None, bool]:
     """The sandbox exports bounded regular trees. Transfer only one flat file to grading."""
     scope = True
-    session = False
     source = None
     for f in work.iterdir():
         info = f.lstat()
-        if stat.S_ISDIR(info.st_mode):
-            if f.name == ".sessions":
-                session = any(
-                    p.is_file() and not p.is_symlink() and p.stat().st_size
-                    for p in f.rglob("*.jsonl")
-                )
-                continue
-            if f.name == "__pycache__":
-                continue
+        if stat.S_ISDIR(info.st_mode) and f.name in (".sessions", "__pycache__"):
+            continue
         if not (
             f.name == "jobs.py"
             and stat.S_ISREG(info.st_mode)
@@ -71,7 +114,7 @@ def _snapshot(work: Path) -> tuple[str | None, bool, bool]:
             source = f.read_bytes().decode()
         except UnicodeError:
             scope = False
-    return source, scope and source is not None, session
+    return source, scope and source is not None
 
 
 def _handoff(text: str, tag: str) -> dict[str, bool]:
@@ -121,6 +164,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
     tag = replay.challenge("queue-release", 8)
     ctx = r.evidence.get("context") or p.context
     previous: dict[str, bool] = {}
+    session = None
     blocked = False
     for i, (step, a) in enumerate(zip(STAGES, r.attempts, strict=True), 1):
         if blocked or type(ctx) is not int:
@@ -132,6 +176,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         a.status = "running"
         a.cap = min(16384, ctx // 4)
         save()
+        start = perf_counter()
         private = parent / a.key
         private.mkdir()
         prompt = (src / f"{step}.txt").read_text()
@@ -164,7 +209,11 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
         (private / "trace").write_bytes(result.trace)
         (private / "answer.txt").write_text(result.text)
         a.answer_hash = digest(result.text)
-        code, scope, session = _snapshot(work)
+        code, scope = _snapshot(work)
+        session = _advance(work, prompt, session)
+        a.outcomes["history_v2"] = (
+            ("appended" if i > 1 else "created") if session else "missing_or_invalid"
+        )
         a.checks["edit_scope"] = scope
         a.checks["no_embedded_tag"] = tag not in (code or "")
         a.outcomes["stage"] = result.error or "completed"
@@ -186,5 +235,6 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             if not result.error:
                 a.status, a.error = "error", "history_missing"
         # Ordinary wrong answers are recoverable. Never substitute a fresh conversation.
+        a.metrics["validated_s"] = perf_counter() - start
         blocked = not session or code is None or a.status == "error" or bool(result.error)
         save()

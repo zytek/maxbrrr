@@ -30,6 +30,24 @@ def example(root):
     )
 
 
+def append_turn(work, prompt):
+    path = work / ".sessions/test.jsonl"
+    path.parent.mkdir(exist_ok=True)
+    rows = path.read_text().splitlines() if path.exists() else []
+    leaf = json.loads(rows[-1])["id"] if rows else None
+    with path.open("a") as out:
+        if not rows:
+            print(json.dumps({"type": "session", "id": "controlled"}), file=out)
+        for role, text in (("user", prompt.strip()), ("assistant", "ack")):
+            key = f"{role}-{len(rows)}"
+            msg = {"role": role, "content": [{"type": "text", "text": text}]}
+            print(
+                json.dumps({"type": "message", "id": key, "parentId": leaf, "message": msg}),
+                file=out,
+            )
+            leaf = key
+
+
 async def test_cumulative_no_hidden_feedback(tmp_path, monkeypatch):
     r = example(tmp_path)
     prompts = []
@@ -44,8 +62,7 @@ async def test_cumulative_no_hidden_feedback(tmp_path, monkeypatch):
             assert (work / "jobs.py").read_text() == str(len(prompts))
         else:
             tag = re.search("[0-9a-f]{16}", prompt)[0]
-            (work / ".sessions").mkdir()
-            (work / ".sessions/test.jsonl").write_text("{}")
+        append_turn(work, prompt)
         prompts.append(prompt)
         (work / "jobs.py").write_text(str(len(prompts)))
         text = json.dumps(
@@ -69,6 +86,7 @@ async def test_cumulative_no_hidden_feedback(tmp_path, monkeypatch):
         "regressed",
         "recovered",
     ]
+    assert all(a.metrics["validated_s"] > 0 for a in r.attempts)
     assert tag and tag not in r.model_dump_json()
     assert len(prompts) == 4 and r.attempts[-1].checks["instruction"]
     assert "All stages passed 0/1 · Final code passed 1/1" in repeats.render([[r]])
@@ -83,8 +101,7 @@ async def test_grade_safe_snapshot_on_interruption(tmp_path, monkeypatch, outcom
 
     async def simulate(work, prompt, **options):
         if outcome != "history_missing":
-            (work / ".sessions").mkdir()
-            (work / ".sessions/test.jsonl").write_text("{}")
+            append_turn(work, prompt)
         if outcome == "invalid_snapshot":
             (work / "jobs.py").unlink()
             (work / "jobs.py").symlink_to(tmp_path / "outside")
@@ -101,6 +118,34 @@ async def test_grade_safe_snapshot_on_interruption(tmp_path, monkeypatch, outcom
     assert first.error == outcome and first.status != "pass"
     assert first.outcomes["snapshot"] == ("fail" if outcome == "invalid_snapshot" else "pass")
     assert all(a.error == "missing_prerequisite" for a in blocked)
+
+
+@pytest.mark.parametrize("damage", ["empty_object", "stale", "changed", "wrong_prompt"])
+async def test_invalid_history_blocks_later_stages(tmp_path, monkeypatch, damage):
+    r = example(tmp_path)
+
+    async def simulate(work, prompt, **kwargs):
+        path = work / ".sessions/test.jsonl"
+        if not path.exists():
+            append_turn(work, prompt)
+        elif damage == "empty_object":
+            path.write_text("{}\n")
+        elif damage == "changed":
+            path.write_text(path.read_text().replace("ack", "other"))
+            append_turn(work, prompt)
+        elif damage == "wrong_prompt":
+            append_turn(work, "unrelated")
+        return PiResult(None, {}, "ack", b"")
+
+    async def grade(src, a, private, i, code):
+        a.status = "pass"
+
+    monkeypatch.setattr(journey, "run_pi", simulate)
+    monkeypatch.setattr(journey, "_grade", grade)
+    await journey.run(tmp_path, r, P, 20, lambda: None)
+    assert r.attempts[0].status == "pass"
+    assert r.attempts[1].error == "history_missing"
+    assert all(a.error == "missing_prerequisite" for a in r.attempts[2:])
 
 
 REFERENCE = r"""
@@ -147,3 +192,54 @@ async def test_queue_verifier_in_sandbox(tmp_path):
         assert a.status == expected, (a, (tmp_path / "grader.log").read_bytes())
         assert a.checks["compatibility"]
         assert a.checks["streaming"] == (expected == "pass")
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="requires the isolated Pi runner")
+async def test_real_pi_session_history(tmp_path):
+    import asyncio
+
+    requests = []
+
+    async def handle(reader, writer):
+        head = await reader.readuntil(b"\r\n\r\n")
+        n = int(head.lower().split(b"content-length: ")[1].split(b"\r")[0])
+        body = json.loads(await reader.readexactly(n))
+        requests.append(body["messages"])
+        writer.write(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+        )
+        for chunk in [
+            {"choices": [{"index": 0, "delta": {"role": "assistant"}}]},
+            {"choices": [{"index": 0, "delta": {"content": "acknowledged"}}]},
+            {"choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+            {
+                "choices": [],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 9, "total_tokens": 21},
+            },
+        ]:
+            writer.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
+        writer.write(b"data: [DONE]\n\n")
+        await writer.drain()
+        writer.close()
+
+    async with await asyncio.start_server(handle, "127.0.0.1", 0) as server:
+        url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1"
+        history = None
+        for prompt in ("first prompt\n", "second prompt\n"):
+            result = await journey.run_pi(
+                tmp_path,
+                prompt,
+                url=url,
+                model="stub",
+                context=131072,
+                reasoning="off",
+                timeout=15,
+                persist=True,
+            )
+            assert not result.error, result
+            history = journey._advance(tmp_path, prompt, history)
+            assert history
+    assert len(requests) == 2
+    assert [m["role"] for m in requests[1][-3:]] == ["user", "assistant", "user"]
+    assert requests[1][-3]["content"] == requests[0][-1]["content"]
+    assert "first prompt" in str(requests[1][-3]["content"])
