@@ -42,3 +42,19 @@ This synthetic example illustrates one direct request. Substitute actual run, la
 - Use per-request token counts, never cumulative counters. Omit unknown metrics. One missing request invalidates whole-run request totals. One missing counter suppresses its total. Draft acceptance divides summed accepted tokens by summed drafted tokens and stays unknown for a zero denominator. Observed thinking budgets are checked against launch evidence. Never infer a forced close from an answer's length.
 
 The [offline tests](../tests/test_sidecar.py) include a two-request Pi example, launch mismatch, clock uncertainty, changed storage, guard stop and missing evidence.
+
+## Inspect an Infernix journal window
+
+Use this offline diagnostic when the engine reports token counts but omits request body hashes. Capture the same service unit's full journal with `journalctl --user -u UNIT -o cat --no-pager` twice, once immediately before preflight and once after the last Pi response. Keep both snapshots private. Use a single idle launch with one client. Confirm launch identity separately.
+
+```sh
+uv run spark-eval sidecar infernix RUN_ID .local/operator/before.log .local/operator/after.log
+```
+
+The `infernix-journal-v1` report supports completed sequential `screen-v1` Pi runs with thinking enabled. The opening file must be a byte-for-byte prefix of the closing file. Request IDs must be contiguous and all starts and completions must alternate. The first six streaming probes have a 2,048 output cap and 1,536 thinking budget. The diagnostic checks and excludes them. It checks each remaining request's mapped effort, output cap and thinking budget against the run. It groups by Pi bridge request count in screen order and requires exact prompt, cache and output token totals for each task. Missing probes, overlapping requests, unmatched counters or unsupported logs give exit 2. A grading failure can still have complete service coverage.
+
+- `engine_thinking` counts model thinking separately from Pi's `pi_reasoning` and the engine's injected `control_tokens`. A `budget_hits` event means model thinking reached the per-response budget. Only explicit engine loop markers count toward `loops_concluded` or `loops_stopped`. A controlled response can occur without a loop.
+- `controlled_response_s` and `loop_response_s` sum the full engine durations of affected requests. They can overlap and include useful generation time. `first_ttft_s` is the first request's engine time to first token. `median_decode_tps` gives each request equal weight.
+- `mixed_acceptance` divides summed accepted tokens by summed proposals across reported speculation strategies. The engine can combine n-grams with another drafter, so this fraction cannot isolate that drafter. Missing observations or a zero denominator yield null.
+
+Exit 0 indicates consistent order and counters only. A different launch with matching counts can look identical. This command prints JSON, leaves run history untouched and creates no service sidecar. Use the request-bound import above for attribution and promotion checks.

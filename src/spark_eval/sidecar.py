@@ -11,10 +11,11 @@ from typing import Annotated, Literal
 import typer
 from pydantic import ConfigDict, Field
 
-from . import history
+from . import history, infernix_log
 from .domain import Label, Record, Run, digest
 
 app = typer.Typer(no_args_is_help=True, help="Import and inspect private service observations.")
+app.command("infernix")(infernix_log.command)
 SHA = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Count = Annotated[int, Field(ge=0, le=2**63 - 1)]
 
