@@ -39,6 +39,7 @@ class PiResult:
     trace: bytes
     request_hash: str | None = None
     finish: str | None = None
+    initial_request_hash: str | None = None
 
 
 class _RequestLimit(Exception):
@@ -499,7 +500,9 @@ def _summarize(
                 metrics[key] = None
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
-    return PiResult(error, metrics, answer, trace, request_hash, finish)
+    return PiResult(
+        error, metrics, answer, trace, request_hash, finish, sent[0].hex() if sent else None
+    )
 
 
 async def run_pi(
