@@ -10,7 +10,14 @@ from pathlib import Path
 from .analysis_tasks import _Review, _unique
 from .domain import Run, digest
 
-VARIANTS = ("stock", "numbered", "schema")
+VARIANTS = ("stock", "numbered", "schema", "example")
+_EXAMPLE = (
+    "\n\nExamples of complete JSON responses for an unrelated file. Use only evidence "
+    'from your own review.\n{"verdict":"clean","findings":[]}\n'
+    '{"verdict":"defects","findings":[{"file":"sample.txt","line":2,'
+    '"evidence":"return 7","trigger":"sample","expected":"8","actual":"7"}]}'
+)
+
 _current = ContextVar("harness", default="stock")
 _FORMAT = {
     "type": "json_schema",
@@ -91,10 +98,22 @@ class Treatment:
     def apply(self, request: dict) -> bool:
         if self.name == "stock" or not request.get("tools"):
             return False  # Tool-free compactions always keep their original contract.
-        if self.name == "schema":
+        if self.name in ("schema", "example"):
             if not self.review:
                 return False
-            request["response_format"] = _FORMAT
+            if self.name == "schema":
+                request["response_format"] = _FORMAT
+            else:
+                user = next((m for m in request["messages"] if m["role"] == "user"), None)
+                if user is None:
+                    return False
+                text = user.get("content")
+                if isinstance(text, str):
+                    user["content"] = text + _EXAMPLE
+                elif isinstance(text, list) and text and text[-1].get("type") == "text":
+                    text[-1]["text"] += _EXAMPLE
+                else:
+                    return False
         else:
             changed = False
             reads: dict[str, int | None] = {}
@@ -154,7 +173,7 @@ class Treatment:
 
 def report(r: Run) -> list[str]:
     name = r.settings.get("harness")
-    if name not in ("numbered", "schema"):
+    if name not in ("numbered", "schema", "example"):
         return []
 
     def jobs(key):

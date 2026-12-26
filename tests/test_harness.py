@@ -157,6 +157,7 @@ async def test_real_pi_read_then_answer(tmp_path, variant):
     assert not result.error and result.text == answer
     assert len(requests) == 2
     for request in requests:
+        assert ("sample.txt" in json.dumps(request["messages"])) == (variant == "example")
         assert ("response_format" in request) == (variant == "schema")
         assert {t["function"]["name"] for t in request["tools"]} == {
             "read",
@@ -169,7 +170,26 @@ async def test_real_pi_read_then_answer(tmp_path, variant):
     assert actual == prefix + "\n\n[2 more lines in file. Use offset=5 to continue.]"
     if variant == "stock":
         assert "harness_offered" not in result.metrics
-    elif variant == "schema":
+    elif variant in ("schema", "example"):
         assert result.metrics["harness_validated"] == 2 and result.metrics["schema_valid"] == 1
     else:
         assert result.metrics["harness_validated"] == result.metrics["numbered_reads"] == 1
+
+
+def test_example_is_review_only_and_keeps_tools_and_history():
+    req = {
+        "messages": [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "first"},
+            {"role": "user", "content": "second"},
+        ],
+        "tools": ["read"],
+    }
+    with harness.activate("example"):
+        assert not harness.Treatment().apply(req)
+        assert req["messages"][1]["content"] == "first"
+        assert harness.Treatment(review=True).apply(req)
+    assert req["tools"] == ["read"] and "response_format" not in req
+    assert req["messages"][0]["content"] == "sys" and req["messages"][2]["content"] == "second"
+    *_, clean, defect = req["messages"][1]["content"].splitlines()
+    assert json.loads(clean)["verdict"] == "clean" and json.loads(defect)["verdict"] == "defects"

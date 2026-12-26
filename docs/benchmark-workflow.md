@@ -124,3 +124,13 @@ incorrect value in a correctly shaped response. It retains only fixed labels.
 Earlier records without these diagnostics cannot identify the exact mistake.
 A verified launch can still have capability misses. A passed preflight
 cannot guarantee that a later request will reach the server.
+
+## Prompt and schema controls
+
+Use `--harness example` to append two complete JSON examples to the first
+user message sent to the model on review and clean-review jobs. Both use a
+fictional unrelated fixture. Compare with `stock` and `schema` on the same
+replay inputs, including clean cases. The example changes only the prompt.
+Schema requests the review response shape. Both keep the original parser,
+tool definitions and strict checks. Require validated treatment exposure and
+inspect false positives, missed defects and argument accuracy separately.

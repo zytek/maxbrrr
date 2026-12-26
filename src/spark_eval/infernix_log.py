@@ -202,7 +202,7 @@ def summary(run: Run, before: bytes, after: bytes):
     cap = run.settings.get("pi_output_limit")
     budget = run.evidence.get("thinking_budget")
     if (
-        run.protocol != "screen-v1"
+        run.protocol not in ("screen-v1", "full-v1")
         or run.engine != "infernix"
         or run.settings.get("concurrency") != 1
         or run.settings.get("timing") != "pi-json-v1"
@@ -214,11 +214,12 @@ def summary(run: Run, before: bytes, after: bytes):
         or type(cap) is not int
         or type(budget) is not int
         or not 0 < budget <= cap
-        or tuple(a.case for a in run.attempts) != tasks.SUITES["screen"]
+        or tuple(a.case for a in run.attempts) != tasks.SUITES[run.protocol.removesuffix("-v1")]
+        or any(a.trial != 1 for a in run.attempts)
         or not all(_completed(a) for a in run.attempts)
     ):
         raise ValueError(
-            "Need a completed sequential Infernix thinking screen with reviewed evidence."
+            "Need a completed sequential Infernix thinking screen or full run with reviewed evidence."
         )
     pairs = list(_pairs(before, after))
     probes = _sent_probes(run)
@@ -280,6 +281,6 @@ def command(ctx: typer.Context, run: str, before: Path, after: Path):
         result = summary(history.read(ctx.obj, run), before.read_bytes(), after.read_bytes())
         text = json.dumps(result, indent=2, allow_nan=False)
     except (ValueError, TypeError, OSError, OverflowError):
-        typer.echo("Missing, unsupported or mismatched sequential screen evidence.", err=True)
+        typer.echo("Missing, unsupported or mismatched sequential run evidence.", err=True)
         raise typer.Exit(2) from None
     typer.echo(text)

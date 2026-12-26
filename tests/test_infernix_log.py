@@ -231,3 +231,14 @@ def test_unfinished_job_rejected_even_when_counts_match(screen, status):
     screen.attempts[0].status = status
     with pytest.raises(ValueError):
         infernix_log.summary(screen, BEFORE, AFTER)
+
+
+def test_full_window_requires_exact_job_plan(screen):
+    screen.protocol = "full-v1"
+    screen.attempts = [screen.attempts[1].model_copy(update={"case": n}) for n in tasks.CORE]
+    after = BEFORE + b"".join(pair(i, n, k) for i, (n, k) in enumerate(PROBES + [(2, 4)] * 16, 2))
+    result = infernix_log.summary(screen, BEFORE, after)
+    assert len(result["jobs"]) == 16
+    screen.attempts.reverse()
+    with pytest.raises(ValueError):
+        infernix_log.summary(screen, BEFORE, after)
