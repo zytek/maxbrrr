@@ -187,3 +187,65 @@ def test_late_service_incident_blocks_promotion(tmp_path, monkeypatch):
     result = invoke(tmp_path, "promote", key)
     assert result.exit_code != 0 and "oom" in result.output
     assert not (tmp_path / "baselines/coding-interactive-c1-overall.json").exists()
+
+
+def test_pilot_calibrates_reused_screen_inputs_separately(tmp_path):
+    a = make(tmp_path, "a", 1, "screen")
+    b = make(tmp_path, "b", 1, "screen")
+    c = make(tmp_path, "c", 1, "screen", build="update")
+    b.duration_s = 100
+    c.attempts[0].status = "fail"
+    for r in (b, c):
+        save(tmp_path, r)
+    res = invoke(tmp_path, "pilot", a.id, b.id, c.id)
+    assert res.exit_code == 0, res.output
+    assert "20.00–25.00 s/pass" in res.output
+    assert "3/4" in res.output
+    assert "No promotion decision" in res.output
+    assert invoke(tmp_path, "pilot", "a", "a").exit_code != 0
+    assert invoke(tmp_path, "pilot", "a", "c").exit_code != 0
+    d = make(tmp_path, "d", 2, "screen")
+    assert invoke(tmp_path, "pilot", "a", "b", d.id).exit_code != 0
+
+
+def test_pilot_unresolved_never_looks_faster(tmp_path):
+    a = make(tmp_path, "a", 1, "screen")
+    b = make(tmp_path, "b", 1, "screen")
+    b.attempts[-1].status = "error"
+    b.attempts[-1].error = "pi_transport"
+    save(tmp_path, b)
+    res = invoke(tmp_path, "pilot", a.id, b.id)
+    assert res.exit_code == 0, res.output
+    assert "Control cost range" not in res.output
+    assert "unresolved jobs exclude cost" in res.output
+
+
+def test_report_distinguishes_unresolved_from_deadlines(tmp_path):
+    r = make(tmp_path, "one", 1, "screen")
+    a = r.attempts[0]
+    a.status, a.error = "error", "pi_transport"
+    text = history.report(r)
+    assert "1 unresolved" in text and "— wall seconds per pass" in text
+    a.status, a.error = "fail", "pi_timeout"
+    a.metrics.update(timeout_open_tools_v1=1, timeout_open_tests_v1=1, timeout_oldest_open_s_v1=42)
+    text = history.report(r)
+    assert "26.67 wall seconds per pass" in text and "oldest open at exit 42 s" in text
+
+
+def test_control_request_drift_and_partial_probes(tmp_path):
+    a = make(tmp_path, "one", 1, "screen")
+    b = make(tmp_path, "two", 1, "screen")
+    a.attempts[0].outcomes["initial_request_hash"] = digest(1)
+    b.attempts[0].outcomes["initial_request_hash"] = digest(2)
+    save(tmp_path, a)
+    save(tmp_path, b)
+    assert "Initial control requests differ" in invoke(tmp_path, "pilot", a.id, b.id).output
+    b.attempts[0].outcomes = a.attempts[0].outcomes
+    b.evidence.update(probe_passes=4, probe_results="edit-a invalid_response")
+    b.attempts[0].checks["regression_test"] = False
+    b.attempts[0].outcomes["go_regression_v1"] = "original_timeout"
+    b.attempts[0].status = "fail"
+    save(tmp_path, b)
+    text = invoke(tmp_path, "pilot", a.id, b.id).output
+    assert "4/6" in text and "edit-a invalid_response" in text
+    assert "behavior passed, regression test failed (original_timeout)" in text

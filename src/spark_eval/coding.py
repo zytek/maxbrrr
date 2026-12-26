@@ -10,7 +10,17 @@ from typing import Annotated, Literal
 
 import typer
 
-from . import analysis_tasks, history, parallel, repeats, replay, sessions, sidecar, tasks
+from . import (
+    analysis_tasks,
+    history,
+    parallel,
+    pilot_report,
+    repeats,
+    replay,
+    sessions,
+    sidecar,
+    tasks,
+)
 from .domain import Label, Record, Run, digest, safe_alias, utc
 
 app = typer.Typer(
@@ -367,6 +377,9 @@ def _propose(
         hashes={r.id: digest(r.model_dump()) for r in [*runs, s, c]},
     )
     return proposal, path, records
+
+
+app.command("pilot")(pilot_report.command)
 
 
 @app.command()

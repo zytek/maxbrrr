@@ -288,7 +288,11 @@ def summary(r: Run):
     prefix = "VALIDATION · " if r.settings.get("purpose") == "validation" else ""
     if not prefix and r.evidence.get("input_digest") and not r.evidence.get("launch_id"):
         prefix = "EXPLORATORY · "
-    return f"{prefix}{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed"
+    unresolved = sum(a.status not in ("pass", "fail") for a in r.attempts)
+    coverage = f" · {unresolved} unresolved" if unresolved else ""
+    return (
+        f"{prefix}{r.id} · {r.profile} · {r.protocol} · {passed}/{len(r.attempts)} passed{coverage}"
+    )
 
 
 def report(r: Run) -> str:
@@ -318,9 +322,10 @@ def report(r: Run) -> str:
         total = len(r.attempts)
         if r.protocol == "journey-v1":
             solved, total = int(solved == total == 4), 1
+        unresolved = sum(a.status not in ("pass", "fail") for a in r.attempts)
         cost = (
             fmt(r.duration_s / solved)
-            if solved and r.duration_s is not None and not r.interrupted
+            if solved and r.duration_s is not None and not r.interrupted and not unresolved
             else "—"
         )
         out.extend(
@@ -331,13 +336,25 @@ def report(r: Run) -> str:
                 f"{solved}/{total} strict passes · {cost} wall seconds per pass including failures and grading. Queue time counts once.",
             ]
         )
+        if unresolved:
+            out.append(
+                f"Unresolved attempts · {unresolved}. Check transport, grading and adjudication before comparing costs."
+            )
+        for a in r.attempts:
+            if "timeout_open_tools_v1" in a.metrics:
+                m = a.metrics
+                out.append(
+                    f"Deadline · {a.key} · {m['timeout_open_tools_v1']} open tools "
+                    f"({m.get('timeout_open_tests_v1')} recognized tests) · "
+                    f"oldest open at exit {fmt(m.get('timeout_oldest_open_s_v1'))} s."
+                )
     if "review_digest" in r.evidence:
         out.extend(
             [
                 "",
                 "## Launch checks",
                 "",
-                f"Requested {r.settings.get('reasoning')} · mapped {r.settings.get('mapped_effort')} · thinking budget {r.evidence.get('thinking_budget', 'unknown')} · preflight {r.evidence.get('preflight', 'not run')}.",
+                f"Requested {r.settings.get('reasoning')} · mapped {r.settings.get('mapped_effort')} · operator per-reply allowance {r.evidence.get('thinking_budget', 'unknown')} · preflight {r.evidence.get('preflight', 'not run')}.",
             ]
         )
         if "probe_passes" in r.evidence:

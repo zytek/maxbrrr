@@ -58,3 +58,29 @@ selection and promote explicitly. The same loss checks apply.
 This selects a controlled benchmark reference. The current confirmation suite reuses
 core cases and adds a real repair. Daily-driver adoption also needs an independent
 held-out workload and a personal Pi trial. These commands do not certify either one.
+
+## Calibrate a small screen
+
+```sh
+spark-eval coding pilot A1 A2 B1 C1
+```
+
+Use a scored `screen`, replay it once without changes, then replay its inputs
+on candidate deployments. Keep the two controls first. This command verifies
+each private input record, the workload, seed and control dimensions. A known
+change in the first control requests blocks calibration. Missing hashes and
+operator evidence limit attribution. Keep launch reuse and warm caches in the
+experiment notes. Subsequent requests can diverge immediately.
+
+`pilot-v1` shows strict grades, open jobs, out-of-clock probes, time per
+strict pass, the first useful tool latency and its coverage, tokens and calls.
+The control spread uses the faster control as denominator. The paired median
+is a change in validated job times among shared passes. Compare the failures
+separately. A deadline costs its full measured time. A transport error or a
+pending judgment suppresses comparative cost for that run. Any diagnostic
+recovery requires verified private answers and reruns the original static
+checks. See [assessment](assessment.md) and [service diagnostics](sidecar.md).
+
+One bundle repeated across launches tests repeatability. It supplies no
+independent task replication. Use `coding compare` on new matched bundles for
+decisions. A pilot cannot select a baseline.
