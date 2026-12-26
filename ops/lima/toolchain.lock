@@ -1,0 +1,24 @@
+# SHA-256 from the release manifests of Node, Go, uv and Pi for GNU/Linux ARM64.
+406fe3fbde1c054adff8b297c16fdb5af6659db327c1ac8acd46b56ef1af9a92 https://nodejs.org/dist/v26.13.0/node-v26.13.0-linux-arm64.tar.xz
+6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e https://go.dev/dl/go1.26.11.linux-arm64.tar.gz
+6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-unknown-linux-gnu.tar.gz
+d13dfb0ea87bbac2b740b7a290e44aeded314aef8376a709cb01254528186ca9 https://github.com/earendil-works/pi/releases/download/v1.11.0/pi-linux-arm64.tar.gz
+# Debian packages from the pinned guest and the signed Debian 13 repositories.
+deb bash=5.2.37-2+b10
+deb bubblewrap=0.12.0-1~deb13u1
+deb coreutils=9.7-3
+deb git=1:2.47.3-0+deb13u1
+deb python3=3.13.5-1
+deb python3.13=3.13.5-2+deb13u5
+deb rsync=3.5.0+ds1-0+deb13u2
+deb systemd=257.13-1~deb13u1
+deb util-linux=2.41.5-0+deb13u1
+deb linux-image-cloud-arm64=6.12.118-1
+kernel 6.12.118+deb13-cloud-arm64
+# SHA-256 of installed binaries (including the Pi wrapper).
+ed797a095bf9aea58135fa7081c290e51a14cfd3a7b1f24e55cb1d1a0c1007b0 /usr/bin/uv
+66f4a883c880ef336276e7730c01cbae2b92fb8e6a51f7371f920599cac824b7 /usr/bin/node
+2f40036842de82e6f79e80b7ec1512a5f57b39196220713a4597498445cf6aa2 /usr/lib/pi-coding-agent/pi
+2c77b9243b17c9d5ecd5983acbdeaee36d470a9b62a2952f1279c319cc9b97fb /usr/lib/go/bin/go
+241bad0ea39412d33855af1433dbff475aa83fa6007d133c6b073dae107e0f05 /usr/bin/gofmt
+ae653449eb5fc599988b2777d7897becc3d9ab07e60c4f217df212a194af5b41 /usr/bin/pi
