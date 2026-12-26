@@ -206,6 +206,7 @@ sampling={}
             "engine": "generic",
             "template_sha256": "a" * 64,
             "launch_id": "lab01",
+            "recipe": {"slots": 1},
             "thinking_budget": 12288,
             "adapter": "off",
             "model": "demo",

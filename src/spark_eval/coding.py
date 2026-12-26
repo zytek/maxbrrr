@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 import typer
 
-from . import analysis_tasks, history, parallel, repeats, replay, sessions, tasks
+from . import analysis_tasks, history, parallel, repeats, replay, sessions, sidecar, tasks
 from .domain import Label, Record, Run, digest, safe_alias, utc
 
 app = typer.Typer(
@@ -119,7 +119,9 @@ def _summary(runs: list[Run]):
     )
 
 
-def comparison(left: list[Run], right: list[Run]) -> tuple[str, list[str]]:
+def comparison(
+    left: list[Run], right: list[Run], *, root: Path | None = None
+) -> tuple[str, list[str]]:
     """Pair by private-manifest digest, never by list position. Do not silently drop missing pairs."""
     if not left or not right or any(r.settings.get("timing") != "pi-json-v1" for r in left + right):
         raise ValueError("Supply original Pi campaigns")
@@ -141,6 +143,16 @@ def comparison(left: list[Run], right: list[Run]) -> tuple[str, list[str]]:
         "Changed dimensions · " + (", ".join(diff) or "none recorded"),
         "Wall time includes failures and grading. Queue time counts once.",
     ]
+    if root is not None:
+        missing = 0
+        for r in left + right:
+            issues = sidecar.issues(root, r)
+            if issues is None:
+                missing += 1
+            elif issues:
+                problems.append(f"{r.id} · service evidence · " + ", ".join(issues))
+        if missing:
+            out.append(f"Service telemetry unknown for {missing}/{len(left + right)} runs.")
     counts: dict[str, Counter] = defaultdict(Counter)
     ratios = []
     losses = Counter()
@@ -281,6 +293,8 @@ def _check(root: Path, scope: Scope, runs: list[Run], session: Run, confirmation
         if name in tasks.SUITES["confirmation"]
     }
     for r in [*runs, session, confirmation]:
+        if issues := sidecar.issues(root, r):
+            raise ValueError(f"{r.id} · service evidence · " + ", ".join(issues))
         if (
             _issues(r)
             or r.settings.get("purpose") == "validation"
@@ -339,7 +353,7 @@ def _propose(
         old = Proposal.model_validate(records[-1]["proposal"])
         prev = _read(root, old.runs)
         for left, right in ((prev, runs), ([history.read(root, old.confirmation)], [c])):
-            _, errors = comparison(left, right)
+            _, errors = comparison(left, right, root=root)
             if errors:
                 raise ValueError("Replacement evidence incomplete or new losses")
     proposal = Proposal(
@@ -377,7 +391,7 @@ def compare(
             left = _read(root, records[-1]["proposal"]["runs"])
         else:
             right = _read(root, against or [])
-        report, _ = comparison(left, right)
+        report, _ = comparison(left, right, root=root)
         for r in left + right:
             replay._options(root, r, replay.load(root, r))
         typer.echo(report)
@@ -404,6 +418,10 @@ def propose(
             root / ".local" / "proposals" / (key + ".json"), p.model_dump_json(), create=True
         )
         typer.echo(f"Proposal {key}. No baseline changed.")
+        if any(sidecar.issues(root, r) is None for r in _read(root, [*ids, session, confirmation])):
+            typer.echo(
+                "Service telemetry missing for some runs. Service stability remains unverified."
+            )
     except (OSError, ValueError, TypeError, KeyError) as e:
         raise typer.BadParameter(str(e)) from e
 

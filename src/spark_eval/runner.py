@@ -17,7 +17,7 @@ from typing import Literal
 import typer
 from pydantic import Field, field_validator
 
-from . import config, history, replay
+from . import config, history, inventory, replay, research
 from .domain import Label, Record, Run, digest, identifier
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -287,7 +287,13 @@ def collect_job(root, id):
     if job.id != id:
         raise ValueError
     raw = ssh(f"cd jobs/{id} && .venv/bin/python -m spark_eval.guest collect", timeout=240)
+    prior = path / "allocated"
+    allocated = history.valid_id(json.loads(raw)["id"])
+    if prior.exists() and prior.read_text() != allocated:
+        raise ValueError("unexpected run allocation")
     rid = publish(root, job, raw)
+    if not prior.exists():
+        history.atomic(prior, rid, create=True)
     history.atomic(path / "collected", rid)
     typer.echo(f"Collected {rid}")
     return rid
@@ -313,10 +319,12 @@ def launch(
     files = filemap(PROJECT)
     source = checksum(files)
     files[f"profiles/{profile}.toml"] = regular(root / f"profiles/{profile}.toml")
-    if getattr(p, "review", None):
+    if p.review:
+        research.read(root, p)
         name = f"research/{p.review}.toml"
         files[name] = regular(root / name)
     if server_spec:
+        inventory.attach({}, endpoint.url, server_spec)
         files["spec.json"] = regular(server_spec)
     if evidence:
         wrapper = tomllib.loads(regular(evidence).decode())
@@ -377,6 +385,12 @@ def launch(
         '"$PWD/.venv/bin/python" -m spark_eval.guest run'
     )
     while True:
+        if suite and not (dest / "allocated").exists():
+            allocated = (
+                ssh(prefix + "if test -f allocated; then cat allocated; fi").decode().strip()
+            )
+            if allocated:
+                history.atomic(dest / "allocated", history.valid_id(allocated), create=True)
         status = state(root, job.id)
         if status.startswith("exit "):
             break
@@ -470,8 +484,21 @@ def doctor(ctx: typer.Context, width: int = 1):
 
 
 @app.command()
+def create():
+    """Create and start a fresh plain VM. Complete one-time provisioning in docs/guest.md."""
+    if (Path.home() / ".lima" / VM).exists():
+        typer.echo("Guest already exists. Inspect it with runner status.", err=True)
+        raise typer.Exit(2)
+    recipe = str(OPS / "runner.yaml")
+    subprocess.run(["limactl", "template", "validate", recipe], check=True)
+    subprocess.run(["limactl", "create", "-y", "--name", VM, recipe], check=True)
+    start()
+    typer.echo("Now provision the new guest once using docs/guest.md before runner doctor.")
+
+
+@app.command()
 def start():
-    subprocess.run(["limactl", "start", VM], check=True)
+    subprocess.run(["limactl", "start", "-y", VM], check=True)
 
 
 @app.command()

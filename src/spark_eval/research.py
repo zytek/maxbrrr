@@ -90,6 +90,34 @@ def launch_evidence(path: Path, p: config.Profile, review: Review, observed: dic
         or data.get("reasoning") != review.modes.get(mode)
     ):
         raise ValueError("launch does not match review")
+    recipe = data.get("recipe")
+    if not isinstance(recipe, dict) or not recipe:
+        raise ValueError("incomplete launch evidence")
+    if p.engine == "infernix":
+        for key in ("host_cache_mib", "ngram_cache_mib", "slots", "kv_capacity"):
+            if type(recipe.get(key)) is not int or recipe[key] < (
+                1 if key in ("slots", "kv_capacity") else 0
+            ):
+                raise ValueError("incomplete launch evidence")
+        for key in ("kv_format", "ngram_residency", "draft_revision", "artifact_manifest"):
+            if (
+                not isinstance(recipe.get(key), str)
+                or not recipe[key]
+                or config.safe_alias(recipe[key]) != recipe[key]
+            ):
+                raise ValueError("incomplete launch evidence")
+        for key in (
+            "host_cache_mib",
+            "ngram_cache_mib",
+            "slots",
+            "kv_capacity",
+            "kv_format",
+            "ngram_residency",
+            "draft_revision",
+            "artifact_manifest",
+        ):
+            observed["recipe_" + key] = recipe[key]
+    observed["recipe_digest"] = digest(recipe)
     launch = data.get("launch_id")
     if not isinstance(launch, str) or not launch or config.safe_alias(launch) != launch:
         raise ValueError("missing launch identity")

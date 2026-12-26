@@ -27,6 +27,7 @@ from . import (
     replay,
     research,
     sessions,
+    sidecar,
     single,
     tasks,
     upstream,
@@ -45,6 +46,7 @@ app.add_typer(assessment.app, name="assessment")
 app.add_typer(coding.app, name="coding")
 app.add_typer(research.app, name="research")
 app.add_typer(lima.app, name="runner")
+app.add_typer(sidecar.app, name="sidecar")
 app.command("replay")(replay.command)
 app.command()(bandwidth.bandwidth)
 viewer.register(app)

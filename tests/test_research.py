@@ -38,6 +38,16 @@ def test_snapshot_identity(tmp_path):
         "template_sha256": review.template_sha256,
         "thinking_budget": 12288,
         "adapter": "off",
+        "recipe": {
+            "host_cache_mib": 3072,
+            "ngram_cache_mib": 1024,
+            "slots": 4,
+            "kv_capacity": 524288,
+            "kv_format": "int8",
+            "ngram_residency": "volume",
+            "draft_revision": "mtp",
+            "artifact_manifest": "c" * 64,
+        },
     }
     facts.update({k: config.settings(p, False, 90)[k] for k in config.CRITICAL})
 
@@ -52,6 +62,9 @@ def test_snapshot_identity(tmp_path):
         return observed
 
     assert verify()["launch_id"] == "lab01"
+    before = verify()["recipe_digest"]
+    facts["recipe"]["host_cache_mib"] = 1024
+    assert verify()["recipe_digest"] != before
     facts["thinking_budget"] = 4096
     with pytest.raises(ValueError):
         verify()

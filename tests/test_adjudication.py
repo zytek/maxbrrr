@@ -118,3 +118,14 @@ def test_changed_evidence(tmp_path, change):
     decide(tmp_path, packet.stem, "supported", ok=False)
     if change != "packet":
         assert "unavailable 1" in invoke(tmp_path, "decisions", RID)
+
+
+def test_pending_witness_is_reviewable(tmp_path):
+    from spark_eval.adjudication import _candidate
+
+    setup_case(tmp_path, "go-snapshots-review")
+    a = history.read(tmp_path, RID).attempts[0]
+    a.status, a.error = "error", "adjudication_pending"
+    assert _candidate(a)
+    a.error = "grader_error"
+    assert not _candidate(a)

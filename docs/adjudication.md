@@ -19,7 +19,7 @@ new record and must identify the latest decision. A reviewer can return an item
 to the queue by marking it unresolved.
 
 The queue includes failed reviews, clean checks and investigations with a verified
-workspace scope and a strict requirements failure. Each packet covers the **whole
+workspace scope and either a strict requirements failure or a pending alternative witness. Each packet covers the **whole
 answer**. Verify the fixture fingerprint, answer SHA-256, strict checks and metrics
 before issuing a ticket and again before accepting a decision. Evidence that no
 longer verifies is reported as unavailable. Never run suggested commands or

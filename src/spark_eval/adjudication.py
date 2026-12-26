@@ -37,8 +37,7 @@ def _private(root: Path, *parts: str) -> Path:
 def _candidate(a: Attempt):
     return (
         a.case.endswith(("-clean", "-review", "-investigation"))
-        and a.status == "fail"
-        and a.error == "requirements"
+        and (a.status, a.error) in {("fail", "requirements"), ("error", "adjudication_pending")}
         and a.checks.get("edit_scope") is True
         and not all(a.checks.values())
     )

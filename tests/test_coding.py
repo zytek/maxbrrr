@@ -176,3 +176,14 @@ def test_journey_cost_charges_one_complete_sequence(tmp_path):
     r.attempts[-1].status = "fail"
     assert coding._summary([r])[1] is None
     assert "0/1 strict passes" in history.report(r)
+
+
+def test_late_service_incident_blocks_promotion(tmp_path, monkeypatch):
+    from spark_eval import sidecar
+
+    runs = campaign(tmp_path, "a")
+    key = propose(tmp_path, runs)
+    monkeypatch.setattr(sidecar, "issues", lambda root, r: ["oom"] if r.id == runs[0].id else None)
+    result = invoke(tmp_path, "promote", key)
+    assert result.exit_code != 0 and "oom" in result.output
+    assert not (tmp_path / "baselines/coding-interactive-c1-overall.json").exists()
