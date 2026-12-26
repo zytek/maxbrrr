@@ -86,7 +86,16 @@ def bandwidth(
     """Run isolated CPU or --cuda streaming copy. MiB is per buffer. Stop inference first."""
     if cuda and threads:
         raise typer.BadParameter("--threads applies to CPU only.")
-    workers = 0 if cuda else threads or len(os.sched_getaffinity(0))
+    workers = (
+        0
+        if cuda
+        else threads
+        or (
+            len(os.sched_getaffinity(0))
+            if hasattr(os, "sched_getaffinity")
+            else os.cpu_count() or 1
+        )
+    )
     path = ctx.obj / "diagnostics" / (identifier() + ".json")
     info = {
         "protocol": "stream-copy-v1",
