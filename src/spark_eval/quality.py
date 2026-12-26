@@ -104,6 +104,7 @@ def paired(
             "sessions-v1",
             "diagnostic-v1",
             "parallel-agent-v1",
+            "mixed-agent-v1",
         ):
             out.append(
                 f"{case} — first loss. Schedule two diagnostic trials on each available profile with `spark-eval recheck {x.id} {y.id} --side candidate` or `--side reference`."

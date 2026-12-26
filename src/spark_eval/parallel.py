@@ -12,12 +12,16 @@ from . import intervals, tasks, workloads
 from .config import Profile
 from .domain import Attempt, Run, digest
 
-SUITES = ("parallel-speed", "parallel-agent", "foreground")
+SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "foreground")
 
 
 def plan(root: Path, suite: str, width: int):
     if width not in (1, 2, 4, 8):
         raise ValueError("invalid width")
+    if suite == "mixed-agent":
+        # Identical submitted work at every width, interleaved by language and kind.
+        rows = tasks.select(root, "full", None, 1)
+        return [rows[n] for n in (0, 7, 11, 15, 1, 10, 14, 6, 2, 13, 5, 9, 3, 4, 8, 12)]
     if suite == "parallel-agent":
         return tasks.select(root, "agent", None, 4)
     if suite == "parallel-speed":
@@ -104,7 +108,7 @@ async def run(
     save: Callable,
     width: int,
 ):
-    agent = r.protocol == "parallel-agent-v1"
+    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1")
     spans: dict[str, list[intervals.Span]] = {}
 
     async def direct(a):
@@ -274,7 +278,7 @@ def summary(r: Run):
                     f"{case} median time to useful event {median(values):.3f} s (n={len(values)})."
                 )
     elif r.duration_s:
-        if r.protocol == "parallel-agent-v1":
+        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1"):
             out.append(
                 f"{passed * 3600 / r.duration_s:.2f} validated tasks/hour including failed attempts."
             )

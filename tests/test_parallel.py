@@ -133,3 +133,15 @@ async def test_invalid_load_excludes_generic_timing(tmp_path):
     b.attempts[0].status = "pass"
     b.attempts[1].finish = "length"
     assert "Foreground change unavailable" in history.compare(a, b)
+
+
+def test_mixed_queue_keeps_identical_work_across_widths():
+    from spark_eval import tasks
+
+    queues = [campaign("mixed-agent", width).attempts for width in (1, 2, 4)]
+    assert queues[0] == queues[1] == queues[2]
+    assert sorted(a.case for a in queues[0]) == sorted(tasks.CORE)
+    for i in range(0, 16, 4):
+        batch = queues[0][i : i + 4]
+        assert len({a.case.split("-")[0] for a in batch}) == 4
+        assert {a.case.split("-")[-1] for a in batch} == {"fix", "review", "clean", "investigation"}

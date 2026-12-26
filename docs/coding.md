@@ -38,7 +38,7 @@ spark-eval coding promote PROPOSAL_DIGEST
 ```
 
 Replace IDs with your own. Choose `interactive-c1` for full runs (one trial),
-`unattended-c2` or `unattended-c4` for the fixed parallel-agent queue with the matching
+`unattended-c2` or `unattended-c4` for the fixed mixed-agent or parallel-agent queue with the matching
 observed client peak. Use `--engine` on propose and baseline comparison for a separate
 per-engine reference. Each reference needs five or more distinct frozen runs on at
 least two operator-identified launches, a passing sessions run, and the two-trial

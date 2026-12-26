@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 
 import typer
 
-from . import analysis_tasks, history, repeats, replay, sessions, tasks
+from . import analysis_tasks, history, parallel, repeats, replay, sessions, tasks
 from .domain import Label, Record, Run, digest, safe_alias, utc
 
 app = typer.Typer(
@@ -93,9 +93,9 @@ def _issues(r: Run):
         reasons.append("no verified harness exposure")
     if any(a.error == "session_leak" for a in r.attempts):
         reasons.append("session leak")
-    if r.protocol == "parallel-agent-v1" and r.evidence.get("client_peak") != r.settings.get(
-        "concurrency"
-    ):
+    if r.protocol in ("parallel-agent-v1", "mixed-agent-v1") and r.evidence.get(
+        "client_peak"
+    ) != r.settings.get("concurrency"):
         reasons.append("unverified concurrency")
     return reasons
 
@@ -260,8 +260,8 @@ def _check(root: Path, scope: Scope, runs: list[Run], session: Run, confirmation
         raise ValueError("Repeated evidence")
     ref = runs[0]
     width = int(scope[-1])
-    expected = "full-v1" if width == 1 else "parallel-agent-v1"
-    if ref.protocol != expected or ref.settings.get("concurrency", 1) != width:
+    expected = ("full-v1",) if width == 1 else ("mixed-agent-v1", "parallel-agent-v1")
+    if ref.protocol not in expected or ref.settings.get("concurrency", 1) != width:
         raise ValueError("Wrong suite or concurrency for this scope")
     if session.protocol != "sessions-v1" or confirmation.protocol != "confirmation-v1":
         raise ValueError("Supply sessions and confirmation runs")
@@ -271,7 +271,9 @@ def _check(root: Path, scope: Scope, runs: list[Run], session: Run, confirmation
     ]:
         raise ValueError("Incomplete session check")
     jobs = (
-        tasks.select(root, "full", None, 1) if width == 1 else tasks.select(root, "agent", None, 4)
+        tasks.select(root, "full", None, 1)
+        if width == 1
+        else parallel.plan(root, ref.protocol.removesuffix("-v1"), width)
     )
     expected_checks = {
         name: _checks(task)

@@ -15,6 +15,8 @@ SUITES = (
     *tasks.SUITES,
     "task",
     "parallel-agent",
+    "mixed-agent",
+    "tool-decisions",
     "agent-probe",
     "sessions",
     "journey",
@@ -153,6 +155,8 @@ def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
             or any(a.status not in ("pass", "fail") for a in r.attempts)
         ):
             warnings.append("incomplete")
+        if r.evidence.get("input_digest") and not r.evidence.get("launch_id"):
+            warnings.append("exploratory · no reviewed launch")
         if r.duration_s is None or r.duration_s <= 0:
             warnings.append("missing time")
         else:

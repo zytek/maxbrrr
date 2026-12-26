@@ -163,3 +163,16 @@ def test_queue_cost_and_missing_pair(tmp_path):
     assert "Unpaired workloads" in coding.comparison([a], [b])[1][0]
     with pytest.raises(ValueError, match="distinct"):
         coding.comparison([a, a.model_copy(update={"id": "more"})], [b])
+
+
+def test_journey_cost_charges_one_complete_sequence(tmp_path):
+    r = make(tmp_path, "x", 1)
+    r.protocol = "journey-v1"
+    r.attempts = r.attempts[:4]
+    r.duration_s = 120
+    for a in r.attempts:
+        a.status = "pass"
+    assert coding._summary([r])[1] == 120
+    r.attempts[-1].status = "fail"
+    assert coding._summary([r])[1] is None
+    assert "0/1 strict passes" in history.report(r)

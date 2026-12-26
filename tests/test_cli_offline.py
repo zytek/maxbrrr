@@ -175,10 +175,39 @@ def test_model_mismatch_prevents_generation(tmp_path, peer):
 
 
 def test_bad_tool_cannot_replace_reference(tmp_path, peer):
+    (tmp_path / "profiles").mkdir()
+    (tmp_path / "research").mkdir()
+    (tmp_path / "profiles/demo.toml").write_text(f'''url="{peer.url}"
+model="demo"
+review="synthetic"
+build="simulated"
+weights="test"
+reasoning="off"
+''')
+    (tmp_path / "research/synthetic.toml").write_text(
+        '''version=1
+engine="generic"
+model="demo"
+build="simulated"
+weights="test"
+sources=["simulated card","simulated template"]
+template_sha256="'''
+        + "a" * 64
+        + """"
+modes={off="off"}
+behavior="Simulated endpoint with reasoning disabled"
+limitations="Offline fixture"
+sampling={}
+"""
+    )
     source = json.dumps(
         {
             "captured_at": time.time(),
             "engine": "generic",
+            "template_sha256": "a" * 64,
+            "launch_id": "lab01",
+            "thinking_budget": 12288,
+            "adapter": "off",
             "model": "demo",
             "url": peer.url,
             "context": 131072,
@@ -197,7 +226,7 @@ def test_bad_tool_cannot_replace_reference(tmp_path, peer):
 source_sha256 = "{hashlib.sha256(source).hexdigest()}"
 '''
     )
-    args = ["run", "speed", *peer.args, "--evidence", str(evidence)]
+    args = ["run", "speed", "-p", "demo", "--evidence", str(evidence)]
     cli(tmp_path, *args)
     first, _ = saved(tmp_path)
     a = first["id"]

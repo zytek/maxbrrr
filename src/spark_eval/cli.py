@@ -18,6 +18,7 @@ from . import (
     capture,
     coding,
     config,
+    decisions,
     history,
     inventory,
     judge,
@@ -155,8 +156,14 @@ async def execute(
                 research.launch_evidence(evidence, p, review, observed, mode)
         if seed is not None or unseeded:
             intended["seed_override"] = True
-        intended["timing"] = "sse-read-v2" if speed or suite == "agent-probe" else "pi-json-v1"
-        intended["usage"] = "openai-completion" if speed or suite == "agent-probe" else "pi-message"
+        intended["timing"] = (
+            "sse-read-v2" if speed or suite in ("agent-probe", "tool-decisions") else "pi-json-v1"
+        )
+        intended["usage"] = (
+            "openai-completion"
+            if speed or suite in ("agent-probe", "tool-decisions")
+            else "pi-message"
+        )
         if suite in single.SUITES:
             requested = level or p.reasoning
             mapped = review.modes.get(requested) if review else single.effort(p, requested)
@@ -184,10 +191,21 @@ async def execute(
                 intended["sizes_tokens"] = ",".join(map(str, single.context_targets(sizes)))
         elif suite and not speed and p.reasoning == "template":
             fail("Template-default effort is available for standalone diagnostics only.")
-        if suite in (*tasks.SUITES, "task", "sessions", "journey", "diagnostic", "parallel-agent"):
+        if suite in (
+            *tasks.SUITES,
+            "task",
+            "sessions",
+            "journey",
+            "diagnostic",
+            "parallel-agent",
+            "mixed-agent",
+        ):
             intended["harness"] = harness
             if harness != "stock":
                 intended["harness_digest"] = treatments.fingerprint(harness)
+            ctx_limit = observed.get("context") or p.context
+            if type(ctx_limit) is int:
+                intended["pi_output_limit"] = min(16384, ctx_limit // 4)
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -274,6 +292,8 @@ async def execute(
             attempts = sessions.plan(padding)
         elif suite == "speed":
             attempts = workloads.speed_plan()
+        elif suite == "tool-decisions":
+            attempts = decisions.plan()
         elif suite == "agent-probe":
             attempts = workloads.probe_plan()
         else:
@@ -356,6 +376,8 @@ async def execute(
                     await sessions.run(root, r, p, timeout, save)
                 elif speed:
                     await workloads.speed(r, http, p, timeout, save)
+                elif suite == "tool-decisions":
+                    await decisions.run(r, http, p, timeout, save)
                 elif suite == "agent-probe":
                     await workloads.probe(r, http, p, timeout, save)
                 else:
@@ -515,7 +537,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run parallel-speed, parallel-agent, foreground, speed, agent-probe, stability, sessions, journey, screen, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
@@ -525,10 +547,14 @@ def run(
     if concurrency is not None and (
         suite not in parallel.SUITES or concurrency not in (1, 2, 4, 8)
     ):
-        fail("Use --concurrency 1, 2, 4 or 8 with parallel-speed, parallel-agent or foreground.")
+        fail(
+            "Use --concurrency 1, 2, 4 or 8 with parallel-speed, parallel-agent, mixed-agent or foreground."
+        )
     coding = suite in (*tasks.SUITES, "task", *single.SUITES, *parallel.SUITES)
     if (
-        not coding and suite not in ("speed", "agent-probe", "sessions", "journey", "stability")
+        not coding
+        and suite
+        not in ("speed", "agent-probe", "tool-decisions", "sessions", "journey", "stability")
     ) or (suite == "task") != bool(task):
         fail("Invalid suite or task. See run --help.")
     if (

@@ -353,7 +353,7 @@ def report(r: Run) -> str:
         out.append(f"\nGeneration seed request · {seed}. Effective server seed unverified.")
     if r.parent:
         out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
-    if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "foreground-v1"):
+    if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "mixed-agent-v1", "foreground-v1"):
         from .parallel import summary as parallel_summary
 
         out.extend(["", parallel_summary(r)])
@@ -494,6 +494,7 @@ def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> d
     if x.protocol == y.protocol and x.protocol in (
         "parallel-speed-v1",
         "parallel-agent-v1",
+        "mixed-agent-v1",
         "foreground-v1",
     ):
         from .parallel import valid_queue
@@ -567,6 +568,7 @@ def compare(x: Run, y: Run) -> str:
     if x.protocol == y.protocol and x.protocol in (
         "parallel-speed-v1",
         "parallel-agent-v1",
+        "mixed-agent-v1",
         "foreground-v1",
     ):
         from .parallel import summary as parallel_summary

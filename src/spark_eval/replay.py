@@ -217,6 +217,10 @@ def _options(root: Path, source: Run, bundle: Bundle):
         args.extend(["--seconds", str(settings["budget_s"])])
     elif suite == "speed":
         plan = workloads.speed_plan()
+    elif suite == "tool-decisions":
+        from . import decisions
+
+        plan = decisions.plan()
     elif suite == "agent-probe":
         plan = workloads.probe_plan()
     else:
