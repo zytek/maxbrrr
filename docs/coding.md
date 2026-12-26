@@ -29,6 +29,38 @@ spread and sensitivity to the largest case contribution. Use `repeats` for addit
 run-level detail. This is descriptive evidence. A single pair or repeated trials of the
 same problem cannot establish general superiority.
 
+### Check whether the speed result depends on a single repeat
+
+With at least two matched bundles, `coding compare` counts how often the candidate
+cost less, more or the same per pass. It then removes each pair of runs in turn,
+recalculates each arm's **total wall seconds divided by total passes** on the
+remaining bundles and reports the range of percentage changes. Negative values
+favor the candidate. A concurrent queue contributes its wall time once. A journey
+counts as one success only when all four stages pass. The range describes the
+observed repeats. It cannot establish a confidence level or generalize to unseen
+tasks. A range crossing a deployment threshold calls for more repetitions.
+
+An otherwise complete review awaiting adjudication gets two hypothetical outcomes.
+The lower bound gives every open decision to the candidate and none to the
+reference. The upper bound reverses those assumptions. These bounds leave the
+strict headline and promotion checks unchanged. A pair whose direction depends on
+judgment is uncertain. Zero confirmed successes on either side make that pair's
+cost undefined. If any omission leaves zero confirmed successes in either arm,
+the report withholds the range instead of dropping the omission.
+
+The sensitivity check requires matching input digests and requested seeds.
+Incomplete jobs other than documented pending reviews, conflicts, known service
+incidents, missing launch evidence or unverified queue concurrency suppress it.
+Absent optional telemetry remains explicitly unknown. Include interrupted runs
+in the operational ledger even when a separate clean replay succeeds.
+
+For nonstock Pi harnesses every eligible job must show at least one modified
+request and a validated stream for every such request. Numbered reads also need
+a recorded labeled read. For example and schema, review and clean jobs qualify,
+while other jobs must report zero treatment counters. Partial exposure, missing
+counters or an invalid harness digest block qualification. Stream validation
+alone cannot show that the engine enforced the schema.
+
 ## Select or restore a reference
 
 ```sh

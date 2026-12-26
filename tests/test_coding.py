@@ -279,3 +279,86 @@ def test_efficiency_withholds_ratios_when_a_review_is_pending(tmp_path):
     assert [s.strip() for s in cells[4:7]] == ["12", "36", "24"]
     assert [s.strip() for s in cells[9:12]] == ["—"] * 3
     assert coding._summary([a])[1] is None
+
+
+def test_bundle_cost_uses_whole_queue_and_pairs_by_digest(tmp_path):
+    left, right = [
+        [make(tmp_path, f"{arm}{i}", i, "parallel-agent", width=4) for i in range(3)]
+        for arm in "ab"
+    ]
+    for i, (x, y) in enumerate(zip(left, right, strict=True)):
+        x.settings["seed"] = y.settings["seed"] = i
+        x.duration_s = [30, 60, 90][i]
+        y.duration_s = [15, 60, 120][i]
+    # The first queue costs half as long but produces only half as many passes.
+    for a in right[0].attempts[:6]:
+        a.status, a.error = "fail", "pi_timeout"
+        a.metrics["validated_s"] = 300
+    text, _ = coding.comparison(left, right[::-1])
+    assert "0 cheaper, 1 costlier, 2 tied" in text
+    # Without pair 3 the cost is 75/18 vs 90/24. Without pair 2 it is 135/18 vs 120/24.
+    assert "Leave-one-bundle-out cost change +11.1% to +50.0%" in text
+    right[1].settings["seed"] = 99
+    text, _ = coding.comparison(left, right)
+    assert "requested seed mismatch" in text and "Bundle cost sensitivity unavailable" in text
+    assert "Leave-one-bundle-out" not in text
+
+
+def test_bundle_cost_bounds_require_real_pending_evidence(tmp_path):
+    left, right = [[make(tmp_path, f"{arm}{i}", i, "screen") for i in range(2)] for arm in "ab"]
+    for r in (left[0], right[0]):
+        a = r.attempts[1]
+        a.status, a.error = "error", "adjudication_pending"
+        a.answer_hash = digest(123)
+        a.metrics["review_pending"] = 1
+        a.checks["no_pending"] = False
+    text, issues = coding.comparison(left, right)
+    assert "s/pass unavailable" in text and "No comparable cost per success" in issues
+    assert "1 tied, 1 uncertain" in text
+    assert "pending reviews resolve either way -12.5% to +14.3%" in text
+    assert "Leave-one-bundle-out cost change -25.0% to +33.3%" in text
+    a.answer_hash = None
+    assert "Bundle cost sensitivity unavailable" in coding.comparison(left, right)[0]
+    a.answer_hash = digest(123)
+    a.error = "pi_transport"
+    assert "Bundle cost sensitivity unavailable" in coding.comparison(left, right)[0]
+
+
+def test_bundle_cost_does_not_drop_invalid_or_zero_success_pairs(tmp_path, monkeypatch):
+    left, right = [[make(tmp_path, f"{arm}{i}", i, "screen") for i in range(2)] for arm in "ab"]
+    for a in right[0].attempts:
+        a.status, a.error = "fail", "pi_timeout"
+    text, _ = coding.comparison(left, right)
+    assert "1 undefined" in text
+    assert "Leave-one-bundle-out cost change unavailable with zero passes" in text
+    right[1].interrupted = True
+    assert "Bundle cost sensitivity unavailable" in coding.comparison(left, right)[0]
+    right[1].interrupted = False
+    assert "Bundle cost sensitivity unavailable" in coding.comparison(left, right[:1])[0]
+    monkeypatch.setattr(coding.sidecar, "issues", lambda root, r: ["oom"] if r.id == "b0" else None)
+    assert "Bundle cost sensitivity unavailable" in coding.comparison(left, right, root=tmp_path)[0]
+
+
+@pytest.mark.parametrize("name", ["example", "schema", "numbered"])
+def test_harness_coverage_is_per_eligible_job_and_modified_request(tmp_path, name):
+    r = make(tmp_path, "one", 1, "screen")
+    assert not coding._issues(r)
+    r.settings.update(harness=name, harness_digest=digest(name))
+    issue = "missing or partial harness exposure"
+    assert issue in coding._issues(r)
+    for a in r.attempts:
+        eligible = int(name == "numbered" or a.case.endswith(("-clean", "-review")))
+        a.metrics.update(
+            harness_eligible=eligible,
+            harness_offered=2 * eligible,
+            harness_validated=2 * eligible,
+            numbered_reads=1,
+        )
+    assert not coding._issues(r)
+    treated = r.attempts[1]
+    treated.metrics["harness_validated"] = 1
+    assert issue in coding._issues(r)
+    treated.metrics.update(harness_validated=0, harness_offered=0, harness_eligible=0)
+    assert issue in coding._issues(r)
+    r.settings["harness"] = "stock"
+    assert not coding._issues(r)

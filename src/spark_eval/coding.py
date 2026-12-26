@@ -2,16 +2,18 @@
 
 import fcntl
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 
 import typer
 
 from . import (
     analysis_tasks,
+    harness,
     history,
     parallel,
     pilot_report,
@@ -21,7 +23,7 @@ from . import (
     sidecar,
     tasks,
 )
-from .domain import Label, Record, Run, digest, safe_alias, utc
+from .domain import Attempt, Label, Record, Run, digest, safe_alias, utc
 
 app = typer.Typer(
     no_args_is_help=True, help="Compare Pi campaigns and select a coding baseline offline."
@@ -80,6 +82,22 @@ def _index(runs: list[Run]):
     return keys
 
 
+def _exposure(a: Attempt, name: str) -> bool:
+    eligible = a.metrics.get("harness_eligible")
+    offered = a.metrics.get("harness_offered")
+    validated = a.metrics.get("harness_validated")
+    if type(eligible) is not int or type(offered) is not int or type(validated) is not int:
+        return False
+    expected = name == "numbered" or a.case.endswith(("-clean", "-review"))
+    if not expected:
+        return eligible == offered == validated == 0
+    if name == "numbered":
+        reads = a.metrics.get("numbered_reads")
+        if type(reads) is not int or reads < 1:
+            return False
+    return eligible == 1 and offered > 0 and offered == validated
+
+
 def _issues(r: Run):
     reasons = []
     if not r.ended or r.interrupted or not r.duration_s or r.duration_s <= 0:
@@ -95,12 +113,14 @@ def _issues(r: Run):
         reasons.append("review or launch unverified")
     if any(a.status not in ("pass", "fail") for a in r.attempts):
         reasons.append("unresolved")
-    if (
-        r.settings.get("harness", "stock") != "stock"
-        and any(a.metrics.get("harness_eligible") for a in r.attempts)
-        and not any(a.metrics.get("harness_validated") for a in r.attempts)
+    name = r.settings.get("harness", "stock")
+    if name != "stock" and (
+        not isinstance(name, str)
+        or name not in harness.VARIANTS
+        or not _HASH.fullmatch(str(r.settings.get("harness_digest")))
+        or not all(_exposure(a, name) for a in r.attempts)
     ):
-        reasons.append("no verified harness exposure")
+        reasons.append("missing or partial harness exposure")
     if any(a.error == "session_leak" for a in r.attempts):
         reasons.append("session leak")
     if r.protocol in ("parallel-agent-v1", "mixed-agent-v1") and r.evidence.get(
@@ -130,6 +150,120 @@ def _summary(runs: list[Run]):
     )
 
 
+def _pending_review(a: Attempt) -> bool:
+    pending = a.metrics.get("review_pending")
+    return (
+        (a.status, a.error) == ("error", "adjudication_pending")
+        and a.case.endswith(("-clean", "-review"))
+        and bool(a.fixture and a.answer_hash and _HASH.fullmatch(a.answer_hash))
+        and a.checks.get("edit_scope") is True
+        and a.checks.get("answer_format") is True
+        and a.checks.get("no_pending") is False
+        and type(pending) is int
+        and pending > 0
+    )
+
+
+class _Cost(NamedTuple):
+    wall: float
+    passed: int
+    pending: int
+
+    def without(self, other: "_Cost") -> "_Cost":
+        return _Cost(
+            self.wall - other.wall, self.passed - other.passed, self.pending - other.pending
+        )
+
+
+def _cost(r: Run) -> _Cost | None:
+    if not r.duration_s or not math.isfinite(r.duration_s) or r.duration_s <= 0:
+        return None
+    passed = pending = 0
+    for a in r.attempts:
+        if a.status == "pass":
+            if a.error or not a.checks or not all(a.checks.values()):
+                return None
+            passed += 1
+        elif _pending_review(a):
+            pending += 1
+        elif a.status != "fail" or a.error == "adjudication_pending":
+            return None
+    if r.protocol == "journey-v1":
+        if len(r.attempts) != 4 or pending:
+            return None
+        passed = int(passed == 4)
+    return _Cost(r.duration_s, passed, pending)
+
+
+def _cost_range(ref: _Cost, candidate: _Cost) -> tuple[float, float] | None:
+    # Each extreme assigns every pending judgment in favor of one side.
+    if not ref.passed or not candidate.passed or ref.wall <= 0 or candidate.wall <= 0:
+        return None
+    return (
+        candidate.wall * ref.passed / (ref.wall * (candidate.passed + candidate.pending)) - 1,
+        candidate.wall * (ref.passed + ref.pending) / (ref.wall * candidate.passed) - 1,
+    )
+
+
+def _sensitivity(pairs: list[tuple[Run, Run]]) -> list[str]:
+    """Descriptive leave-one-pair-out range. Never used to qualify a baseline."""
+    if len(pairs) < 2:
+        return []
+    costs = []
+    signs = Counter()
+    for x, y in pairs:
+        ref, candidate = _cost(x), _cost(y)
+        if ref is None or candidate is None:
+            return []
+        costs.append((ref, candidate))
+        match _cost_range(ref, candidate):
+            case None:
+                signs["undefined"] += 1
+            case _, high if high < 0:
+                signs["cheaper"] += 1
+            case low, _ if low > 0:
+                signs["costlier"] += 1
+            case 0, 0:
+                signs["tied"] += 1
+            case _:
+                signs["uncertain"] += 1
+
+    def total(side: int) -> _Cost:
+        group = [p[side] for p in costs]
+        return _Cost(
+            math.fsum(c.wall for c in group),
+            sum(c.passed for c in group),
+            sum(c.pending for c in group),
+        )
+
+    left, right = total(0), total(1)
+    if (bounds := _cost_range(left, right)) is None:
+        return []
+    out = [
+        (
+            f"Candidate cost per pass across {len(costs)} matched bundles · "
+            f"{signs['cheaper']} cheaper, {signs['costlier']} costlier, {signs['tied']} tied, "
+            f"{signs['uncertain']} uncertain, {signs['undefined']} undefined."
+        )
+    ]
+    if left.pending or right.pending:
+        out.append(
+            f"All bundles, possible cost change if pending reviews resolve either way "
+            f"{bounds[0]:+.1%} to {bounds[1]:+.1%}."
+        )
+    omitted = []
+    for ref, candidate in costs:
+        result = _cost_range(left.without(ref), right.without(candidate))
+        if result is None:
+            return [*out, "Leave-one-bundle-out cost change unavailable with zero passes."]
+        omitted.append(result)
+    out.append(
+        f"Leave-one-bundle-out cost change {min(lo for lo, _ in omitted):+.1%} to "
+        f"{max(hi for _, hi in omitted):+.1%} across these inputs."
+    )
+    return out
+
+
 def comparison(
     left: list[Run], right: list[Run], *, root: Path | None = None
 ) -> tuple[str, list[str]]:
@@ -140,8 +274,15 @@ def comparison(
     a, b = _index(left), _index(right)
     ra, ca = _summary(left)
     rb, cb = _summary(right)
-    problems = [f"{r.id} · {issue}" for r in left + right for issue in _issues(r)]
+    problems = []
+    eligible = True
+    for r in left + right:
+        for issue in _issues(r):
+            problems.append(f"{r.id} · {issue}")
+            if issue != "unresolved":
+                eligible = False
     if a.keys() != b.keys():
+        eligible = False
         problems.append(
             f"Unpaired workloads · reference only {len(a.keys() - b.keys())}, candidate only {len(b.keys() - a.keys())}"
         )
@@ -161,6 +302,7 @@ def comparison(
             if issues is None:
                 missing += 1
             elif issues:
+                eligible = False
                 problems.append(f"{r.id} · service evidence · " + ", ".join(issues))
         if missing:
             out.append(f"Service telemetry unknown for {missing}/{len(left + right)} runs.")
@@ -171,6 +313,7 @@ def comparison(
     for key in sorted(a.keys() & b.keys()):
         x, y = a[key], b[key]
         if x.settings.get("seed") != y.settings.get("seed"):
+            eligible = False
             problems.append(f"{y.id} · requested seed mismatch")
         for p, q in zip(x.attempts, y.attempts, strict=True):
             c = counts[p.case]
@@ -223,6 +366,9 @@ def comparison(
         out.append(f"Observed all-job seconds/pass change {cb / ca - 1:+.1%}.")
     else:
         problems.append("No comparable cost per success")
+    if len(left) > 1 or len(right) > 1:
+        detail = _sensitivity([(a[k], b[k]) for k in sorted(a)]) if eligible else []
+        out.extend(detail or ["Bundle cost sensitivity unavailable."])
     if ratios:
         out.append(
             f"Both-passed median change through grading {median(ratios) - 1:+.1%} (n={len(ratios)})."
