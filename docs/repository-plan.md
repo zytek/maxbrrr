@@ -7,8 +7,8 @@ The first experiment asks whether a model can locate a problem in a realistic so
 - [x] Stage pinned source trees without Git history or grader access. Vendor the Go app with its license and verify it needs only the standard library.
 - [x] Check the original, reference and faulty solutions. Independently review prompts, execution isolation, measurement and scoring.
 - [x] Pilot on Halogen Qwen4 low. Keep pilot histories separate. Fix ambiguous requirements or grading errors and rerun offline checks.
-- [ ] Commit and merge the frozen suite. Run both hosts with matching inputs and a fresh seed where available.
-- [ ] Publish sanitized outcomes, limits and recommended follow-up. Keep patches, traces, host details and launch material local.
+- [x] Commit and merge the frozen suite. Run both hosts with matching inputs and a fresh seed where available.
+- [x] Publish sanitized outcomes, limits and recommended follow-up. Keep patches, traces, host details and launch material local.
 
 ## Predeclared scope
 
@@ -41,4 +41,8 @@ Independent review covered prompt clarity, reachability of acceptance checks, ca
 
 The pre-freeze Halogen pilot (requested seed 811) passed three jobs. Its event parser accepted whitespace-only package names. We clarified that requirement, added the reverse missing-package case and included the protected Go tests in validation. The pilot used an earlier grader and is excluded from the comparison.
 
-The frozen offline checks accepted all four reference changes, rejected four untouched trees and caught all four partial solutions. The Linux suite passed 547 tests with one optional upstream checkout absent. Both live runs will request seed 907 with matching input bundles. The endpoint may ignore a requested seed.
+The frozen offline checks accepted all four reference changes, rejected four untouched trees and caught all four partial solutions. The Linux suite passed 547 tests with one optional upstream checkout absent. Both live runs requested seed 907 with matching input bundles. The endpoint may ignore a requested seed.
+
+## Outcome
+
+[Matched results and follow-up](repository-results-2026-12-27.md) cover the four completed jobs per host and the separate audit of agent-written tests. Halogen passed four and Spark passed three. Keep these exploratory results outside baseline promotion.

@@ -82,4 +82,4 @@ See the [day results](docs/gb10-day-results-2026-12-25.md), [day plan](docs/gb10
 
 See [durable campaigns and paired uncertainty](docs/repeats.md#durable-campaigns) for repeat planning, failure summaries and reconciliation. The [private repair pack guide](docs/capture.md#private-repair-packs) includes six reproducible Git repair recipes.
 
-The [repository suite](docs/repository-plan.md) exercises two fixes and two features across spark-eval and a vendored GoAWK application. See [running and calibrating repository workloads](docs/operations.md#repository-workloads).
+The [repository suite](docs/repository-plan.md) exercises two fixes and two features across spark-eval and a vendored GoAWK application. See [running and calibrating repository workloads](docs/operations.md#repository-workloads) and the [first paired Qwen4 results](docs/repository-results-2026-12-27.md).
