@@ -89,6 +89,7 @@ def test_quote_replay_is_hash_checked_and_never_rescores_original(tmp_path):
     assert rows()[-1].reason == "answer_unavailable"
     source.write_bytes(raw)
     assert rows()[-1].reason == "recovered"
+    assert any(q.name == "visible_quote_v1" and q.result == "fail" for q in rows())
     assert rows()[-2].name == "all_witnesses" and rows()[-2].result == "pass"
     assert source.read_bytes() == raw and a.status == "fail"
     source.write_bytes(raw + b" ")
@@ -224,3 +225,31 @@ def test_trailing_review_abstains_on_ambiguity_and_runs_unchanged_checks():
         "Commentary " + obj,
     ):
         assert assessment._trailing_review(task, text).result == "unknown"
+
+
+def test_scope_reasons_only_when_observed():
+    a = Attempt(case="bash-manifest-fix", status="fail", checks={"edit_scope": False})
+    assert "edit_scope · unknown" in assessment.breakdown(assessment.project(example(a)))
+    a.outcomes["scope_rejection_v1"] = "nonregular+unexpected"
+    rows = assessment.project(example(a))
+    for fmt in ("markdown", "html", "csv", "json"):
+        assert "nonregular+unexpected" in assessment.render({"example": rows}, fmt)
+
+
+def test_visible_quotes_only_use_supplied_source(tmp_path):
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    (workspace / "demo").write_text("   repeat  \nrepeat\n")
+    (tmp_path / "other").write_text("secret")
+    (workspace / "link").symlink_to(tmp_path / "other")
+    claim = {"file": "demo", "line": 2, "evidence": "repeat"}
+    assert assessment._visible_quotes(tmp_path, claim).result == "pass"
+    assert assessment._visible_quotes(tmp_path, {"findings": []}).result == "not_applicable"
+    for extra, why in [
+        ({"line": 0}, "line"),
+        ({"evidence": "other"}, "quote"),
+        ({"file": "../other"}, "file"),
+        ({"file": "link"}, "file"),
+    ]:
+        result = assessment._visible_quotes(tmp_path, {"findings": [claim, claim | extra]})
+        assert (result.result, result.reason) == ("fail", why)

@@ -116,3 +116,9 @@ checks. See [assessment](assessment.md) and [service diagnostics](sidecar.md).
 One bundle repeated across launches tests repeatability. It supplies no
 independent task replication. Use `coding compare` on new matched bundles for
 decisions. A pilot cannot select a baseline.
+
+The net change on resolved pairs omits pending and unmatched jobs. It may
+differ from subtracting confirmed totals. A parse failure hides dependent
+checks in both individual reports and paired gain/loss columns. A changed
+harness with zero eligible jobs is a negative control. Its raw timings
+remain visible but cannot establish a treatment effect.

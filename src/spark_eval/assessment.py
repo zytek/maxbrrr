@@ -84,6 +84,8 @@ def _requirements(a: Attempt, kind: str) -> list[Requirement]:
             result, reason = "unknown", "invalid_format"
         elif name == "no_pending" and not ok:
             result, reason = "unknown", "awaiting_review"
+        elif name == "edit_scope" and not ok:
+            reason = a.outcomes.get("scope_rejection_v1", "unknown")
         elif name == "regression_test":
             reason = a.outcomes.get("go_regression_v2") or a.outcomes.get("go_regression_v1", "")
         rows.append(Requirement(name, category, result, reason))
@@ -116,6 +118,34 @@ def _requirements(a: Attempt, kind: str) -> list[Requirement]:
             )
         )
     return rows
+
+
+def _visible_quotes(task: Path, obj: dict) -> Requirement:
+    """Check only the supplied file, line and excerpt against agent-visible source."""
+
+    def result(state: Result, reason: str) -> Requirement:
+        return Requirement("visible_quote_v1", "citation", state, reason, "replay", False)
+
+    claims = obj.get("findings", [obj])
+    if not claims:
+        return result("not_applicable", "no_citations")
+    # Enumerate trusted fixture files. Never open a path taken from the answer.
+    workspace = task / "workspace"
+    visible = {
+        f.name: f.read_text().splitlines()
+        for f in workspace.iterdir()
+        if not f.is_symlink() and f.is_file()
+    }
+    for claim in claims:
+        lines = visible.get(claim["file"])
+        if lines is None:
+            return result("fail", "file")
+        n = claim["line"]
+        if not 1 <= n <= len(lines):
+            return result("fail", "line")
+        if lines[n - 1].strip() != claim["evidence"]:
+            return result("fail", "quote")
+    return result("pass", "")
 
 
 def _citation(task: Path, meta: dict, obj: dict) -> str:
@@ -234,6 +264,8 @@ def replay(root: Path, archive: Path, run: Run, a: Attempt) -> list[Requirement]
                 )
             return rows
         obj = json.loads(raw, object_pairs_hook=analysis_tasks._unique)
+        if a.checks.get("edit_scope") is True:
+            rows.append(_visible_quotes(task, obj))
         if meta["kind"] == "review" and meta["defects"]:
             # Detect known behavior independently of file and line attribution.
             found = set()

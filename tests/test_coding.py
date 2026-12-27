@@ -124,7 +124,7 @@ def test_equal_score_hides_loss(tmp_path):
         run.attempts[index].checks["edit_scope"] = False
         save(tmp_path, run)
     report, problems = coding.comparison(a[:-2], b[:-2][::-1])
-    assert "Net strict change +0" in report and "scope × 1" in report
+    assert "Net change on resolved pairs +0" in report and "scope × 1" in report
     assert problems and "go-cancellation-fix" in problems[0]
     assert invoke(tmp_path, "promote", propose(tmp_path, a)).exit_code == 0
     with pytest.raises(ValueError, match="new losses"):
@@ -362,3 +362,32 @@ def test_harness_coverage_is_per_eligible_job_and_modified_request(tmp_path, nam
     assert issue in coding._issues(r)
     r.settings["harness"] = "stock"
     assert not coding._issues(r)
+
+
+def test_resolved_delta_and_format_only_loss(tmp_path):
+    a = make(tmp_path, "a", 1, "screen")
+    b = make(tmp_path, "b", 1, "screen")
+    pending = b.attempts[1]
+    pending.status, pending.error = "error", "adjudication_pending"
+    job = b.attempts[2]
+    job.status, job.error = "fail", "requirements"
+    job.checks.update(answer_format=False, verdict=False, no_false_positives=True)
+    text, _ = coding.comparison([a], [b])
+    assert "Net change on resolved pairs -1" in text
+    assert "Candidate · 2/4 strict" in text
+    assert "answer_format × 1" in text and "verdict ×" not in text
+    detail = history.report(b)
+    assert "Unobserved after parse failure" in detail
+    assert "campaign seconds per verified success" not in detail
+    assert "verdict" not in history.observed_checks(job)
+    assert "no_false_positives" not in history.observed_checks(job)
+
+
+def test_treatment_negative_controls_are_not_exposure(tmp_path):
+    a, b = [make(tmp_path, arm, 1, "sessions") for arm in "ab"]
+    b.settings.update(harness="schema", harness_digest=digest("schema"))
+    for job in b.attempts:
+        job.metrics.update(harness_eligible=0, harness_offered=0, harness_validated=0)
+    assert not coding._issues(b)
+    text, problems = coding.comparison([a], [b])
+    assert problems and "Cannot attribute a difference to the harness" in text

@@ -87,3 +87,11 @@ type. No tool executes in this suite. Inspect the error count separately from
 unresolved transports. For reviewed runs the repeat report also validates
 preflight order, dependency chains and totals and separates failed replies from
 skipped probes. Preflight stays outside scored time.
+
+With `--citations`, `visible_quote_v1` checks each well-formed, in-scope
+citation against a 1-based line and trimmed text in the visible fixture.
+The check uses no hidden expected answer. Evidence and original checks must
+still verify before it is reported. It cannot determine whether the cited
+line caused the defect. An empty list has no citation to check. A malformed
+answer has no reliable claims to verify. Failed scope checks include their
+recorded category when present.

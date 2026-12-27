@@ -286,6 +286,15 @@ def comparison(
         problems.append(
             f"Unpaired workloads · reference only {len(a.keys() - b.keys())}, candidate only {len(b.keys() - a.keys())}"
         )
+    if left[0].settings.get("harness", "stock") != right[0].settings.get("harness", "stock"):
+        for side, runs in (("Reference", left), ("Candidate", right)):
+            if runs[0].settings.get("harness", "stock") != "stock" and not any(
+                a.metrics.get("harness_eligible") == 1 for run in runs for a in run.attempts
+            ):
+                eligible = False
+                problems.append(
+                    f"{side} has no verified eligible jobs. Cannot attribute a difference to the harness."
+                )
     da, db = repeats.dimensions(left[0]), repeats.dimensions(right[0])
     diff = sorted(k for k in da.keys() | db.keys() if da.get(k) != db.get(k))
     out = [
@@ -335,12 +344,11 @@ def comparison(
             else:
                 c["lost"] += 1
                 losses[p.case] += 1
-            for name, ok in q.checks.items():
-                if ok and p.checks.get(name) is False:
-                    c["gained." + name] += 1
-            for name, ok in p.checks.items():
-                if ok and q.checks.get(name) is False:
-                    c["lost." + name] += 1
+            before, after = history.observed_checks(p), history.observed_checks(q)
+            for name in sorted(before.keys() & after.keys()):
+                if before[name] != after[name]:
+                    direction = "gained." if after[name] else "lost."
+                    c[direction + name] += 1
     out.extend(
         [
             "",
@@ -395,7 +403,9 @@ def comparison(
         contributions = {k: v["gained"] - v["lost"] for k, v in counts.items()}
         biggest = max(contributions, key=lambda k: abs(contributions[k]))
         out.append(
-            f"Net strict change {sum(contributions.values()):+d}. Excluding {biggest}, {sum(contributions.values()) - contributions[biggest]:+d}."
+            f"Net change on resolved pairs {sum(contributions.values()):+d}. "
+            f"Excluding {biggest}, {sum(contributions.values()) - contributions[biggest]:+d}. "
+            "Unresolved and unmatched jobs are excluded here."
         )
     if ratios and median(ratios) >= 1.10:
         out.append(

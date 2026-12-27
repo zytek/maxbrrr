@@ -12,6 +12,14 @@ from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
 
+
+def observed_checks(a: Attempt) -> dict[str, bool]:
+    """Parsing must succeed before a review's dependent checks are observed."""
+    if a.checks.get("answer_format") is False:
+        return {k: v for k, v in a.checks.items() if k in ("edit_scope", "answer_format")}
+    return a.checks
+
+
 PI_COLUMNS = {
     "input_tokens": "In",
     "output_tokens": "Out",
@@ -394,7 +402,14 @@ def report(r: Run) -> str:
             "\nTime from Pi launch. Overlapping tool durations are summed. Validation runs separately."
         )
         successes = sum(a.status == "pass" for a in r.attempts)
-        if successes and r.duration_s and r.protocol != "sessions-v1":
+        if (
+            successes
+            and r.duration_s
+            and r.protocol != "sessions-v1"
+            and r.ended
+            and not r.interrupted
+            and all(a.status in ("pass", "fail") for a in r.attempts)
+        ):
             out.append(f"\n{r.duration_s / successes:.2f} campaign seconds per verified success.")
             counts = [a.metrics.get("output_tokens") for a in r.attempts]
             if all(counts):
@@ -407,10 +422,12 @@ def report(r: Run) -> str:
         )
     out.append("")
     for a in r.attempts:
-        if a.checks:
+        if checks := observed_checks(a):
+            unknown = len(a.checks) - len(checks)
             out.append(
-                f"- {a.key} checks {sum(a.checks.values())}/{len(a.checks)}. Failed "
-                + (", ".join(k for k, v in a.checks.items() if not v) or "none")
+                f"- {a.key} checks {sum(checks.values())}/{len(checks)}. Failed "
+                + (", ".join(k for k, v in checks.items() if not v) or "none")
+                + (f". Unobserved after parse failure {unknown}." if unknown else "")
             )
     if r.protocol == VERSION:
         out.extend(
