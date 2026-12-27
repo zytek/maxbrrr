@@ -1,0 +1,76 @@
+{
+  "type": "json_schema",
+  "json_schema": {
+    "name": "review",
+    "strict": true,
+    "schema": {
+      "$defs": {
+        "_Finding": {
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "line": {
+              "title": "Line",
+              "type": "integer"
+            },
+            "evidence": {
+              "minLength": 1,
+              "title": "Evidence",
+              "type": "string"
+            },
+            "trigger": {
+              "minLength": 1,
+              "title": "Trigger",
+              "type": "string"
+            },
+            "expected": {
+              "title": "Expected",
+              "type": "string"
+            },
+            "actual": {
+              "title": "Actual",
+              "type": "string"
+            }
+          },
+          "required": [
+            "file",
+            "line",
+            "evidence",
+            "trigger",
+            "expected",
+            "actual"
+          ],
+          "title": "_Finding",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "enum": [
+            "clean",
+            "defects"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/_Finding"
+          },
+          "title": "Findings",
+          "type": "array"
+        }
+      },
+      "required": [
+        "verdict",
+        "findings"
+      ],
+      "title": "_Review",
+      "type": "object"
+    }
+  }
+}

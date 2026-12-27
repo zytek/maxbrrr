@@ -1,5 +1,7 @@
 # spark-eval
 
+[Morning brief](reports/2026-12-27-morning.html) · [Benchmark findings](reports/2026-12-27-findings.md) · [Practical Pi prompts](docs/daily-pi.md)
+
 Start with the [Mac and Lima workflow](docs/benchmark-workflow.md) for private LAN inference. It covers the Linux sandbox, launch evidence, paired trials and recovery. The [coding guide](docs/coding.md) shows how to compare changed setups and select a baseline. Use the [assessment guide](docs/assessment.md) to understand strict failures before tuning for speed.
 
 See the [26 December LAN pilots](reports/2026-12-26-pilots.md) for a matched Flash drafter comparison, Qwen4 effort levels, tool decisions and findings from the grading audit.
