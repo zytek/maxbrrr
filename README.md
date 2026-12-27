@@ -81,3 +81,5 @@ Read the [interactive GB10 report](https://spark-eval-gb10-dec26.tech281528.chat
 See the [day results](docs/gb10-day-results-2026-12-25.md), [day plan](docs/gb10-day-plan-2026-12-25.md), [Pi prompt notes](docs/gb10-prompt-guide-2026-12-25.md) and [llama-benchy import](docs/upstream.md#llama-benchy).
 
 See [durable campaigns and paired uncertainty](docs/repeats.md#durable-campaigns) for repeat planning, failure summaries and reconciliation. The [private repair pack guide](docs/capture.md#private-repair-packs) includes six reproducible Git repair recipes.
+
+The [repository suite](docs/repository-plan.md) exercises two fixes and two features across spark-eval and a vendored GoAWK application. See [running and calibrating repository workloads](docs/operations.md#repository-workloads).

@@ -126,3 +126,18 @@ The slow tests use real language toolchains in isolation. Simulators bind epheme
 ## Repeat campaigns and private collections
 
 Use the [campaign procedure](repeats.md#durable-campaigns) for paired experiments. Create, record and status are offline. Only the optional check queries a deployment. Coordinate access first. Read the [uncertainty and failure summaries](repeats.md#interpreting-reliability-v1) alongside the original attempts before promotion. Use [capture-pack](capture.md#private-repair-packs) on a Linux sandbox host for a pinned local collection.
+
+## Repository workloads
+
+Use a full checkout containing the pinned revision in the [repository plan](repository-plan.md). The Mac controller stages a source archive for Python repository jobs. A standalone Linux run can also read that commit directly. Keep the GoAWK source tree intact. No dependency installation happens in the agent sandbox.
+
+```bash
+uv run spark-eval tasks
+uv run spark-eval run task repo-go-match -p PROFILE --timeout 300 --seed 907
+uv run spark-eval run repository -p PROFILE --timeout 300 --seed 907
+uv run spark-eval replay ORIGINAL_RUN_ID -p OTHER_PROFILE
+```
+
+Coordinate each deployment first. Follow the [Lima workflow](benchmark-workflow.md) for target, qualification and launch options. When a reviewed launch is unavailable use `--smoke` for exploratory validation on both sides. Validation runs are excluded from scored repeats and promotion. Always preserve their original status. Replay from the same evaluator revision with the original private bundle. Check fixture digests, frozen inputs and effective budgets before comparing. The four repository jobs stay outside full, confirmation and the historical coding baselines.
+
+For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 912899d618f1c4a4ab53f4260702f84669b32e11 src/spark_eval tests`. The loader checks a canonical digest of the Python members before materializing any path.

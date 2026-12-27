@@ -118,3 +118,7 @@ Store planned order, configuration, workload revision, repeat number, requested 
 [Campaigns](repeats.md#durable-campaigns) bind two explicit pilot record digests to an alternating schedule, requested seeds, planned denominator, strict pass-rate criterion and precision target. Append-only local entries link each slot to an immutable result digest. Separate retry entries preserve the original comparison. Endpoint metadata checks are opt-in and outside measurement. Campaigns never select a baseline or control a server.
 
 [Paired uncertainty and failure evidence](repeats.md#interpreting-reliability-v1) are offline projections. A task is the bootstrap sampling unit. A repeat is the unit for observed run variation. Recorded failures remain distinct from unresolved evidence. The timing contract, sandbox, grading and baseline eligibility stay unchanged. [Private repair packs](capture.md#private-repair-packs) bind an ordered list of previously verified fixture identities without expanding default workloads.
+
+## Repository v1
+
+The [repository experiment](repository-plan.md) adds two navigation and repair tasks and two feature implementations. Source identity, grading implementation, issue wording and probes are bound to each fixture. This workload preserves directory layout without changing the existing private flat-file capture format. The existing Pi time budget applies to the agent. Independent verification uses a separate copy and separate limits. Only sanitized attempt outcomes and numeric metrics enter shareable summaries.

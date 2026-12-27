@@ -215,6 +215,8 @@ async def execute(
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
             intended["bridge"] = "sse-validated-v2"
+        if suite == "repository" or (suite == "task" and task in tasks.SUITES["repository"]):
+            intended["grader"] = "repository-v1"
         if telemetry or service or engine_log:
             intended.update(
                 telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
@@ -542,7 +544,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
@@ -609,7 +611,7 @@ def run(
 @app.command("tasks")
 def list_tasks(ctx: typer.Context):
     """List installed repair tasks."""
-    for name in tasks.fixtures(ctx.obj):
+    for name in (*tasks.fixtures(ctx.obj), *tasks.SUITES["repository"]):
         typer.echo(name)
 
 

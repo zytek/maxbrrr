@@ -318,6 +318,12 @@ def launch(
         )
     files = filemap(PROJECT)
     source = checksum(files)
+    if suite == "repository" or (
+        suite == "task" and str(kwargs.get("task")).startswith("repo-py-")
+    ):
+        from . import repository
+
+        files[repository.ARCHIVE] = repository.spark_archive()
     files[f"profiles/{profile}.toml"] = regular(root / f"profiles/{profile}.toml")
     if p.review:
         research.read(root, p)

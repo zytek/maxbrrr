@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from urllib.parse import urlsplit
 
-from . import sandbox, verification
+from . import repository, sandbox, verification
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .history import valid_id
@@ -45,6 +45,7 @@ ANALYSIS = (
 )
 CORE = REPAIRS + ANALYSIS
 SUITES = {
+    "repository": repository.CASES,
     "expansion": (
         "go-shutdown-fix",
         "python-escaping-clean",
@@ -111,9 +112,12 @@ def select(root: Path, suite: str, task: str | None, trials: int | None) -> list
     result = []
     for i in range(repeats):
         for name in names:
-            if name not in available:
+            if name in repository.CASES:
+                a = repository.plan(name)
+            elif name not in available:
                 raise ValueError("missing fixture")
-            a = plan(available[name])
+            else:
+                a = plan(available[name])
             a.trial = i + 1
             result.append(a)
     return result
@@ -281,18 +285,27 @@ async def agent(
     for a in [only] if only else r.attempts:
         a.status = "running"
         save()
-        task = tasks[a.case]
+        repo = a.case in repository.CASES
+        folder = parent / a.key
+        folder.mkdir(mode=0o700)
+        workspace = folder / "workspace"
+        task = folder if repo else tasks[a.case]
         private = task.parent.name == "captures"
         if private and not _private_endpoint(p.url):
             a.status, a.error = "error", "private_endpoint_denied"
             continue
-        if private and plan(task).fixture != a.fixture:
-            raise ValueError("private fixture changed")
-        meta = json.loads((task / "task.json").read_text())
-        folder = parent / a.key
-        folder.mkdir(mode=0o700)
-        workspace = folder / "workspace"
         src = task / "workspace"
+        if repo:
+            if repository.plan(a.case).fixture != a.fixture:
+                raise ValueError("Repository changed")
+            src = folder / "original"
+            prompt = repository.stage(a.case, src)
+            meta: dict = {"language": "go" if a.case.startswith("repo-go-") else "python"}
+        else:
+            if private and plan(task).fixture != a.fixture:
+                raise ValueError("private fixture changed")
+            meta = json.loads((task / "task.json").read_text())
+            prompt = (task / "prompt.txt").read_text()
         shutil.copytree(src, workspace)
         start = perf_counter()
         ctx = r.evidence.get("context") or p.context
@@ -308,7 +321,7 @@ async def agent(
         a.cache = "fresh"
         result = await run_pi(
             workspace,
-            f"Trial {marker(a.key)}.\n" + (task / "prompt.txt").read_text(),
+            f"Trial {marker(a.key)}.\n" + prompt,
             url=p.url,
             model=p.model,
             context=ctx,
@@ -341,6 +354,8 @@ async def agent(
         a.answer_hash = hashlib.sha256(answer).hexdigest()
         if result.error:
             record_error(r, a, result.error)
+        elif repo:
+            await repository.grade(a, src, workspace, folder)
         else:
             files, rejected = _collect_scope(src, workspace, meta["editable"])
             ok = not rejected
