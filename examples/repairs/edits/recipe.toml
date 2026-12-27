@@ -1,0 +1,7 @@
+language = "python"
+base = "717d7e068cab2eea6662043a7c35d49e63c0d137"
+fix = "b1b181d067ac1cdd93527d79eaaa4b6dfa22949f"
+editable = ["src/spark_eval/tasks.py"]
+checks = ["scoped", "crlf", "patch"]
+failing = ["crlf", "patch"]
+prompt = "Preserve exact UTF-8 line endings in collect and save_patch in tasks.py. A CRLF-only edit to a read-only file is out of scope. Emit standard unified diff markers after each unterminated line. Preserve normal editable file handling."

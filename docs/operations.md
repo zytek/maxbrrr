@@ -122,3 +122,7 @@ The slow tests use real language toolchains in isolation. Simulators bind epheme
 | [`upstream run`](upstream.md#run-the-pinned-http-subset) | Contact a running NInfer endpoint for the adapted subset. |
 | [`upstream import`](upstream.md#import-native-evidence-offline) | Read a pinned native NInfer point or Hibana scorecard offline. |
 | [`html A [B]`](viewer.md) | Produce a standalone local report from saved results. |
+
+## Repeat campaigns and private collections
+
+Use the [campaign procedure](repeats.md#durable-campaigns) for paired experiments. Create, record and status are offline. Only the optional check queries a deployment. Coordinate access first. Read the [uncertainty and failure summaries](repeats.md#interpreting-reliability-v1) alongside the original attempts before promotion. Use [capture-pack](capture.md#private-repair-packs) on a Linux sandbox host for a pinned local collection.

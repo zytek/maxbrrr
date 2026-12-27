@@ -70,3 +70,18 @@ uv run spark-eval run task PRIVATE_ID --profile vllm-qwen4
 - Provide a trusted Python verifier using the [grader helper](../src/spark_eval/_grader.py). Invoke at most 32 jobs. Choose tools already installed inside the sandbox. Report exactly the listed boolean checks. The `failing` list must name at least one base failure. The harness reserves `edit_scope` and rejects out-of-scope edits.
 - The private case lives under `.local/captures/`. It includes the selected base files, commit IDs, prompt and verifier. Retain the source repository and recipe privately to reproduce the extraction. Changing the fixture or grader requires recapture. Captured tasks never enter default suites automatically.
 - Shared results contain hashes and numbered checks in recipe order. Case IDs are stable and linkable. Review reports before sharing. Only literal loopback IPs are enabled for private inference by default. Check whether a local endpoint forwards requests elsewhere. For a trusted remote endpoint set `SPARK_EVAL_PRIVATE_ENDPOINT` on that single command to the exact API base URL without a trailing slash. This authorizes sending task code and tool output to that endpoint. Any external judging needs separate permission.
+
+## Private repair packs
+
+On a Linux evaluator with the sandbox available and the full local Git history, capture six historical repairs from this project in one command.
+
+```bash
+pack=$(uv run spark-eval capture-pack --repo . examples/repairs/*/recipe.toml)
+echo "$pack"
+```
+
+The examples exercise compaction events, long shell commands, streamed tool identity, context sizing, byte-exact diffs and reasoning-level aliases. They are public recipes for local regression work. Keep genuinely unseen cases and their verifiers under `.local/`. The recipes never include captured workspaces or reference patches. Several verifiers exercise selected Python functions with standard-library stubs in isolated jobs. Those checks cover the specified behavior only.
+
+Pass two to 100 distinct recipe paths from a single trusted repository in the desired order. Every new case must fail the declared checks on the base and pass all checks on the fix. Successful captures survive a later admission failure. Rerunning the pack reuses only matching content-addressed captures. The pack ID binds the ordered list under `.local/packs/`. Keep both this file and the captured directories. Never publish them.
+
+After coordinating access to a trusted endpoint, use `uv run spark-eval run task "$pack" -p PROFILE` on that Linux client. Each case retains the existing private endpoint restriction, separate workspace and independent grader. Replay reconstructs membership and verifies fingerprints. The standard Lima runner deliberately excludes private files, so it cannot stage these packs. Default suites remain unchanged.

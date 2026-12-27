@@ -46,3 +46,41 @@ Supply real saved run IDs in repeat order, one `--against` per B run. Redirect M
 Read per-run scores and the per-case pass counts together. The denominator includes every planned attempt. Errors, pending steps, interruptions and missing prerequisites stay unresolved. The report uses median and minimum–maximum run wall seconds, plus **sum of all run wall seconds divided by total passes**, including time spent failing. It withholds suite timing aggregates for incomplete or conflicting groups and displays a dash for seconds per pass when nothing passed. The first useful tool latency is the start of the first tool that completed successfully, measured from Pi launch. The table shows its sample count and the slowest observed attempt time before independent grading. Dashes indicate missing or withheld metrics. Queue wall time comes from the full run because overlapping attempt times cannot be summed.
 
 This is descriptive evidence. Review individual records for changed dimensions, hardware and tool failures. No score here promotes a baseline.
+
+## Durable campaigns
+
+Start from two saved, representative scored pilot runs. Choose pilots with the intended evaluator revision, fixture versions, profile, concurrency, timeout, harness, toolchain and machine settings. Pilot scores stay outside the new experiment. Use the same checkout and history throughout.
+
+```bash
+campaign=$(uv run spark-eval campaign create PILOT_A PILOT_B --count 5 --seeded --first-seed 101 --target-pp 5)
+uv run spark-eval campaign status "$campaign"
+```
+
+The default omits seeds on both sides. With `--seeded`, repeat 1 requests 101 by default and each successive pair increments by one. The first column is a **slot**. For example, B2 is the second repeat of B and usually shares **launch** B1 with the first repeat. Each change of launch requires an externally coordinated restart. Check the planned flags again after recording the first side of each pair. The other side will show `--inputs RUN_ID` when a frozen input digest exists. Retain the corresponding private replay file.
+
+After coordinating access, optionally run `uv run spark-eval campaign check "$campaign" --evidence LAUNCH.toml` from a client that can reach the profile URL. This command queries model and runtime metadata via GET for the next outstanding slot. It does not generate tokens or run tool probes. Omit the evidence option for pilots without operator attestations. Missing model identity, inconsistent profile settings and missing required launch evidence fail the check. Unknown settings stay visible. A successful check cannot guarantee server state at dispatch.
+
+Run the planned suite yourself using the original pilot options and the flags printed for the slot. For example, for a local full suite with the same default budgets as the pilots, the first two measurements could be
+
+```bash
+uv run spark-eval run full -p reference --change A1 --seed 101
+uv run spark-eval campaign record "$campaign" A1 RUN_A1
+uv run spark-eval campaign status "$campaign"
+# After switching deployments externally
+uv run spark-eval run full -p candidate --change B1 --seed 101 --inputs RUN_A1
+uv run spark-eval campaign record "$campaign" B1 RUN_B1
+uv run spark-eval campaign status "$campaign"
+```
+
+Replace the example IDs with saved IDs, including those from failed runs. Record an explicit retry using `campaign record "$campaign" B1 RETRY_ID --retry-of RUN_B1`. The retry stays linked and excluded from every original aggregate. Status revalidates the plan, source hashes and slot assignments on each invocation. It counts gaps against the original plan, reports unresolved cases and prints the next outstanding slot. Recording is explicit. The evaluator cannot detect omissions outside the declared plan, verify chronological execution or reconstruct lost histories. Keep the private `.local/campaigns/` directory along with the source run files. Existing plans and entries are never overwritten.
+
+## Interpreting reliability v1
+
+- Positive changes favor B. The paired table counts newly passing, newly failing, unchanged and unresolved outcomes per case. Repeat reports require distinct matching frozen input digests in repeat order when present. Older records can use distinct matched seed requests as weaker evidence. A matched seed does not prove deterministic inputs. Coding comparisons continue to pair by digest independent of order.
+- The exploratory 95% interval resamples whole cases with replacement 4,000 times using RNG seed 101. Each sampled case retains every paired repeat and trial. The statistic is the difference in attempt-weighted pass rates, in percentage points. It describes sensitivity to task composition conditional on these launches. It cannot establish representativeness, remove shared launch effects or account for tuning on the same fixtures.
+- Intervals require at least five distinct cases with some variation in paired changes. Incomplete evidence, incidents, incompatible seeds and dependent journey or session stages suppress the estimate. Repeat reports also suppress it for non-stock harnesses and frozen inputs without launch IDs. Use coding comparisons for reviewed harness exposure checks.
+- For each trial position with n repeats and c successes, pass@k is `1 − C(n−c,k)/C(n,k)`. The probability all k pass is `C(c,k)/C(n,k)`. Both average over trial positions. These describe draws from the recorded repeats without replacement. They do not predict the effectiveness of an adaptive retry policy.
+- Run-level standard deviation estimates observed variability. With at least five complete runs, nonzero variation and no known shared launch, the planning estimate uses `ceil((1.96 × SD / target_pp)²)`, floored at the current count. The default half-width is five percentage points. This normal approximation assumes independent, stable runs. Use a separate confirmation series and keep failed attempts.
+- Failure evidence v1 assigns one primary observed category per non-pass, retaining strict failures and unresolved cases in separate columns. Unfinished attempts and explicit infrastructure or budget errors take precedence. Scope and answer-format failures precede downstream checks. Tool errors are associated observations with their own coverage count. Missing evidence stays unknown. No text, patches or traces are needed and these categories never change grades.
+
+For saved runs outside a campaign, use `uv run spark-eval failures RUN_ID OTHER_ID` for a summary or add `--as-json` for every recorded non-pass. The Markdown table shows up to six examples per category. JSON includes only run and attempt IDs, status, category and allowlisted numerical observations. Null means the observation is unavailable. Repeated commands or reads alone cannot establish faulty planning. Open-test counts apply to the deadline and do not establish which test would have passed.

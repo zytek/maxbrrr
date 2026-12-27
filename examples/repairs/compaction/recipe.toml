@@ -1,0 +1,13 @@
+language = "python"
+base = "88a0cc4ec76d37c0cd385c91d5475a4ad3ff7e28"
+fix = "d02134ffa9025c38656729087f3ed0c6644244fb"
+editable = ["src/spark_eval/_pi_child.py"]
+visible = []
+checks = ["preserve_session", "threshold", "aborted"]
+failing = ["threshold", "aborted"]
+prompt = """
+Edit only _pi_child.py. Preserve existing session events. In _project, add
+a boolean threshold to compaction_start indicating whether reason equals
+'threshold'. A compaction_end with aborted true must project only the type
+and succeeded false. Never copy an aborted summary into the trace.
+"""

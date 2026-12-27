@@ -1,0 +1,7 @@
+language = "python"
+base = "1c9a6e3889909f08e5084866f333f91cb44aab57"
+fix = "34cf67b44a784d5d09c79ff2458973a6c3c392c0"
+editable = ["src/spark_eval/single.py"]
+checks = ["small", "large", "tokenized"]
+failing = ["small", "large"]
+prompt = "Fix calibrate in single.py for unavailable tokenization. Reserve 128 tokens from target and 64 for the header. Each transform line costs 17 tokens plus twice the decimal digit count of its zero-based index. Estimate within 32 tokens at 1K through 256K. Keep the successful tokenizer path and both status labels."

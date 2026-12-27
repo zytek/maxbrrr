@@ -13,7 +13,7 @@ from typing import Literal
 import typer
 from pydantic import Field
 
-from . import tasks
+from . import history, tasks
 from .domain import Attempt, Label, Record
 
 
@@ -68,7 +68,7 @@ def snapshot(repo: Path, revision: str, paths: list[str]) -> dict[str, str]:
     return files
 
 
-async def admit(root: Path, repo: Path, recipe: Path) -> str:
+async def admit(root: Path, repo: Path, recipe: Path, *, reuse: bool = False) -> str:
     spec = Recipe.model_validate(tomllib.loads(recipe.read_text()))
     paths = spec.editable + spec.visible
     if (
@@ -108,6 +108,8 @@ async def admit(root: Path, repo: Path, recipe: Path) -> str:
         name = "private-" + tasks.fingerprint(task)
         destination = parent / name
         if destination.exists():
+            if reuse and not destination.is_symlink() and tasks.plan(destination).case == name:
+                return name
             raise typer.BadParameter("This case has already been captured.")
         if not await tasks.ready(spec.language):
             raise typer.BadParameter("Required sandbox toolchain unavailable.")
@@ -124,6 +126,23 @@ async def admit(root: Path, repo: Path, recipe: Path) -> str:
 
 
 def register(app: typer.Typer):
+    @app.command("capture-pack")
+    def capture_pack(ctx: typer.Context, recipes: list[Path], repo: Path = typer.Option(...)):
+        """Verify an ordered collection of explicit recipes for local run task PACK_ID."""
+        try:
+            names = [asyncio.run(admit(ctx.obj, repo, p, reuse=True)) for p in recipes]
+            name = tasks.pack_id(names)
+            path = ctx.obj / ".local" / "packs" / (name + ".json")
+            if path.exists():
+                tasks.select(ctx.obj, "task", name, 1)
+            else:
+                history.atomic(path, json.dumps(names), create=True)
+            typer.echo(name)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise typer.BadParameter(
+                "Invalid repair pack. Check recipes, duplicates and captured fixtures."
+            ) from None
+
     @app.command("capture")
     def capture(
         ctx: typer.Context, repo: Path = typer.Option(...), recipe: Path = typer.Option(...)

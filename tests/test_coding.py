@@ -124,6 +124,7 @@ def test_equal_score_hides_loss(tmp_path):
         run.attempts[index].checks["edit_scope"] = False
         save(tmp_path, run)
     report, problems = coding.comparison(a[:-2], b[:-2][::-1])
+    assert "95% task-cluster bootstrap" in report and "Reference diagnostics" in report
     assert "Net change on resolved pairs +0" in report and "scope × 1" in report
     assert problems and "go-cancellation-fix" in problems[0]
     assert invoke(tmp_path, "promote", propose(tmp_path, a)).exit_code == 0

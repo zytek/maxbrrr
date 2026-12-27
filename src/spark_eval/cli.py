@@ -15,6 +15,7 @@ from rich.markdown import Markdown
 from . import (
     assessment,
     bandwidth,
+    campaign,
     capture,
     coding,
     config,
@@ -23,6 +24,7 @@ from . import (
     inventory,
     judge,
     parallel,
+    reliability,
     repeats,
     replay,
     research,
@@ -42,6 +44,7 @@ app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_comp
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
 app.add_typer(repeats.app, name="repeat")
+app.add_typer(campaign.app, name="campaign")
 app.add_typer(assessment.app, name="assessment")
 app.add_typer(coding.app, name="coding")
 app.add_typer(research.app, name="research")
@@ -608,6 +611,30 @@ def list_tasks(ctx: typer.Context):
     """List installed repair tasks."""
     for name in tasks.fixtures(ctx.obj):
         typer.echo(name)
+
+
+@app.command("failures")
+def failures(ctx: typer.Context, ids: list[str], as_json: bool = False):
+    """Explain non-passes from selected saved IDs offline, without opening private traces."""
+    try:
+        if len(set(ids)) != len(ids):
+            raise ValueError
+        runs = [history.read(ctx.obj, key) for key in ids]
+    except (OSError, ValueError):
+        fail("Supply distinct, valid saved run IDs.")
+    if as_json:
+        typer.echo(
+            json.dumps(
+                {
+                    "version": "failure-evidence-v1",
+                    "runs": ids,
+                    "non_passes": list(reliability.failure_rows(runs)),
+                },
+                indent=2,
+            )
+        )
+    else:
+        typer.echo("\n".join(reliability.diagnostics(runs)))
 
 
 @app.command("history")

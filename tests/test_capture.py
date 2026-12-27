@@ -164,3 +164,36 @@ def test_only_pinned_flat_text(project):
     ]:
         with pytest.raises(ValueError):
             capture.snapshot(repo, revision, paths)
+
+
+def test_pack_roundtrip_and_replay(tmp_path, project):
+    from spark_eval import replay
+
+    repo, recipe, *_ = project
+    other = recipe.with_name("second.toml")
+    other.write_text(recipe.read_text().replace("Confidential task.", "Second task."))
+    args = ["--root", str(tmp_path), "capture-pack", "--repo", str(repo), str(recipe), str(other)]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, (result.exception, result.output)
+    name = result.output.strip()
+    assert name.startswith("pack-") and name not in tasks.fixtures(tmp_path)
+    assert CliRunner().invoke(app, args).output.strip() == name
+    attempts = tasks.select(tmp_path, "task", name, 2)
+    assert len(attempts) == 4 and attempts[0].case == attempts[2].case != attempts[1].case
+    r = Run(
+        profile="local",
+        model="model",
+        engine="generic",
+        evaluator="test",
+        protocol="task-v1",
+        settings={"timeout_s": 60},
+        attempts=attempts,
+    )
+    bundle = replay.Bundle(entropy="a" * 64, contract=replay._contract(r))
+    assert name in replay._options(tmp_path, r, bundle)
+    path = tmp_path / ".local" / "packs" / (name + ".json")
+    path.write_text(json.dumps(json.loads(path.read_text())[::-1]))
+    with pytest.raises(ValueError):
+        tasks.select(tmp_path, "task", name, 1)
+    with pytest.raises(ValueError):
+        tasks.pack_id([attempts[0].case] * 2)

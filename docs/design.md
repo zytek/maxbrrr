@@ -112,3 +112,9 @@ The user approved the [M3.5 diagnostics](diagnostics.md) after reviewing the Dec
 Treat each complete suite as one observation of everyday behavior. Sample variation across launches and across requests within a launch. Use the [repeat methodology](history.md#repeat-methodology) for quick checks, routine paired runs and targeted follow-up. A fixed seed is useful for debugging. Daily use is better represented by a distribution of successes and costs.
 
 Store planned order, configuration, workload revision, repeat number, requested seed or explicit unseeded mode, launch identity where known, and actual run IDs. Keep evidence of transmission and effective settings separate. Planning and reporting belong to spark-eval. Operators retain control of the servers. The evaluator must never restart an engine to satisfy a plan.
+
+## Campaign and evidence reporting v1
+
+[Campaigns](repeats.md#durable-campaigns) bind two explicit pilot record digests to an alternating schedule, requested seeds, planned denominator, strict pass-rate criterion and precision target. Append-only local entries link each slot to an immutable result digest. Separate retry entries preserve the original comparison. Endpoint metadata checks are opt-in and outside measurement. Campaigns never select a baseline or control a server.
+
+[Paired uncertainty and failure evidence](repeats.md#interpreting-reliability-v1) are offline projections. A task is the bootstrap sampling unit. A repeat is the unit for observed run variation. Recorded failures remain distinct from unresolved evidence. The timing contract, sandbox, grading and baseline eligibility stay unchanged. [Private repair packs](capture.md#private-repair-packs) bind an ordered list of previously verified fixture identities without expanding default workloads.

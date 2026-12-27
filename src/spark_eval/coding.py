@@ -17,6 +17,7 @@ from . import (
     history,
     parallel,
     pilot_report,
+    reliability,
     repeats,
     replay,
     sessions,
@@ -368,6 +369,21 @@ def comparison(
     out.append(
         f"First request digest · {initial['same']} unchanged, {initial['changed']} changed, {initial['missing']} unknown. Pairing establishes workload identity only. Cache state uncontrolled."
     )
+    if (
+        eligible
+        and left[0].protocol not in ("journey-v1", "sessions-v1")
+        and all(map(reliability.complete, left + right))
+    ):
+        out.extend(
+            reliability.interval(
+                [
+                    (c["gained"] - c["lost"], c["gained"] + c["lost"] + c["both"] + c["neither"])
+                    for c in counts.values()
+                ]
+            )
+        )
+    else:
+        out.append("Paired interval withheld · review coverage and eligibility.")
     if losses:
         problems.append("New strict losses require investigation · " + ", ".join(sorted(losses)))
     if ca and cb and a.keys() == b.keys():
@@ -411,6 +427,10 @@ def comparison(
         out.append(
             "Slowdown candidate (≥20%)." if median(ratios) >= 1.20 else "Slowdown warning (≥10%)."
         )
+    for label, arm in (("Reference", left), ("Candidate", right)):
+        out.extend(["", f"## {label} diagnostics", *reliability.diagnostics(arm)])
+        if eligible and len(arm) > 1:
+            out.extend(reliability.retry_summary(arm, len(arm), 5))
     out += ["", *["- " + p for p in problems]]
     out.append(
         "Regression detected in paired strict outcomes."

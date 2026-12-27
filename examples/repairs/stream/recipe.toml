@@ -1,0 +1,7 @@
+language = "python"
+base = "2ef8ec43ef077c1b4029d516dc502e200190f42e"
+fix = "4db668756f22cf8fcf9ec2b50cef62bf350bc466"
+editable = ["src/spark_eval/stream.py"]
+checks = ["valid", "identity", "shape"]
+failing = ["identity"]
+prompt = "In stream.py make _actionable require a nonempty call ID and type function as well as a nonempty function name and a JSON object argument. Keep incomplete fragments non-actionable."

@@ -1,0 +1,7 @@
+language = "python"
+base = "b534160776c99702945d23b52af1ef7c26033aed"
+fix = "c5bda2577f82e77f125bbf37c86b358f9b5b8abf"
+editable = ["src/spark_eval/_pi_child.py"]
+checks = ["long_test", "ordinary", "path"]
+failing = ["long_test", "ordinary"]
+prompt = "Update _project so bash tool starts include boolean testCommandV1 for string commands. Detect pytest, go test, npm test and python -m unittest at word boundaries even beyond the shortened preview. Keep the existing preview and do not annotate file reads."

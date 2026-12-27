@@ -6,7 +6,7 @@ from typing import Literal
 
 import typer
 
-from . import history, quality, single, tasks, workloads
+from . import history, quality, reliability, single, tasks, workloads
 from .domain import Attempt, Run
 
 app = typer.Typer(no_args_is_help=True)
@@ -36,19 +36,24 @@ def plan(
     n = count or minimum
     if n < minimum or (mode == "quick" and n != 1) or first_seed + n - 1 > MAX_SEED:
         raise typer.BadParameter("Check mode count and seed range (0 to 2147483647).")
+    typer.echo("repeat\tside\tlaunch\trun flags")
+    for i, side, launch in schedule(n):
+        option = (
+            f"--seed {first_seed + i - 1}" if seeded in ("both", side.lower()) else "--unseeded"
+        )
+        typer.echo(f"{i}\t{side}\t{launch}\t--change {launch} {option}")
+
+
+def schedule(n: int):
     launches = Counter()
     previous = None
-    typer.echo("repeat\tside\tlaunch\trun flags")
     for i in range(n):
         for side in "BA" if i % 2 else "AB":
             if previous != side:
                 launches[side] += 1
             previous = side
             launch = f"{side}{launches[side]}"
-            option = (
-                f"--seed {first_seed + i}" if seeded in ("both", side.lower()) else "--unseeded"
-            )
-            typer.echo(f"{i + 1}\t{side}\t{launch}\t--change {launch} {option}")
+            yield i + 1, side, launch
 
 
 def dimensions(r: Run):
@@ -96,6 +101,9 @@ def validate(groups: list[list[Run]]):
                 "limit",
                 "padding_k",
                 "compact_at",
+                "pi_output_limit",
+                "budget_s",
+                "sizes_tokens",
             )
         ):
             raise ValueError("Workload, harness, concurrency or budget differs.")
@@ -293,10 +301,11 @@ def summarize(side: str, runs: list[Run], expected: int) -> list[str]:
             f"| {case} | {passed}/{n} | {unresolved} | {spread(latency)} ({len(latency)}) | {history.fmt(slow)} |"
         )
     out.extend(_diagnostics(runs))
+    out.extend(reliability.diagnostics(runs))
     return out
 
 
-def render(groups: list[list[Run]], expected: int | None = None) -> str:
+def render(groups: list[list[Run]], expected: int | None = None, target_pp: float = 5) -> str:
     validate(groups)
     n = expected if expected is not None else max(map(len, groups))
     if any(len(group) > n for group in groups):
@@ -328,8 +337,11 @@ def render(groups: list[list[Run]], expected: int | None = None) -> str:
         x, y = dimensions(a[0]), dimensions(b[0])
         changes = [k for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)]
         out.append("Changed dimensions · " + (", ".join(changes) or "none recorded"))
+        out.extend(reliability.paired(a, b, n))
     for side, group in zip("AB", groups, strict=False):
-        out.extend(["", *summarize(side, group, n)])
+        out.extend(
+            ["", *summarize(side, group, n), *reliability.retry_summary(group, n, target_pp)]
+        )
     return "\n".join(out)
 
 
@@ -339,6 +351,7 @@ def report(
     ids: list[str],
     against: list[str] | None = typer.Option(None),
     expected: int | None = typer.Option(None, min=1),
+    target_pp: float = typer.Option(5, min=0.01, max=100),
 ):
     """Summarize saved IDs in repeat order. Add one --against ID per run on side B."""
     try:
@@ -348,6 +361,6 @@ def report(
     except (ValueError, OSError):
         raise typer.BadParameter("Invalid or missing run record.") from None
     try:
-        typer.echo(render(groups, expected))
+        typer.echo(render(groups, expected, target_pp))
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from None

@@ -81,9 +81,30 @@ def fixtures(root: Path) -> dict[str, Path]:
     return available
 
 
+def pack_id(names: list[str]) -> str:
+    if (
+        not isinstance(names, list)
+        or not 2 <= len(names) <= 100
+        or any(not isinstance(n, str) or not re.fullmatch("private-[a-f0-9]{64}", n) for n in names)
+        or len(set(names)) != len(names)
+    ):
+        raise ValueError("Invalid private collection")
+    return "pack-" + digest(["private-pack-v1", names])
+
+
 def select(root: Path, suite: str, task: str | None, trials: int | None) -> list[Attempt]:
     available = fixtures(root)
     names = (task,) if task else SUITES[suite]
+    if task and re.fullmatch("pack-[a-f0-9]{64}", task):
+        path = root / ".local" / "packs" / (task + ".json")
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Missing private collection")
+        members = json.loads(path.read_text())
+        if pack_id(members) != task or any(
+            available.get(n) != root / ".local" / "captures" / n for n in members
+        ):
+            raise ValueError("Changed private collection")
+        names = tuple(members)
     repeats = trials or (2 if suite == "confirmation" else 1)
     if suite == "confirmation" and repeats < 2:
         raise ValueError("confirmation needs repeated trials")

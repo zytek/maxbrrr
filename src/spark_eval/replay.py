@@ -228,6 +228,9 @@ def _options(root: Path, source: Run, bundle: Bundle):
     if suite in tasks.SUITES or suite == "task":
         case = source.attempts[0].case if suite == "task" else None
         if case:
+            members = [a.case for a in source.attempts if a.trial == 1]
+            if len(members) > 1:
+                case = tasks.pack_id(members)
             args.append(case)
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])

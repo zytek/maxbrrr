@@ -499,6 +499,10 @@ def report(r: Run) -> str:
     out.append("\n## Settings and evidence\n")
     for k in sorted(set(r.settings) | set(r.evidence)):
         out.append(f"- {k} · intended {fmt(r.settings.get(k))} · observed {fmt(r.evidence.get(k))}")
+    if any(a.status != "pass" for a in r.attempts):
+        from .reliability import diagnostics
+
+        out.extend(diagnostics([r]))
     return "\n".join(out) + "\n"
 
 

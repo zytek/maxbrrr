@@ -1,0 +1,7 @@
+language = "python"
+base = "4776ffcdb7f1238c8963c3fafb5c9c1f1d68446d"
+fix = "768f9b534a3252dd35f3b536d4d8138cd6e58d28"
+editable = ["src/spark_eval/research.py"]
+checks = ["alias", "order", "unknown"]
+failing = ["alias", "order", "unknown"]
+prompt = "Add distinct_levels(modes: dict[str, str]) -> list[str] to research.py. Visit off, low, medium, high, xhigh in that order. Return one requested level per distinct nonempty mapped value in first-seen order, preferring the native request when available. Ignore unknown requests."
