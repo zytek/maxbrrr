@@ -76,6 +76,7 @@ def main():
                             "target",
                             "spec",
                             "attested",
+                            "pair_entropy",
                         }
                     ),
                 )

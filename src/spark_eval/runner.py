@@ -61,6 +61,10 @@ class Job(Record):
     task: Label | None = None
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
     unseeded: bool = False
+    # Keep the canonical digest of existing single-job manifests for recovery.
+    pair_entropy: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$", repr=False, exclude_if=lambda value: value is None
+    )
     timeout: float = Field(default=90, gt=0, le=7200)
     change: Label | None = None
     parent: Label | None = None
@@ -299,7 +303,7 @@ def collect_job(root, id):
     return rid
 
 
-def launch(
+def prepare_job(
     root: Path, profile: str, target: str, *, suite=None, server_spec=None, evidence=None, **kwargs
 ):
     if os.getenv("SPARK_EVAL_API_KEY"):
@@ -318,7 +322,7 @@ def launch(
         )
     files = filemap(PROJECT)
     source = checksum(files)
-    if suite == "repository" or (
+    if suite in ("repository", "repository-hard") or (
         suite == "task" and str(kwargs.get("task")).startswith("repo-py-")
     ):
         from . import repository
@@ -375,15 +379,25 @@ def launch(
     )
     if job.task and job.task.startswith("private-"):
         raise ValueError("private transfer disabled")
+    return job, files
+
+
+def stage_job(root: Path, job: Job, files: dict[str, bytes]):
     dest = jobdir(root, job.id)
     history.atomic(dest / "job.json", job.model_dump_json(), create=True)
     typer.echo(f"Lima job {job.id}")
     files["job.json"] = job.model_dump_json().encode()
     prefix = stage(job.id, files)
-    if suite and not job.smoke:
-        width = 2 if suite == "stability" else job.concurrency
+    if job.suite and not job.smoke:
+        width = 2 if job.suite == "stability" else job.concurrency
         checked = qualification(prefix, width, quick=True)
-        require_qualification(root, source, checked, width)
+        require_qualification(root, job.source, checked, width)
+    return prefix
+
+
+def execute_job(root: Path, job: Job, prefix: str, *, stop=None):
+    dest = jobdir(root, job.id)
+    suite = job.suite
     ssh(
         prefix
         + f"echo staged >state && systemd-run --user --quiet --collect --unit=spark-{job.id} "
@@ -406,15 +420,23 @@ def launch(
             )
         if status not in ("staged", "running"):
             raise ValueError("unrecognized state")
-        time.sleep(2)
+        if stop is None:
+            time.sleep(2)
+        elif stop.wait(2):
+            raise replay.ReplayError("Controller detached. Use runner status before retrying.")
     code = int(status.split()[1])
-    if not suite or code == 2:
+    if not suite or (code == 2 and not job.pair_entropy):
         typer.echo(ssh(prefix + "test ! -f output || tail -c 8192 output").decode(errors="replace"))
     if suite and ssh(prefix + "test -f allocated && echo yes || true").strip() == b"yes":
         collect_job(root, job.id)
     elif suite and not code:
         raise ValueError("missing allocation")
     return code
+
+
+def launch(root: Path, profile: str, target: str, **kwargs):
+    job, files = prepare_job(root, profile, target, **kwargs)
+    return execute_job(root, job, stage_job(root, job, files))
 
 
 @app.command()

@@ -452,6 +452,8 @@ def _checks(task: Path) -> set[str]:
 
 def _check(root: Path, scope: Scope, runs: list[Run], session: Run, confirmation: Run):
     repeats.validate([runs])
+    if any(r.settings.get("shared_runner") for r in [*runs, session, confirmation]):
+        raise ValueError("Shared guest evidence is excluded from coding baseline selection.")
     _index(runs)
     if len(runs) < 5 or len({r.evidence.get("launch_id") for r in runs}) < 2:
         raise ValueError("Need five original runs across at least two launches")

@@ -96,6 +96,7 @@ def validate(groups: list[list[Run]]):
                 "usage",
                 "bridge",
                 "pi_version",
+                "shared_runner",
                 "tools",
                 "grader",
                 "limit",

@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from urllib.parse import urlsplit
 
-from . import repository, sandbox, verification
+from . import hard, repository, sandbox, verification
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .history import valid_id
@@ -46,6 +46,7 @@ ANALYSIS = (
 CORE = REPAIRS + ANALYSIS
 SUITES = {
     "repository": repository.CASES,
+    "repository-hard": hard.CASES,
     "expansion": (
         "go-shutdown-fix",
         "python-escaping-clean",
@@ -112,7 +113,9 @@ def select(root: Path, suite: str, task: str | None, trials: int | None) -> list
     result = []
     for i in range(repeats):
         for name in names:
-            if name in repository.CASES:
+            if name in hard.CASES:
+                a = hard.plan(name)
+            elif name in repository.CASES:
                 a = repository.plan(name)
             elif name not in available:
                 raise ValueError("missing fixture")
@@ -285,7 +288,7 @@ async def agent(
     for a in [only] if only else r.attempts:
         a.status = "running"
         save()
-        repo = a.case in repository.CASES
+        repo = hard if a.case in hard.CASES else repository if a.case in repository.CASES else None
         folder = parent / a.key
         folder.mkdir(mode=0o700)
         workspace = folder / "workspace"
@@ -296,10 +299,10 @@ async def agent(
             continue
         src = task / "workspace"
         if repo:
-            if repository.plan(a.case).fixture != a.fixture:
+            if repo.plan(a.case).fixture != a.fixture:
                 raise ValueError("Repository changed")
             src = folder / "original"
-            prompt = repository.stage(a.case, src)
+            prompt = repo.stage(a.case, src)
             meta: dict = {"language": "go" if a.case.startswith("repo-go-") else "python"}
         else:
             if private and plan(task).fixture != a.fixture:
@@ -313,6 +316,16 @@ async def agent(
             a.status = "error"
             a.error = "unknown_context"
             continue
+        python_tests = repo is hard and meta["language"] == "python"
+        if python_tests:
+            from .test_quality import dependencies
+
+            try:
+                dependencies()
+            except (OSError, RuntimeError):
+                a.status, a.error = "error", "missing_toolchain"
+                save()
+                continue
         if not await ready(meta["language"]):
             a.status = "error"
             a.error = "missing_toolchain"
@@ -330,6 +343,7 @@ async def agent(
             timeout=timeout,
             api_key=os.getenv("SPARK_EVAL_API_KEY"),
             sampling=dict(p.sampling),
+            python_tests=python_tests,
         )
         a.metrics.update(result.metrics)
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")
@@ -355,7 +369,7 @@ async def agent(
         if result.error:
             record_error(r, a, result.error)
         elif repo:
-            await repository.grade(a, src, workspace, folder)
+            await repo.grade(a, src, workspace, folder)
         else:
             files, rejected = _collect_scope(src, workspace, meta["editable"])
             ok = not rejected

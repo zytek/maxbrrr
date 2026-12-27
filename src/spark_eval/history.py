@@ -145,6 +145,8 @@ def eligibility(r: Run) -> list[str]:
     reasons = []
     if r.protocol != VERSION:
         return ["only raw-speed promotion is implemented"]
+    if r.settings.get("shared_runner"):
+        reasons.append("shared guest workload")
     if (
         r.interrupted
         or not r.ended
@@ -377,6 +379,10 @@ def report(r: Run) -> str:
                 )
             if detail := r.evidence.get("probe_misses_v1"):
                 out.append(f"Invalid replies · {detail}.")
+    if r.settings.get("grader") == "repository-hard-v1":
+        from .test_quality import summary as test_summary
+
+        out.extend(["", test_summary(r.attempts)])
     if pi and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
@@ -548,6 +554,8 @@ def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> d
         invalid_queue = not (valid_queue(x) and valid_queue(y))
 
     def issues(a: Attempt, b: Attempt) -> list[str]:
+        if x.settings.get("shared_runner") != y.settings.get("shared_runner"):
+            return ["shared_runner"]
         if invalid_queue:
             return ["invalid_queue"]
         if x.protocol.startswith(("legacy-dec", "single-", "context-curve")):
@@ -620,11 +628,21 @@ def compare(x: Run, y: Run) -> str:
         from .parallel import summary as parallel_summary
 
         out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])
-        if x.protocol == "foreground-v1":
+        if x.protocol == "foreground-v1" and x.settings.get("shared_runner") == y.settings.get(
+            "shared_runner"
+        ):
             from .parallel import foreground_change
 
             out.extend(["", foreground_change(x, y)])
 
+    for label, run in (("A", x), ("B", y)):
+        if run.settings.get("grader") == "repository-hard-v1":
+            from .reliability import diagnostics
+            from .test_quality import summary as test_summary
+
+            out.extend(["", f"## Deployment {label}", test_summary(run.attempts)])
+            if any(a.status != "pass" for a in run.attempts):
+                out.extend(diagnostics([run]))
     excluded = timing_exclusions(x, y, pairs)
     timed = [(a, b) for a, b in pairs if not excluded[a.key]]
     if len(timed) < len(pairs):

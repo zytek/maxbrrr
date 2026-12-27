@@ -141,3 +141,21 @@ uv run spark-eval replay ORIGINAL_RUN_ID -p OTHER_PROFILE
 Coordinate each deployment first. Follow the [Lima workflow](benchmark-workflow.md) for target, qualification and launch options. When a reviewed launch is unavailable use `--smoke` for exploratory validation on both sides. Validation runs are excluded from scored repeats and promotion. Always preserve their original status. Replay from the same evaluator revision with the original private bundle. Check fixture digests, frozen inputs and effective budgets before comparing. The four repository jobs stay outside full, confirmation and the historical coding baselines.
 
 For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 912899d618f1c4a4ab53f4260702f84669b32e11 src/spark_eval tests`. The loader checks a canonical digest of the Python members before materializing any path.
+
+## Hard repository workloads
+
+Use a full checkout, a provisioned Linux guest, the project lock including development packages and a system Python matching the virtual environment. Read the [Python](hard-python.md) and [Go](hard-go.md) assignments. Every job requires new regression tests. The harder suite has its own score history. Use the original `repository` suite for earlier comparisons.
+
+On the Mac, use the [paired workflow](paired.md) for two machines. For a single deployment or a debugging run, substitute the configured target and profile below. These examples use exploratory validation. Follow the [launch workflow](benchmark-workflow.md) for scored runs.
+
+```sh
+uv run --frozen spark-eval run repository-hard -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
+uv run --frozen spark-eval run task repo-go-fpat -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
+uv run --frozen spark-eval failures RUN_ID
+uv run --frozen spark-eval failures LEFT_ID RIGHT_ID --as-json
+uv run --frozen spark-eval compare LEFT_ID RIGHT_ID
+```
+
+Look at the implementation and test-quality columns separately. An assertion on the original is expected. On the submitted or reference tree it indicates a failing test. A pass on the original means the tests did not expose a regression. The reference check can reveal assumptions shared by a candidate and its tests. A build or collection failure gives no assertion evidence. A dash means no observation. Review the control and challenge descriptions, expected and actual exit codes, output lengths and budget failures before attributing a cause. The aggregate category summarizes one observation per attempt. It cannot count independent bugs.
+
+Use `reports/RUN_ID.md` for the saved report. The offline failure command and comparisons use sanitized records. No Pi sessions go to a judge. Keep the private trace, patch and bounded grading log under `.local/tasks/RUN_ID/CASE.TRIAL/` for local investigation. The runner can collect these artifacts from the guest. Never execute submitted code on the controller. To calibrate in the provisioned Linux checkout, run `uv run --frozen --offline pytest tests/test_hard.py tests/test_hard_python.py tests/test_hard_go.py tests/test_test_quality.py`. The real compiler and three-way test runs take several minutes.

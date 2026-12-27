@@ -543,7 +543,10 @@ async def run_pi(
     compact_at: int | None = None,
     forbidden: str | None = None,
     review: bool = False,
+    python_tests: bool = False,
 ) -> PiResult:
+    from . import test_quality
+
     if (
         reasoning not in ("off", "low", "medium", "high", "xhigh")
         or set(sampling or {}) - _SAMPLING
@@ -605,9 +608,11 @@ async def run_pi(
                     command,
                     timeout=timeout,
                     extra_ro={
+                        **(test_quality.dependencies() if python_tests else {}),
                         "/control": control,
                         "/child.py": Path(__file__).with_name("_pi_child.py"),
                     },
+                    env=test_quality.PY_ENV if python_tests else None,
                 )
                 elapsed = (time.monotonic_ns() - start) / 1e9
             finally:

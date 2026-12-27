@@ -23,6 +23,7 @@ from . import (
     history,
     inventory,
     judge,
+    paired,
     parallel,
     reliability,
     repeats,
@@ -51,6 +52,7 @@ app.add_typer(research.app, name="research")
 app.add_typer(lima.app, name="runner")
 app.add_typer(sidecar.app, name="sidecar")
 app.command("replay")(replay.command)
+app.command("paired")(paired.command)
 app.command()(bandwidth.bandwidth)
 viewer.register(app)
 judge.register(app)
@@ -217,6 +219,12 @@ async def execute(
             intended["bridge"] = "sse-validated-v2"
         if suite == "repository" or (suite == "task" and task in tasks.SUITES["repository"]):
             intended["grader"] = "repository-v1"
+        if suite == "repository-hard" or (
+            suite == "task" and task in tasks.SUITES["repository-hard"]
+        ):
+            intended["grader"] = "repository-hard-v1"
+        if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
+            intended["grader"] = retry[0].settings["grader"]
         if telemetry or service or engine_log:
             intended.update(
                 telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
@@ -332,7 +340,13 @@ async def execute(
                 controller=guest_job.controller,
                 target=guest_job.target,
             )
-        prepared = await replay.prepare(root, r, inputs, http, p)
+        if guest_job and guest_job.pair_entropy:
+            r.settings["shared_runner"] = "lima-pair-v1"
+            prepared = await replay.prepare(
+                root, r, inputs, http, p, pair_entropy=guest_job.pair_entropy
+            )
+        else:
+            prepared = await replay.prepare(root, r, inputs, http, p)
         if guest_job:
             history.atomic(root / "allocated", r.id, create=True)
         console.print("Run", r.id)
@@ -544,7 +558,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
@@ -611,7 +625,11 @@ def run(
 @app.command("tasks")
 def list_tasks(ctx: typer.Context):
     """List installed repair tasks."""
-    for name in (*tasks.fixtures(ctx.obj), *tasks.SUITES["repository"]):
+    for name in (
+        *tasks.fixtures(ctx.obj),
+        *tasks.SUITES["repository"],
+        *tasks.SUITES["repository-hard"],
+    ):
         typer.echo(name)
 
 

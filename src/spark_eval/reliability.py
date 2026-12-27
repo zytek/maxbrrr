@@ -72,6 +72,16 @@ def reason(a: Attempt) -> str:
         if a.error in errors:
             return label
     if a.status == "fail":
+        if "tests_present" in a.checks:
+            if a.checks.get("implementation") is False:
+                return "missing implementation"
+            if a.checks.get("build") is False:
+                return "build failure"
+            if any(not v for k, v in a.checks.items() if k.startswith("control_")):
+                return "existing behavior"
+            if any(not v for k, v in a.checks.items() if k.startswith("challenge_")):
+                return "requested behavior"
+            return "regression tests"
         for key, label in (
             ("edit_scope", "edit scope"),
             ("answer_format", "answer format"),
@@ -118,7 +128,11 @@ def failure_rows(runs: list[Run]):
         for attempt in run.attempts:
             if attempt.status == "pass":
                 continue
+            from .hard import failure_details
+
+            details = failure_details(attempt)
             yield {
+                **({"details": details} if details else {}),
                 "run": run.id,
                 "attempt": attempt.key,
                 "status": attempt.status,
@@ -129,8 +143,12 @@ def failure_rows(runs: list[Run]):
 
 def diagnostics(runs: list[Run]) -> list[str]:
     rows = defaultdict(list)
+    details = []
     for row in failure_rows(runs):
         rows[row["category"]].append(row)
+        if row.get("details"):
+            details.append(f"\n**{row['run']} · {row['attempt']}**")
+            details.extend(f"- {message}" for message in row["details"])
     out = [
         "",
         "### Failure evidence v1",
@@ -152,6 +170,8 @@ def diagnostics(runs: list[Run]) -> list[str]:
         out.append(
             f"| {label} | {failed} | {len(items) - failed} | {sum(v > 0 for v in tools)}/{len(tools)} | {examples} |"
         )
+    if details:
+        out.extend(["", "#### Failed checks", "Several checks can reflect one defect.", *details])
     observations = [row["observations"] for items in rows.values() for row in items]
     out += ["", "Associated observations among recorded non-passes · positive / available"]
     for key in observations[0]:

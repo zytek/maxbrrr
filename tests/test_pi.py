@@ -29,6 +29,14 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
         test "$PWD" = /work && echo works > edited && echo private-tool-output
     """
 
+    if reasoning == "low":
+        command = (
+            "test ! -e /deps/spark_eval && test ! -e /deps/spark_eval.pth && "
+            "python3 -c 'import pytest, pydantic, httpx' && " + command
+        )
+    else:
+        command = "test ! -e /deps && " + command
+
     async def handle(reader, writer):
         head = await reader.readuntil(b"\r\n\r\n")
         headers.append(head)
@@ -91,6 +99,7 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
             model="private/model",
             context=131072,
             reasoning=reasoning,
+            python_tests=reasoning == "low",
             timeout=15,
             api_key="synthetic-credential",
             sampling={"temperature": 0.3, "seed": 123},

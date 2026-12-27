@@ -161,7 +161,13 @@ def _resolve_harness(source: Run, override: str | None, expected: str | None) ->
 
 
 async def prepare(
-    root: Path, run: Run, inputs: str | None, http: httpx.AsyncClient, profile: Profile
+    root: Path,
+    run: Run,
+    inputs: str | None,
+    http: httpx.AsyncClient,
+    profile: Profile,
+    *,
+    pair_entropy: str | None = None,
 ):
     """Freeze once before timed dispatch, including tokenizer-dependent filler lengths."""
     from . import history, single
@@ -176,6 +182,8 @@ async def prepare(
             raise ReplayError("A replay must link to its input source.")
         source = history.read(root, inputs)
         bundle = load(root, source)
+        if pair_entropy is not None and bundle.entropy != pair_entropy:
+            raise ReplayError("Paired replay inputs changed.")
         name = run.settings.get("harness")
         if isinstance(name, str):
             _check_treatment(source, name)
@@ -183,8 +191,13 @@ async def prepare(
             raise ReplayError("Workload, fixture, grading or limits changed. Use a fresh series.")
         run.parent = inputs
     else:
-        bundle = Bundle(entropy=secrets.token_hex(32), contract=contract)
+        bundle = Bundle(
+            entropy=secrets.token_hex(32) if pair_entropy is None else pair_entropy,
+            contract=contract,
+        )
         if run.protocol == "context-curve-v1":
+            if pair_entropy is not None:
+                raise ReplayError("Pair tokenizer-dependent workloads from frozen inputs.")
             with _activate(bundle):
                 for a in run.attempts:
                     if a.target and a.cache == "fresh":
