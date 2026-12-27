@@ -111,6 +111,8 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
             return
         assert result.error is None
         assert result.finish == "stop"
+        assert result.metrics["phase_requests"] == 2
+        assert result.metrics["phase_wait_s"] >= 0
         assert result.metrics["bridge_requests"] == result.metrics["assistant_messages"] == 2
         assert result.request_hash == hashlib.sha256(b"".join(hashes)).hexdigest()
         if reasoning == "high":

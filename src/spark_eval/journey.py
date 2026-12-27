@@ -206,6 +206,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             a.flags.append("reasoning_mismatch")
             if "reasoning" not in r.conflicts:
                 r.conflicts.append("reasoning")
+        (private / "prompt.txt").write_text(prompt)
         (private / "trace").write_bytes(result.trace)
         (private / "answer.txt").write_text(result.text)
         a.answer_hash = digest(result.text)

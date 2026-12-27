@@ -13,6 +13,7 @@ from rich.console import Console
 from rich.markdown import Markdown
 
 from . import (
+    application,
     assessment,
     bandwidth,
     campaign,
@@ -20,9 +21,12 @@ from . import (
     coding,
     config,
     decisions,
+    deployment,
+    gallery,
     history,
     inventory,
     judge,
+    matrix,
     paired,
     parallel,
     reliability,
@@ -42,6 +46,9 @@ from . import runner as lima
 from .domain import Run, digest, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
+app.add_typer(deployment.app, name="deployment")
+app.command("matrix")(matrix.command)
+app.command("gallery")(gallery.command)
 baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
 app.add_typer(repeats.app, name="repeat")
@@ -217,6 +224,18 @@ async def execute(
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
             intended["bridge"] = "sse-validated-v2"
+        if (
+            suite in ("application", "application-single")
+            or (suite == "task" and task in application.CASES)
+            or (retry and retry[0].settings.get("grader") == "application-v1")
+        ):
+            intended["grader"] = "application-v1"
+            if suite == "application-single":
+                intended["timing"] = "sse-read-v2"
+            if not await application.preflight():
+                fail(
+                    "Application grader unavailable. Install the pinned guest browser with ops/lima/browser.sh."
+                )
         if suite == "repository" or (suite == "task" and task in tasks.SUITES["repository"]):
             intended["grader"] = "repository-v1"
         if suite == "repository-hard" or (
@@ -558,7 +577,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:
@@ -627,6 +646,7 @@ def list_tasks(ctx: typer.Context):
     """List installed repair tasks."""
     for name in (
         *tasks.fixtures(ctx.obj),
+        *tasks.SUITES["application"],
         *tasks.SUITES["repository"],
         *tasks.SUITES["repository-hard"],
     ):

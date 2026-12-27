@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import _pi_child, harness, intervals, sandbox
+from . import _pi_child, harness, intervals, phases, sandbox
 from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
@@ -158,7 +158,13 @@ def record_error(r: Run, a: Attempt, error: str):
 
 
 async def _validate_response(
-    blocks, request: dict, forbidden: str | None, missing: set[str] | None = None
+    blocks,
+    request: dict,
+    forbidden: str | None,
+    missing: set[str] | None = None,
+    *,
+    start: float = 0,
+    payloads: list[phases.Payload] | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
     from .stream import _events, _Failure, _Stream
@@ -174,7 +180,7 @@ async def _validate_response(
         return forbidden in combined
 
     try:
-        async for raw, arrival, _ in _events(blocks, 0):
+        async for raw, arrival, _ in _events(blocks, start):
             if raw.strip() == "[DONE]":
                 if missing is not None:
                     state.discard_stale_counts()
@@ -186,6 +192,8 @@ async def _validate_response(
                     ):
                         if state.counts[key] is None:
                             missing.add(key)
+                if payloads is not None and state.result.finish:
+                    payloads.append(state.phase)
                 return None if state.result.finish else "pi_missing_finish"
             event = json.loads(raw)
             state.event(event, arrival, request["model"])
@@ -218,13 +226,14 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
         if size > 16 * 1024**2:
             raise _Failure("truncated")
         writer.write(b"%x\r\n" % len(block) + block + b"\r\n")
-        await writer.drain()
         yield block
+        await writer.drain()
 
 
 @dataclass
 class _Coverage:
     validated: int = 0
+    payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
 
@@ -249,6 +258,7 @@ async def _bridge(
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed)
             modified = coverage.treatment.apply(data)
+            started_at = time.perf_counter()
             async with intervals.post(http, url + "/chat/completions", data) as response:
                 response.raise_for_status()
                 started = True
@@ -257,7 +267,12 @@ async def _bridge(
                     b"Connection: close\r\nTransfer-Encoding: chunked\r\n\r\n"
                 )
                 if error := await _validate_response(
-                    _forward(response, writer), data, forbidden, coverage.missing
+                    _forward(response, writer),
+                    data,
+                    forbidden,
+                    coverage.missing,
+                    start=started_at,
+                    payloads=coverage.payloads,
                 ):
                     return error
                 coverage.validated += 1
@@ -341,6 +356,8 @@ def _summarize(
     compact_failed = False
     threshold = False
     failed_test = None
+    failure_at = None
+    tool_spans = []
     test_calls = set()
     timeout_tests = set()
     unknown_tests = set()
@@ -430,6 +447,9 @@ def _summarize(
                 ):
                     metrics["first_useful_s"] = began
                     metrics["before_tool_reasoning"] = _usage(rows[:turn])["reasoning_tokens"]
+                tool_spans.append((began, t))
+                if event["isError"] and event["toolCallId"] in timeout_tests and failure_at is None:
+                    failure_at = t
                 metrics["tool_s"] += t - began
                 if event["isError"]:
                     metrics["tool_errors"] += 1
@@ -514,6 +534,16 @@ def _summarize(
             error = error or "pi_request_mismatch"
             metrics.update(_usage([]))
         elif coverage:
+            if (
+                len(coverage.payloads) == len(sent)
+                and metrics.get("settled_s") is not None
+                and not active
+                and not error
+            ):
+                metrics.update(phases.aggregate(coverage.payloads))
+                metrics["phase_tools_s"] = phases.union(tool_spans)
+                if failure_at is not None and not unknown_tests:
+                    metrics["phase_recovery_s"] = float(metrics["settled_s"] or 0) - failure_at
             # Pi may synthesize zeroes when the upstream omitted usage.
             if coverage.missing & {"cached_tokens", "input_tokens"}:
                 metrics["uncached_tokens"] = None

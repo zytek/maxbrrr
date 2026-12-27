@@ -461,3 +461,33 @@ def test_seed_options_rejected_before_connection(tmp_path, peer):
     cli(tmp_path, "run", "speed", *peer.args, "--seed", "3", success=False)
     cli(tmp_path, "run", "full", *peer.args, "--seed", "3", "--unseeded", success=False)
     assert not peer.gets
+
+
+def test_application_browser_required_before_generation(peer, tmp_path, monkeypatch):
+    from spark_eval import application
+
+    monkeypatch.setattr(application, "BUNDLE", tmp_path / "absent")
+    for suite in ("application", "application-single"):
+        output = cli(tmp_path, "run", suite, *peer.args, success=False)
+        assert "ops/lima/browser.sh" in output and not peer.posts
+
+
+def test_single_application_suite_runs_offline(peer, tmp_path):
+    from spark_eval import app_cases, application
+
+    if not application.ready():
+        pytest.skip("requires pinned optional Lima Chromium")
+    cases = list(application.CASES)
+    peer.reply = lambda i: (
+        delta("stop", content=app_cases.reference(cases[i]))
+        + event(choices=[], usage={"prompt_tokens": 1024, "completion_tokens": 1200})
+        + DONE
+    )
+    cli(tmp_path, "run", "application-single", "--limit", "2048", *peer.args)
+    run, report = saved(tmp_path)
+    assert run["settings"]["grader"] == "application-v1" and "Application checks" in report
+    assert len(peer.posts) == len(run["attempts"]) == 6
+    assert all(
+        a["status"] == "pass" and a["metrics"]["phase_version"] == 1 for a in run["attempts"]
+    )
+    assert "app-ledger" in report and "<script>" not in report

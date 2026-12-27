@@ -306,6 +306,8 @@ def summary(r: Run):
 
 
 def report(r: Run) -> str:
+    from . import phases
+
     pi = r.settings.get("timing") == "pi-json-v1"
     columns = PI_COLUMNS if pi else STREAM_COLUMNS
     out = [
@@ -320,8 +322,9 @@ def report(r: Run) -> str:
         cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
+    out.extend(phases.report(r.attempts))
     if (pi and r.protocol != "journey-v1") or r.protocol.startswith(
-        ("single-", "context-curve", "legacy-dec")
+        ("single-", "application-single-", "context-curve", "legacy-dec")
     ):
         out.extend(["", efficiency.summary(r)])
     if pi:
@@ -379,11 +382,26 @@ def report(r: Run) -> str:
                 )
             if detail := r.evidence.get("probe_misses_v1"):
                 out.append(f"Invalid replies · {detail}.")
+    if r.settings.get("grader") == "application-v1":
+        from .app_cases import DESCRIPTIONS
+
+        out.extend(["", "## Application checks · v1", ""])
+        for a in r.attempts:
+            if a.status == "pass":
+                continue
+            failed = [key for key, passed in a.checks.items() if not passed]
+            first = next(iter(failed), None)
+            detail = DESCRIPTIONS.get(a.case, {}).get(first or "")
+            note = f" · {detail}" if detail else ""
+            out.append(f"- {a.key} · {', '.join(failed) or a.error or 'unverified'}{note}")
+        out.append(
+            "Checks share page state. One failed interaction can affect later results. Use the private gallery to inspect each attempt."
+        )
     if r.settings.get("grader") == "repository-hard-v1":
         from .test_quality import summary as test_summary
 
         out.extend(["", test_summary(r.attempts)])
-    if pi and any(a.checks for a in r.attempts):
+    if (pi or r.settings.get("grader") == "application-v1") and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
         out.extend(["", "## Requirement breakdown · assessment-v1", "", breakdown(project(r))])
@@ -558,7 +576,7 @@ def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> d
             return ["shared_runner"]
         if invalid_queue:
             return ["invalid_queue"]
-        if x.protocol.startswith(("legacy-dec", "single-", "context-curve")):
+        if x.protocol.startswith(("legacy-dec", "single-", "application-single-", "context-curve")):
             return pair_issues(a, b, variable_output=True)
         if x.protocol in (VERSION, "stability-v1", "parallel-speed-v1", "foreground-v1"):
             reasons = pair_issues(a, b)
@@ -657,9 +675,15 @@ def compare(x: Run, y: Run) -> str:
         "parallel-speed-v1",
         "foreground-v1",
     ):
+        from . import phases
+
         out.extend(["", quality.paired(x, y, pairs, timed)])
+        if x.settings.get("timing") == y.settings.get("timing") and not (
+            x.conflicts or y.conflicts
+        ):
+            out.extend(phases.comparison(timed))
         if (
-            x.protocol.startswith(("legacy-dec", "single-", "context-curve"))
+            x.protocol.startswith(("legacy-dec", "single-", "application-single-", "context-curve"))
             or x.settings.get("timing") == "pi-json-v1"
         ):
             out.extend(["", efficiency.paired(x, y, timed)])

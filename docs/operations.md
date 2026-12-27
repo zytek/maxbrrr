@@ -159,3 +159,21 @@ uv run --frozen spark-eval compare LEFT_ID RIGHT_ID
 Look at the implementation and test-quality columns separately. An assertion on the original is expected. On the submitted or reference tree it indicates a failing test. A pass on the original means the tests did not expose a regression. The reference check can reveal assumptions shared by a candidate and its tests. A build or collection failure gives no assertion evidence. A dash means no observation. Review the control and challenge descriptions, expected and actual exit codes, output lengths and budget failures before attributing a cause. The aggregate category summarizes one observation per attempt. It cannot count independent bugs.
 
 Use `reports/RUN_ID.md` for the saved report. The offline failure command and comparisons use sanitized records. No Pi sessions go to a judge. Keep the private trace, patch and bounded grading log under `.local/tasks/RUN_ID/CASE.TRIAL/` for local investigation. The runner can collect these artifacts from the guest. Never execute submitted code on the controller. To calibrate in the provisioned Linux checkout, run `uv run --frozen --offline pytest tests/test_hard.py tests/test_hard_python.py tests/test_hard_go.py tests/test_test_quality.py`. The real compiler and three-way test runs take several minutes.
+
+## Review a run privately
+
+After collecting results, run these offline commands from the same data root.
+
+```sh
+uv run --frozen spark-eval gallery RUN_A RUN_B
+uv run --frozen spark-eval deployment report RUN_A
+uv run --frozen spark-eval matrix RUN_A RUN_B --html .local/configs.html
+```
+
+Open the gallery's printed index locally. It lives in a new private directory under `.local/gallery/` and links to one static page per attempt. Keep the entire directory private. It may contain task prompts, generated source, patches, model answers, grader logs, screenshots and failure details. Never open a generated submission as a web page. The gallery renders source as text and displays only saved screenshots. The tool timeline shows relative event times, tool names and errors. It excludes tool arguments, tool output, stderr and reasoning text.
+
+Start at the first failed requirement. Review the [application interactions](application-tasks.md), timing and source. For other tasks compare the patch with the reported test outcome. Check whether a shorter completion used fewer output tokens or tools before crediting decode speed. The [phase definitions](design.md#client-phases-v1) explain overlapping times and missing observations.
+
+Missing artifacts are normal for older or interrupted runs. Answers, patches, submitted pages and screenshots require matching recorded digests. Prompts and grader logs are local context without independent verification. Standalone prompts omit long synthetic prefixes above 16,384 characters. The gallery omits linked files, text and images over 1 MiB and traces over 8 MiB. The timeline is capped at 500 events. Lima gives the original records and diagnostics priority over optional prompts, submitted source and screenshots when collecting a large run. A warning means optional files remain in the private guest job. Preserve the job until review is complete.
+
+For serving-host measurements, use the [deployment export](deployment.md). The [matrix](matrix.md) shows whether the selected runs support a comparison. Neither command changes historical results or promotes a baseline.

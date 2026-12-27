@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 from urllib.parse import urlsplit
 
-from . import hard, repository, sandbox, verification
+from . import application, hard, repository, sandbox, verification
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .history import valid_id
@@ -45,6 +45,7 @@ ANALYSIS = (
 )
 CORE = REPAIRS + ANALYSIS
 SUITES = {
+    "application": tuple(application.CASES),
     "repository": repository.CASES,
     "repository-hard": hard.CASES,
     "expansion": (
@@ -113,7 +114,9 @@ def select(root: Path, suite: str, task: str | None, trials: int | None) -> list
     result = []
     for i in range(repeats):
         for name in names:
-            if name in hard.CASES:
+            if name in application.CASES:
+                a = application.plan(name)
+            elif name in hard.CASES:
                 a = hard.plan(name)
             elif name in repository.CASES:
                 a = repository.plan(name)
@@ -288,7 +291,15 @@ async def agent(
     for a in [only] if only else r.attempts:
         a.status = "running"
         save()
-        repo = hard if a.case in hard.CASES else repository if a.case in repository.CASES else None
+        repo = (
+            application
+            if a.case in application.CASES
+            else hard
+            if a.case in hard.CASES
+            else repository
+            if a.case in repository.CASES
+            else None
+        )
         folder = parent / a.key
         folder.mkdir(mode=0o700)
         workspace = folder / "workspace"
@@ -303,7 +314,13 @@ async def agent(
                 raise ValueError("Repository changed")
             src = folder / "original"
             prompt = repo.stage(a.case, src)
-            meta: dict = {"language": "go" if a.case.startswith("repo-go-") else "python"}
+            meta: dict = {
+                "language": "javascript"
+                if repo is application
+                else "go"
+                if a.case.startswith("repo-go-")
+                else "python"
+            }
         else:
             if private and plan(task).fixture != a.fixture:
                 raise ValueError("private fixture changed")
@@ -332,9 +349,11 @@ async def agent(
             continue
         a.cap = min(16384, ctx // 4)
         a.cache = "fresh"
+        prompt = f"Trial {marker(a.key)}.\n" + prompt
+        (folder / "prompt.txt").write_text(prompt)
         result = await run_pi(
             workspace,
-            f"Trial {marker(a.key)}.\n" + prompt,
+            prompt,
             url=p.url,
             model=p.model,
             context=ctx,
@@ -415,6 +434,7 @@ async def agent(
 
 async def ready(language: str) -> bool:
     tools = {
+        "javascript": ["node", "--version"],
         "go": ["go", "version"],
         "typescript": [
             "node",

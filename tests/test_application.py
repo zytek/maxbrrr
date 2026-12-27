@@ -1,0 +1,211 @@
+from pathlib import Path
+
+import pytest
+
+from spark_eval import app_cases, application, sandbox, single, tasks
+
+
+@pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
+@pytest.mark.parametrize("case", application.CASES)
+async def test_reference_and_mutation(tmp_path, case):
+    for submit in (app_cases.reference, app_cases.partial):
+        work = tmp_path / submit.__name__
+        work.mkdir()
+        (work / "index.html").write_text(submit(case))
+        a = application.plan(case)
+        await application.grade(a, tmp_path, work, tmp_path)
+        assert a.status in ("pass", "fail"), a.error
+        assert (tmp_path / "before.jpg").read_bytes()[:2] == b"\xff\xd8"
+        assert (tmp_path / "after.jpg").read_bytes()[:2] == b"\xff\xd8"
+        failed = [k for k, v in a.checks.items() if not v]
+        if submit is app_cases.reference:
+            assert not failed, failed
+        else:
+            assert app_cases.MUTATIONS[case][2] in failed, failed
+
+
+def test_plans(tmp_path):
+    plans = single.plan("application-single", 2, 123)
+    agent = tasks.select(tmp_path, "application", None, 2)
+    assert "application-single" not in single.cases()
+    assert len(plans) == 12 and all(a.cap == 123 for a in plans)
+    assert [(a.key, a.fixture) for a in plans] == [(a.key, a.fixture) for a in agent]
+
+
+async def test_strict_scope(tmp_path, monkeypatch):
+    folder = tmp_path / "work"
+    folder.mkdir()
+    f = folder / "index.html"
+    a = application.plan(app_cases.LEDGER)
+    f.symlink_to(Path(__file__))
+    await application.grade(a, tmp_path, folder, tmp_path)
+    assert a.status == "fail" and not a.checks["edit_scope"]
+    f.unlink()
+    f.write_text("<html>")
+
+    async def broken(*args, **kwargs):
+        assert kwargs["discard"] and "/browser" in kwargs["extra_ro"]
+        return sandbox.Result(0, b'{"checks":{"fake":true}}', b"")
+
+    monkeypatch.setattr(sandbox, "run", broken)
+    await application.grade(a, tmp_path, folder, tmp_path)
+    assert a.status == "error" and "fake" not in a.checks
+
+
+@pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
+async def test_controls_and_external_fetch(tmp_path):
+    assert await application.preflight()
+    case = app_cases.WAREHOUSE
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "index.html").write_text(
+        app_cases.reference(case)
+        + """<script>
+        document.querySelectorAll("button").forEach(button=>button.disabled=true)
+        fetch("https://example.invalid/blocked").catch(()=>{})
+    </script>"""
+    )
+    a = application.plan(case)
+    await application.grade(a, tmp_path, work, tmp_path)
+    assert a.status == "fail"
+    assert not a.checks["challenge_fifo"]
+    assert not a.checks["self_contained"]
+
+
+@pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
+async def test_one_shot_with_simulated_endpoint_and_replay(tmp_path):
+    import json
+
+    import httpx
+
+    from spark_eval import config, gallery, history, replay
+    from spark_eval.domain import Run
+
+    requests = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        requests.append(body)
+        if len(requests) == 3:
+            return httpx.Response(503)
+        content = app_cases.reference(app_cases.LEDGER)
+        choice = {
+            "delta": {"content": content},
+            "finish_reason": "stop" if len(requests) == 1 else "length",
+        }
+        event = {"choices": [choice]}
+        if len(requests) == 4:
+            event["usage"] = {"completion_tokens": 4097}
+            choice["finish_reason"] = "stop"
+        return httpx.Response(
+            200,
+            content=b"data: " + json.dumps(event).encode() + b"\n\ndata: [DONE]\n\n",
+        )
+
+    profile = config.Profile(url="http://test.invalid/v1", model="model", reasoning="low")
+    parent = None
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        for i in range(4):
+            run = Run(
+                profile="test",
+                engine="generic",
+                evaluator="test",
+                model="model",
+                protocol="application-single-v1",
+                settings={
+                    "grader": "application-v1",
+                    "limit": 4096,
+                    "mapped_effort": "low",
+                    "timing": "sse-read-v2",
+                },
+                attempts=single.plan("application-single", 1, 4096)[:1],
+            )
+            with await replay.prepare(tmp_path, run, parent, client, profile):
+                await single.run(tmp_path, run, client, profile, 3, lambda: None)
+            a = run.attempts[0]
+            if i == 3:
+                assert a.error == "over_cap" and "limit" in run.conflicts
+            assert a.status == ["pass", "fail", "error", "error"][i], (a.status, a.error)
+            assert (
+                requests[-1]["max_tokens"] == 4096
+                and requests[-1]["chat_template_kwargs"]["reasoning_effort"] == "low"
+            )
+            assert app_cases.CASES[a.case] in requests[-1]["messages"][0]["content"]
+            assert requests[-1] == requests[0]
+            if not i:
+                path = gallery.build(tmp_path, [run])
+                assert (path.parent / "0.html").read_text().count("data:image/jpeg;base64,") == 2
+                history.atomic(
+                    tmp_path / "results" / (run.id + ".json"), run.model_dump_json(), create=True
+                )
+                parent = run.id
+
+
+@pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
+async def test_real_pi_application_with_loopback(tmp_path):
+    import asyncio
+    import json
+
+    from spark_eval import config, gallery
+    from spark_eval.domain import Run
+
+    case = app_cases.LEDGER
+    requests = []
+
+    async def serve(reader, writer):
+        head = await reader.readuntil(b"\r\n\r\n")
+        size = int(head.lower().split(b"content-length: ")[1].split(b"\r")[0])
+        requests.append(json.loads(await reader.readexactly(size)))
+        first = len(requests) == 1
+        args = {"path": "index.html", "content": app_cases.reference(case)}
+        call = {
+            "id": "write1",
+            "index": 0,
+            "type": "function",
+            "function": {"name": "write", "arguments": json.dumps(args)},
+        }
+        delta = {"tool_calls": [call]} if first else {"content": "Done."}
+        writer.write(
+            b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+        )
+        for chunk in (
+            {"choices": [{"index": 0, "delta": delta}]},
+            {
+                "choices": [
+                    {"index": 0, "delta": {}, "finish_reason": "tool_calls" if first else "stop"}
+                ]
+            },
+            {
+                "choices": [],
+                "usage": {"prompt_tokens": 100, "completion_tokens": 900, "total_tokens": 1000},
+            },
+        ):
+            writer.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
+        writer.write(b"data: [DONE]\n\n")
+        await writer.drain()
+        writer.close()
+
+    async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
+        profile = config.Profile(
+            url=f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1",
+            context=65536,
+            model="model",
+            reasoning="low",
+        )
+        run = Run(
+            profile="test",
+            engine="generic",
+            evaluator="test",
+            model="model",
+            protocol="application-v1",
+            settings={"grader": "application-v1", "timing": "pi-json-v1"},
+            attempts=tasks.select(tmp_path, "application", case, 1),
+        )
+        await tasks.agent(tmp_path, run, profile, 20, lambda: None)
+    a = run.attempts[0]
+    assert len(requests) == 2 and a.status == "pass", (a.error, a.checks)
+    assert a.metrics["phase_requests"] == 2
+    path = gallery.build(tmp_path, [run])
+    card = (path.parent / "0.html").read_text()
+    assert "tool_execution_end  write" in card and "Trial " in card
+    assert card.count("data:image/jpeg;base64,") == 2

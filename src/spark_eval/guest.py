@@ -7,7 +7,33 @@ from pathlib import Path
 
 from . import history
 from .domain import digest
-from .runner import Job, artifacts, checksum, encode, filemap, regular
+from .runner import LIMIT, Job, artifacts, checksum, encode, filemap, regular
+
+
+def collect(root, r):
+    """Prioritize original run, replay and diagnostics. Keep overflow in the guest."""
+    files = {f"results/{r.id}.json": r.model_dump_json().encode()}
+    optional = []
+    for name in artifacts(r):
+        path = root / name
+        if path.resolve() != path:
+            raise ValueError("linked artifact")
+        if not path.exists():
+            continue
+        if name.endswith((".prompt", "/prompt.txt", "/application.txt", ".jpg")):
+            optional.append(name)
+        else:
+            files[name] = regular(path)
+    budget = LIMIT - sum(map(len, files.values()))
+    omitted = 0
+    for name in sorted(optional, key=lambda n: n.endswith(".jpg")):
+        path = root / name
+        if path.stat().st_size > budget:
+            omitted += 1
+            continue
+        files[name] = regular(path)
+        budget -= len(files[name])
+    return files, omitted
 
 
 def main():
@@ -18,17 +44,12 @@ def main():
     if sys.argv[1] == "collect":
         rid = history.valid_id(Path("allocated").read_text())
         r = history.read(root, rid)
-        files = {f"results/{rid}.json": r.model_dump_json().encode()}
-        for name in artifacts(r):
-            path = root / name
-            if path.resolve() != path:
-                raise ValueError("linked artifact")
-            if path.exists():
-                files[name] = regular(path)
+        files, omitted = collect(root, r)
         print(
             json.dumps(
                 {
                     "job": digest(job.model_dump()),
+                    "omitted_gallery_files": omitted,
                     "id": rid,
                     "files": json.loads(encode(files)),
                     "sha": checksum(files),

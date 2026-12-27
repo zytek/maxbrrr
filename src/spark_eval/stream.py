@@ -9,7 +9,7 @@ from time import perf_counter
 
 import httpx
 
-from . import intervals
+from . import intervals, phases
 
 _FINISH = {"stop", "length", "tool_calls", "function_call", "content_filter", "abort", "error"}
 
@@ -148,6 +148,7 @@ def _actionable(call: dict) -> bool:
 class _Stream:
     def __init__(self) -> None:
         self.result = Response()
+        self.phase = phases.Payload()
         self.times: list[float] = []
         self.calls: dict[int, dict] = {}
         self.call_times: dict[int, float] = {}
@@ -171,6 +172,7 @@ class _Stream:
         if tools is not None and not isinstance(tools, list):
             raise ValueError
         payload = bool(content or reasoning)
+        has_call = False
         for tool in tools or []:
             index = _object(tool).get("index", 0)
             if type(index) is not int or index < 0:
@@ -180,6 +182,9 @@ class _Stream:
             if changed:
                 self.call_times[index] = arrival
             payload |= generated
+            has_call |= generated
+        if payload:
+            self.phase.add(arrival, bool(reasoning), bool(content), has_call)
         return payload
 
     def usage(self, event: dict, payload: bool) -> None:
@@ -302,6 +307,8 @@ class _Stream:
         # One distinct transport read per non-empty event, corroborated by the
         # authoritative final count and every available intermediate counter.
         aligned = self.aligned and total == len(self.times) == arrivals
+        if not result.error and result.finish and result.finish != "client_cancel":
+            result.metrics.update(phases.aggregate([self.phase]))
         result.metrics.update(self.counts)
         result.metrics.update(
             elapsed_s=elapsed,

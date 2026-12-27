@@ -233,16 +233,28 @@ def artifacts(r: Run):
         key = history.valid_id(a.key)
         if r.protocol == "sessions-v1":
             yield f".local/tasks/{rid}/{a.case}.trace"
+        elif r.settings.get("grader") == "application-v1":
+            for name in (
+                "prompt.txt",
+                "answer.txt",
+                "trace.bin",
+                "application.txt",
+                "grader.log",
+                "before.jpg",
+                "after.jpg",
+            ):
+                yield f".local/tasks/{rid}/{key}/{name}"
         elif r.settings.get("timing") == "pi-json-v1":
             names = (
-                ("trace", "answer.txt", "jobs.py", "grader.log")
+                ("trace", "answer.txt", "prompt.txt", "jobs.py", "grader.log")
                 if r.protocol == "journey-v1"
-                else ("trace.bin", "answer.txt", "changes.patch", "grader.log")
+                else ("trace.bin", "answer.txt", "prompt.txt", "changes.patch", "grader.log")
             )
             for name in names:
                 yield f".local/tasks/{rid}/{key}/{name}"
         elif r.protocol.startswith(("single-", "context-curve")):
             yield f".local/answers/{rid}/{key}.txt"
+            yield f".local/answers/{rid}/{key}.prompt"
 
 
 def publish(root: Path, job: Job, raw: bytes):
@@ -282,6 +294,10 @@ def publish(root: Path, job: Job, raw: bytes):
         put(root, n, b, check_only=True)
     for n, b in files.items():
         put(root, n, b)
+    if bundle.get("omitted_gallery_files"):
+        typer.echo(
+            "Gallery transfer limit reached. Some private artifacts remain in the guest.", err=True
+        )
     return rid
 
 

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import httpx
 
-from . import grading, history, replay, workloads
+from . import application, grading, history, replay, workloads
 from .config import Profile
 from .december import REPAIRS, TASKS
 from .domain import Attempt, Run, digest
@@ -54,7 +54,7 @@ assert list(records([b'x\\ry\\n', b'\\n', b'z']))==['x\\ry','','z']""",
 }
 CURVE = ("context", "context-reuse", "window", "settings")
 DEFAULT_SIZES = "1,4,8,32,64,128,192,240"
-SUITES = (
+PYTHON_SUITES = (
     "single-coding",
     "single-repair",
     "single-repair-quick",
@@ -63,6 +63,7 @@ SUITES = (
     "single-repair-variants",
     "context-curve",
 )
+SUITES = (*PYTHON_SUITES, "application-single")
 
 
 def cases():
@@ -71,7 +72,7 @@ def cases():
     repairs = [*REPAIRS, *EXTRA]
     return dict(
         zip(
-            SUITES,
+            PYTHON_SUITES,
             [
                 [*TASKS, *LONG],
                 repairs[:4],
@@ -117,6 +118,12 @@ def context_targets(sizes: str | None):
 
 
 def plan(suite: str, trials: int, limit: int, sizes: str | None = None) -> list[Attempt]:
+    if suite == "application-single":
+        return [
+            application.plan(case).model_copy(update={"trial": i, "cap": limit, "cache": "fresh"})
+            for i in range(1, trials + 1)
+            for case in application.CASES
+        ]
     targets = [0]
     if suite == "context-curve":
         targets = context_targets(sizes)
@@ -205,6 +212,8 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
     kwargs = {"enable_thinking": level != "off"}
     if level not in ("off", "template"):
         kwargs["reasoning_effort"] = level
+    if r.protocol == "application-single-v1":
+        return await application.single(root, r, http, p, timeout, save, kwargs)
     prefix = ""
     calibration = ""
     prefix_ok = False
@@ -250,6 +259,14 @@ async def run(root: Path, r: Run, http: httpx.AsyncClient, p: Profile, timeout: 
             "max_tokens": limit,
             "messages": [{"role": "user", "content": prefix + INSTRUCTION + prompt}],
         }
+        if not warm:
+            history.atomic(
+                grading.answer_path(root, r, a).with_suffix(".prompt"),
+                (prefix if len(prefix) <= 16384 else "[Long context prefix omitted]\n")
+                + INSTRUCTION
+                + prompt,
+                create=True,
+            )
         result = await workloads.request(http, p, a, body, timeout)
         if result.calls:
             a.flags.append("unexpected_tool")

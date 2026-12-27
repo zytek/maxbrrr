@@ -14,6 +14,16 @@ Every run records [hardware and software inventory](docs/systems.md). Use `uv ru
 
 The [December archive](reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 historical configurations regraded offline. Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
 
+## Evaluate working applications and deployment cost
+
+Use [six offline browser tasks](docs/application-tasks.md) with one-shot replies or Pi. Compare several saved runs with the [configuration matrix](docs/matrix.md), check [serving-host memory and capacity](docs/deployment.md) and inspect failures in a [private gallery](docs/operations.md#review-a-run-privately).
+
+```sh
+uv run spark-eval matrix RUN_A RUN_B RUN_C --html .local/comparison.html
+uv run spark-eval deployment report RUN_A
+uv run spark-eval gallery RUN_A RUN_B
+```
+
 ## Open a comparison
 
 This example uses two checked-in Qwen4 runs from the December archive. Open the printed HTML file locally to compare losses, wall time and token rates.

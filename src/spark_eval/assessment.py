@@ -54,6 +54,8 @@ def _result(ok: bool) -> Result:
 
 
 def family(a: Attempt) -> str:
+    if a.case.startswith("app-"):
+        return "application"
     if a.case.startswith("private-") or a.case.endswith("-fix"):
         return "repair"
     if a.case.endswith(("-clean", "-review", "-investigation")):
