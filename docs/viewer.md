@@ -2,12 +2,12 @@
 
 From the checkout, run `uv run brrr history` to find saved IDs. Pass one ID to inspect a run or two IDs to compare A (reference) with B (candidate). The viewer uses the selected root's `results/*.json`. It never needs a live endpoint, private logs, judge packets or saved patches.
 
-With [maxbrrr-results](operations.md#using-a-separate-data-checkout) beside this checkout, try the two archived Qwen4 runs with the same Python grader.
+For the [separate results checkout](operations.md#using-a-separate-data-checkout), substitute two recorded IDs from the same protocol.
 
 ```sh
-uv run brrr --root ../maxbrrr-results html 20261223T193958Z-11f02c8a2f0e
-uv run brrr --root ../maxbrrr-results html 20261223T193958Z-11f02c8a2f0e 20261223T194000Z-2cecd27938e5 \
-  --output .local/qwen4-example.html
+uv run brrr --root ../maxbrrr-results history
+uv run brrr --root ../maxbrrr-results html RUN_A
+uv run brrr --root ../maxbrrr-results html RUN_A RUN_B --output .local/comparison.html
 ```
 
 Open the printed file in a browser. Each HTML file stands alone. The charts use CSS and native controls without JavaScript, remote fonts or external assets. The default destination is `reports/RUN.html` or `reports/A-vs-B.html`. Use a new filename to regenerate. Existing files are preserved.
@@ -15,7 +15,7 @@ Open the printed file in a browser. Each HTML file stands alone. The charts use 
 ## Reading a comparison
 
 1. Check the protocol, engine, concurrency, warnings and coverage on both cards. The cards summarize the complete runs. The matched counts below them cover only aligned cases. Review every changed dimension in the expanded comparison before drawing conclusions.
-2. Inspect losses, gains and unresolved attempts. In the example, high passed 12/13 and low passed 10/13. Low lost three cases and gained one. Its median paired wall time was 5.2% shorter across nine shared successes, with a wide range. This historical sample has unknown cache reuse and cannot establish a preferred configuration.
+2. Inspect losses, gains and unresolved attempts. Check for differences in sampling, budget and cache state before choosing a configuration.
 3. Switch chart tabs to compare wall time, generated tokens, throughput and other available metrics. Charts start at zero and use one scale per metric. Values are per attempt. Pi throughput includes agent work until settlement. Time with checks also includes verification. HTTP end-to-end throughput and eligible client decode throughput measure different intervals. A chart requires values on both sides. A missing value never becomes a zero.
 4. For parallel runs, inspect the HTTP intervals in the timeline. Gaps can include tool execution. Overlapping client requests alone cannot establish GPU concurrency. Across different widths use the dedicated foreground comparison in the evidence section. Ordinary per-case pairing requires equal width.
 5. Expand the individual run sections for all trials, failed checks, hardware, software, firmware and observed runtime evidence. Charts use at most the first 80 eligible rows. A very large evidence section uses scrollable plain text to keep browser memory manageable. Saved history remains unchanged.

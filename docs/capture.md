@@ -6,6 +6,8 @@ Use `capture` to turn a small historical fix into a recurring Pi task. The comma
 
 From a full maxbrrr checkout, create `.local/compaction-example/`. This example captures a real change to Pi's compaction event reporting.
 
+The paths in these recipes identify blobs in historical commits. Keep their original spelling when capturing a fix.
+
 Save the following as `.local/compaction-example/recipe.toml`.
 
 ```toml
@@ -67,9 +69,9 @@ uv run brrr run task PRIVATE_ID --profile vllm-qwen4
 
 - Use two full lowercase commit IDs from a trusted local repository. The fix replaces only the editable blobs. Keep visible support files and tests at their base revision. Only selected files and the prompt enter Pi's workspace and request context. Check them for secrets first.
 - The v1 format supports Python, Go, TypeScript and Bash. Use `python`, `go`, `typescript` or `bash`. Choose up to 32 regular UTF-8 files of at most 512 KiB each with distinct basenames. Source paths are repository-relative. Each component starts with a letter, digit or underscore and may also contain dots, plus signs and hyphens. The workspace is flat. Use an interpreter explicitly because executable modes are discarded. Keep each isolated job below 4 MiB including base64 and JSON overhead.
-- Provide a trusted Python verifier using the [grader helper](../src/spark_eval/_grader.py). Invoke at most 32 jobs. Choose tools already installed inside the sandbox. Report exactly the listed boolean checks. The `failing` list must name at least one base failure. The harness reserves `edit_scope` and rejects out-of-scope edits.
+- Provide a trusted Python verifier using the [grader helper](../src/maxbrrr/_grader.py). Invoke at most 32 jobs. Choose tools already installed inside the sandbox. Report exactly the listed boolean checks. The `failing` list must name at least one base failure. The harness reserves `edit_scope` and rejects out-of-scope edits.
 - The private case lives under `.local/captures/`. It includes the selected base files, commit IDs, prompt and verifier. Retain the source repository and recipe privately to reproduce the extraction. Changing the fixture or grader requires recapture. Captured tasks never enter default suites automatically.
-- Shared results contain hashes and numbered checks in recipe order. Case IDs are stable and linkable. Review reports before sharing. Only literal loopback IPs are enabled for private inference by default. Check whether a local endpoint forwards requests elsewhere. For a trusted remote endpoint set `SPARK_EVAL_PRIVATE_ENDPOINT` on that single command to the exact API base URL without a trailing slash. This authorizes sending task code and tool output to that endpoint. Any external judging needs separate permission.
+- Shared results contain hashes and numbered checks in recipe order. Case IDs are stable and linkable. Review reports before sharing. Only literal loopback IPs are enabled for private inference by default. Check whether a local endpoint forwards requests elsewhere. For a trusted remote endpoint set `MAXBRRR_PRIVATE_ENDPOINT` on that single command to the exact API base URL without a trailing slash. This authorizes sending task code and tool output to that endpoint. Any external judging needs separate permission.
 
 ## Private repair packs
 

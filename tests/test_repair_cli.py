@@ -10,12 +10,12 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval.cli import app
+from maxbrrr.cli import app
 
 
 @pytest.mark.parametrize("correct", [True, False])
 def test_controlled_pi(tmp_path, correct, monkeypatch):
-    monkeypatch.delenv("SPARK_EVAL_API_KEY", raising=False)
+    monkeypatch.delenv("MAXBRRR_API_KEY", raising=False)
     repairs = tmp_path / "fixtures/repairs"
     source = Path(__file__).parents[1] / "fixtures/repairs"
     name = "python-pagination-fix"

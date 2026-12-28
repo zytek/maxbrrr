@@ -5,8 +5,8 @@ import json
 
 import pytest
 
-from spark_eval import history
-from spark_eval.legacy import import_legacy
+from maxbrrr import history
+from maxbrrr.legacy import import_legacy
 
 
 def archive(source, *, early=False):

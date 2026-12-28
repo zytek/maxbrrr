@@ -3,12 +3,12 @@
 set -euo pipefail
 umask 022
 cd "$(dirname "$0")"
-[[ $EUID = 0 && $(hostname) = lima-spark-eval && $(dpkg --print-architecture) = arm64 ]]
+[[ $EUID = 0 && $(hostname) = lima-maxbrrr && $(dpkg --print-architecture) = arm64 ]]
 [[ $(uname -r) = "$(awk '$1=="kernel" {print $2}' toolchain.lock)" ]]
 admin_home=$(getent passwd "${SUDO_USER:?use sudo from the Lima login}" | cut -d: -f6)
 test -s "$admin_home/.ssh/authorized_keys"
 recipe=$(sha256sum provision.sh runner.yaml toolchain.lock)
-stamp=/var/lib/spark-eval/recipe
+stamp=/var/lib/maxbrrr/recipe
 if [[ -f $stamp && $(cat "$stamp") != "$recipe" ]]; then
     echo "Guest recipe changed. Review the diff and provision a fresh guest." >&2
     exit 1
@@ -73,6 +73,6 @@ sudo -Hu benchmark bash -ec '
 ' < "$admin_home/.ssh/authorized_keys"
 loginctl enable-linger benchmark
 systemctl disable --now apt-daily.timer apt-daily-upgrade.timer
-install -d /var/lib/spark-eval
+install -d /var/lib/maxbrrr
 printf '%s\n' "$recipe" > "$stamp"
 cat "$stamp"

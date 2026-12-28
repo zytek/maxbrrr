@@ -1,7 +1,7 @@
 import json
 
-from spark_eval import phases, pi, sandbox, stream
-from spark_eval.domain import Attempt
+from maxbrrr import phases, pi, sandbox, stream
+from maxbrrr.domain import Attempt
 
 
 def test_arrivals_and_transitions():

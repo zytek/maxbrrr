@@ -4,7 +4,7 @@ Research notes · 26 December 2026 · maxbrrr `26837af` · Pi 1.11.0 · GB10 Inf
 
 **Start with numbered reads and a review schema on the existing deployment.** For a model change, try Pi-Agent v5 for tool selection and Harness Hub for fewer tokens per solved job. The installed GB10 Infernix build cannot load either adapter directly. Check the existing vLLM installation before downloading another base model.
 
-The December trials used the original models. All adapter and alternative quantization results below come from their publishers. None has been reproduced locally. Use the [original report](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-gb10.html), [Pi ledger](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-pi.csv) and [day results](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-day-results-2026-12-25.md) as the reference for what happened on the Spark.
+The December trials used the original models. All adapter and alternative quantization results below come from their publishers. None has been reproduced locally. Collect fresh measurements before drawing local comparisons.
 
 ## Choose a change by failure mode
 
@@ -19,11 +19,11 @@ The December trials used the original models. All adapter and alternative quanti
 | Wrong tool, argument or repeated failed action | Test Pi-Agent v5 against the same base with the adapter disabled | Tool selection, exact arguments, recovery and verified task outcome |
 | Long delay before the first tool | Match cache state, prompt depth, concurrency and deadlines | First-tool latency including jobs that never reached a tool |
 
-The [prompt guide](gb10-prompt-guide-2026-12-25.md) and [overnight findings](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-overnight-2026-12-25.md) cover the prompt, copying and cache experiments. Complete JSON examples moved the VeloEngine Flash Next queue from 54/72 to 69/72, largely on one repeated Python case. Disabling DRY on Infernix Qwen4 moved end-to-end identifier success from 5/50 to 47/50. Keep a loop check when relaxing repetition penalties.
+The [prompt guide](gb10-prompt-guide-2026-12-25.md) and overnight findings cover the prompt, copying and cache experiments. Complete JSON examples moved the VeloEngine Flash Next queue from 54/72 to 69/72, largely on one repeated Python case. Disabling DRY on Infernix Qwen4 moved end-to-end identifier success from 5/50 to 47/50. Keep a loop check when relaxing repetition penalties.
 
 ### How much the grader explains
 
-The original single-agent suite repeated 16 distinct fixtures five times. Qwen4 low passed 11/20 investigations while matching the predefined cause, trigger and expected result on 20/20. It got the actual result right on 17/20. A diagnostic replay changed only line numbers where the exact quoted line appeared once in the specified file, then ran the [original grader](../src/spark_eval/analysis_tasks.py) again.
+The original single-agent suite repeated 16 distinct fixtures five times. Qwen4 low passed 11/20 investigations while matching the predefined cause, trigger and expected result on 20/20. It got the actual result right on 17/20. A diagnostic replay changed only line numbers where the exact quoted line appeared once in the specified file, then ran the [original grader](../src/maxbrrr/analysis_tasks.py) again.
 
 | Cumulative diagnostic on 80 attempts | Qwen4 low | Flash Next medium | Flash Next low |
 |---|---:|---:|---:|
@@ -37,7 +37,7 @@ Keep the original scores. The last two rows show sensitivity to selected require
 
 ### Pi tools and structured answers
 
-The [Pi bridge](../src/spark_eval/pi.py) starts Pi with extensions disabled, allows only `read`, `bash`, `edit` and `write`, and rebuilds requests on the trusted side. Installing a package in the user's normal Pi profile will not change those trials. Give each proposed harness variant its own version and keep the original as a control.
+The [Pi bridge](../src/maxbrrr/pi.py) starts Pi with extensions disabled, allows only `read`, `bash`, `edit` and `write`, and rebuilds requests on the trusted side. Installing a package in the user's normal Pi profile will not change those trials. Give each proposed harness variant its own version and keep the original as a control.
 
 1. **Numbered reads.** Start by changing only the text returned to the model on read-only tasks. Preserve actual file offsets on paginated reads and separate line labels from quotable source text. [Pi 1.11 extension hooks](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/docs/extensions.md) include `tool_result` for this purpose. Existing examples to review include [pi-bulk-read](https://pi.dev/packages/pi-bulk-read), [pi-linehash-edit](https://pi.dev/packages/pi-linehash-edit) and [pi-hashline-edit-pro](https://pi.dev/packages/pi-hashline-edit-pro). The latter two also change editing behavior, so evaluate them separately.
 2. **Structured reviews.** Compare complete examples alone against the same examples plus Chat Completions `response_format` with `json_schema`. [Infernix supports JSON constraints alongside tools](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/82500f47316b383ca2175419c96b8d64bdb98427/docs/serving.md#L217-L282). Supply the public response shape through the trusted bridge. Check that tools still work and the final object is complete. Keep schema failures distinct from wrong findings. Never include the expected defect, location or private probes in the schema.
@@ -117,12 +117,12 @@ All reported accuracy-difference intervals include zero. Token comparisons use t
 1. **Existing Infernix GB10.** Run the harness and budget experiments first. The pinned [Qwen4Exp loader](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/82500f47316b383ca2175419c96b8d64bdb98427/src/models/qwen4_exp/lora.cpp#L43-L50) accepts only `lm_head` adapters. The three Pi adapters and extracted Swift LoRA target other modules. [Upstream Infernix](https://github.com/Wallawalla47/Infernix/blob/main/docs/lora.md) documents broader support. Check the exact revision and GB10 build before considering a port.
 2. **Existing vLLM nightly.** The inspected build `2a092f0c4` has Qwen4 LoRA mappings and the [RadixArk NVFP4 base](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) was present. Start with a single client and speculation disabled. Try Harness Hub first using its documented HF tokenizer mode and Chat Completions. Check module coverage, adapter selection, effective template, tool round trips and logs before benchmarking. Test v5's broader target set separately. Live compatibility with this quantization remains unverified.
 3. **llama.cpp fallback.** Use one compatible [Qwen4 GGUF](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF) with each standalone adapter in turn. Repeat the same prompts with the adapter disabled. Avoid comparing a base on one engine with an adapted model on another to estimate the adapter's effect.
-4. **Separate deployment trials.** Compare the Basalt Standard combination, CURV, Swift and ds4 as resources allow. Record all changed components. Recheck storage and [memory safeguards](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-memory-incidents.md) first. Keep server operation independent of the evaluator.
+4. **Separate deployment trials.** Compare the Basalt Standard combination, CURV, Swift and ds4 as resources allow. Record all changed components. Recheck storage and memory safeguards first. Keep server operation independent of the evaluator.
 5. **Custom training only after measuring the remaining errors.** See [Harness Adapters for All](https://huggingface.co/blog/harness-adapters-for-all) and the [TRL training recipes](https://huggingface.co/spaces/trl-lib/trl-recipes/blob/main/recipes/harness-adapters/README.md). Harness Hub trained on 447 hard tasks using four B300 GPUs. A smaller pilot could use supervised Pi demonstrations from separate training repositories. Hold out entire repositories, keep private evaluation tasks out of training and check every effort level independently.
 
 ## Record before the first comparison
 
 - Pin the base, adapter revision and file hash, engine build, tokenizer, template, Pi version and tool definitions. Record adapter scale, quantization, KV precision, speculation, cache state, sampler, effort, caps and deadlines.
-- Pair exact inputs, including the [random trial marker](../src/spark_eval/tasks.py#L236), and alternate run order. Separate cold and warm cache runs. A matching seed alone does not reproduce an input.
+- Pair exact inputs, including the [random trial marker](../src/maxbrrr/tasks.py#L236), and alternate run order. Separate cold and warm cache runs. A matching seed alone does not reproduce an input.
 - Keep the original grader and strict scores. Report gained and lost cases, pending judgments, timeouts, scope failures, cost of unsuccessful attempts and time through validation. Include fresh tasks beyond the original 16 fixtures before recommending a new default.
 - Follow the [repeat methodology](repeats.md) and [operations guide](operations.md). Keep private traces and workspaces out of tracked summaries. Record inconclusive outcomes and select any new baseline deliberately.

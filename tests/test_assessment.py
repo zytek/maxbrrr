@@ -2,9 +2,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from spark_eval import assessment, history, tasks
-from spark_eval.analysis_tasks import score
-from spark_eval.domain import Attempt, Run
+from maxbrrr import assessment, history, tasks
+from maxbrrr.analysis_tasks import score
+from maxbrrr.domain import Attempt, Run
 
 ROOT = Path(__file__).parents[1]
 

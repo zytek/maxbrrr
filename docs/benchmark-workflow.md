@@ -49,7 +49,7 @@ Keep launch data free of secrets, paths and raw logs. Once the verified snapshot
   cd .local/launch
   printf 'source="facts.json"\nsource_sha256="%s"\n' "$(shasum -a 256 facts.json | cut -d' ' -f1)" > evidence.toml
 )
-ssh t-spark 'cd ~/git/local/maxbrrr && .venv/bin/brrr machine' > .local/spark-hardware.json
+ssh t-spark 'cd ~/git/zytek/maxbrrr && .venv/bin/brrr machine' > .local/spark-hardware.json
 ```
 
 Use a new server inventory whenever the host changes. The Mac records controller architecture and evaluator revision. The Linux client and inference host are separate in each report. Local `--telemetry` sees guest pressure and any supported endpoint metrics. For server restarts, guard stops, request-level cache, draft and budget evidence, use the [service sidecar](sidecar.md). Imported issues block coding promotion. Absent sidecars leave operations unverified. Inventory and the operator snapshot alone do not prove NFS residency, adapter effects or engine correctness.

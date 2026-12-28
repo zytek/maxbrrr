@@ -4,9 +4,9 @@ import json
 import httpx
 import pytest
 
-from spark_eval import stability
-from spark_eval.config import Profile
-from spark_eval.domain import Run
+from maxbrrr import stability
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
 
 PROFILE = Profile(url="https://synthetic.invalid/v1", model="demo")
 

@@ -3,8 +3,8 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import bandwidth, sensors
-from spark_eval.cli import app
+from maxbrrr import bandwidth, sensors
+from maxbrrr.cli import app
 
 
 def test_sensors_ignore_unavailable_and_separate_busy_clock(monkeypatch):

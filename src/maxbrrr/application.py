@@ -12,7 +12,7 @@ from . import app_cases, sandbox, workloads
 from .domain import Attempt, digest
 
 CASES = app_cases.CASES
-BUNDLE = Path.home() / ".local/share/spark-eval/browser-v1"
+BUNDLE = Path.home() / ".local/share/maxbrrr/browser-v1"
 LOCK = Path(__file__).resolve().parents[2] / "ops/lima/browser.lock"
 DRIVER = Path(__file__).with_name("_browser.cjs")
 LIMIT = 512 * 1024

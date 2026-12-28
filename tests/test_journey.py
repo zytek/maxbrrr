@@ -8,10 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import journey, repeats
-from spark_eval.config import Profile
-from spark_eval.domain import Attempt, Run
-from spark_eval.pi import PiResult
+from maxbrrr import journey, repeats
+from maxbrrr.config import Profile
+from maxbrrr.domain import Attempt, Run
+from maxbrrr.pi import PiResult
 
 ROOT = Path(__file__).resolve().parents[1]
 P = Profile(model="demo", url="http://localhost/v1", context=32768)

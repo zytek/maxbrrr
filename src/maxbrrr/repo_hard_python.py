@@ -120,19 +120,19 @@ unchanged. No file rewrites.""",
 }
 for _case, _modules in _MODULES.items():
     CASES[_case] += (
-        "\nOnly edit production modules under src/spark_eval/ listed here: "
+        "\nOnly edit production modules under src/maxbrrr/ listed here: "
         + ", ".join(name + ".py" for name in _modules)
         + ". Preserve public APIs."
     )
 
 
 def prepare(case: str, work: Path) -> None:
-    if case not in CASES or not (work / "src/spark_eval").is_dir():
+    if case not in CASES or not (work / "src/maxbrrr").is_dir():
         raise ValueError("Invalid snapshot")
 
 
 def allowed(case: str, path: str) -> bool:
-    return path in {f"src/spark_eval/{name}.py" for name in _MODULES[case]} or (
+    return path in {f"src/maxbrrr/{name}.py" for name in _MODULES[case]} or (
         Path(path).parent == Path("tests") and Path(path).match("test_*.py")
     )
 
@@ -419,38 +419,38 @@ def _gpu(root: Path):
 
 def solve(case: str, work: Path) -> None:
     {_USAGE: _usage, _PROM: _prom, _BUSY: _busy, _BOUND: _bounds, _PAIR: _pairs, _GPU: _gpu}[case](
-        work / "src/spark_eval"
+        work / "src/maxbrrr"
     )
 
 
 MUTATIONS = {
     _USAGE: (
-        "src/spark_eval/stream.py",
+        "src/maxbrrr/stream.py",
         "total < self.last_total",
         "False",
         "challenge_regression",
     ),
     _PROM: (
-        "src/spark_eval/telemetry.py",
+        "src/maxbrrr/telemetry.py",
         "sort_keys=True",
         "sort_keys=False",
         "challenge_reorder",
     ),
-    _BUSY: ("src/spark_eval/parallel.py", "if k>=2", "if k>=1", "challenge_nested"),
+    _BUSY: ("src/maxbrrr/parallel.py", "if k>=2", "if k>=1", "challenge_nested"),
     _BOUND: (
-        "src/spark_eval/quality.py",
+        "src/maxbrrr/quality.py",
         "if n<k or sorted",
         "if n<k or False and sorted",
         "challenge_gap",
     ),
     _PAIR: (
-        "src/spark_eval/repeats.py",
+        "src/maxbrrr/repeats.py",
         "0<=seed<=MAX_SEED",
         "0<seed<=MAX_SEED",
         "challenge_reorder",
     ),
     _GPU: (
-        "src/spark_eval/inventory.py",
+        "src/maxbrrr/inventory.py",
         'flat[f"gpu_{idx}_{key}"]',
         'flat[f"gpu_{len(seen)-1}_{key}"]',
         "challenge_permutation",
@@ -462,7 +462,7 @@ MUTATIONS = {
 _STREAM_DRIVER = r"""
 import asyncio
 import httpx
-from spark_eval.stream import stream
+from maxbrrr.stream import stream
 
 def run(data):
     events,mode=data
@@ -491,7 +491,7 @@ def run(data):
 """
 
 _PROM_DRIVER = """
-from spark_eval.telemetry import _prom
+from maxbrrr.telemetry import _prom
 
 def run(data):
     engine,rows=data
@@ -500,7 +500,7 @@ def run(data):
 """
 
 _RECORDS = """
-from spark_eval.domain import Attempt,Run
+from maxbrrr.domain import Attempt,Run
 
 def record(attempts,**settings):
     return Run(profile="p",engine="e",model="m",protocol="full-v1",evaluator="v",
@@ -510,7 +510,7 @@ def record(attempts,**settings):
 _BUSY_DRIVER = (
     _RECORDS
     + """
-from spark_eval.parallel import annotate,summary
+from maxbrrr.parallel import annotate,summary
 
 def run(data):
     mode,spans=data
@@ -548,7 +548,7 @@ def run(data):
 _BOUND_DRIVER = (
     _RECORDS
     + """
-from spark_eval import efficiency,quality
+from maxbrrr import efficiency,quality
 
 def run(data):
     options,groups=data
@@ -576,7 +576,7 @@ def run(data):
 _PAIR_DRIVER = (
     _RECORDS
     + """
-from spark_eval.repeats import render
+from maxbrrr.repeats import render
 
 def run(data):
     n,protocol,groups=data
@@ -601,7 +601,7 @@ def run(data):
 )
 
 _GPU_DRIVER = """
-from spark_eval import inventory
+from maxbrrr import inventory
 from pathlib import Path
 
 def run(payload):

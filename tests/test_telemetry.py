@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from spark_eval import telemetry as t
-from spark_eval.config import Profile
-from spark_eval.domain import Run
+from maxbrrr import telemetry as t
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
 
 
 @pytest.fixture

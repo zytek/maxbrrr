@@ -5,8 +5,8 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import history, infernix_log, sidecar, tasks
-from spark_eval.domain import Attempt, Run
+from maxbrrr import history, infernix_log, sidecar, tasks
+from maxbrrr.domain import Attempt, Run
 
 BEFORE = b"private boot and workspace path\nreq#1 done | other\n"
 

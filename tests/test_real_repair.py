@@ -5,9 +5,9 @@ import json
 import shutil
 from pathlib import Path
 
-from spark_eval import _grader, sandbox, verification
+from maxbrrr import _grader, sandbox, verification
 
-TASK = Path(__file__).parents[1] / "fixtures" / "repairs" / "real-spark-comparison-fix"
+TASK = Path(__file__).parents[1] / "fixtures" / "repairs" / "real-maxbrrr-comparison-fix"
 
 
 async def test_real_comparison_repair(tmp_path):

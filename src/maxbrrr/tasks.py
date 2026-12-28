@@ -66,7 +66,7 @@ SUITES = {
     "agent": ("python-batches-review", "bash-count-investigation", "typescript-config-fix"),
     "quality": ("python-pagination-fix", "bash-manifest-fix", "go-leases-clean"),
     "full": CORE,
-    "confirmation": (*CORE, "real-spark-comparison-fix"),
+    "confirmation": (*CORE, "real-maxbrrr-comparison-fix"),
 }
 
 
@@ -150,7 +150,7 @@ def plan(task: Path) -> Attempt:
 
 
 def _private_endpoint(url: str) -> bool:
-    if os.getenv("SPARK_EVAL_PRIVATE_ENDPOINT") == url:
+    if os.getenv("MAXBRRR_PRIVATE_ENDPOINT") == url:
         return True
     try:
         return ipaddress.ip_address(urlsplit(url).hostname or "").is_loopback
@@ -360,7 +360,7 @@ async def agent(
             reasoning=p.reasoning,
             review=meta.get("kind") in ("review", "clean"),
             timeout=timeout,
-            api_key=os.getenv("SPARK_EVAL_API_KEY"),
+            api_key=os.getenv("MAXBRRR_API_KEY"),
             sampling=dict(p.sampling),
             python_tests=python_tests,
         )

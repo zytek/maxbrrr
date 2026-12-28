@@ -9,9 +9,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import history, judge, tasks
-from spark_eval.cli import app
-from spark_eval.domain import Run
+from maxbrrr import history, judge, tasks
+from maxbrrr.cli import app
+from maxbrrr.domain import Run
 
 
 @pytest.fixture

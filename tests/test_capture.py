@@ -10,10 +10,10 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from spark_eval import capture, history, pi, tasks
-from spark_eval.cli import app
-from spark_eval.config import Profile
-from spark_eval.domain import Run
+from maxbrrr import capture, history, pi, tasks
+from maxbrrr.cli import app
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
 
 
 @pytest.fixture
@@ -108,12 +108,12 @@ def test_private_repair_roundtrip(tmp_path, project, monkeypatch):
         return pi.PiResult(None, {"elapsed_s": 1}, "Confidential answer", b"trace")
 
     monkeypatch.setattr(pi, "run_pi", solve)
-    monkeypatch.delenv("SPARK_EVAL_PRIVATE_ENDPOINT", raising=False)
+    monkeypatch.delenv("MAXBRRR_PRIVATE_ENDPOINT", raising=False)
     p = Profile(url="https://example.invalid/v1", model="model", context=131072)
     denied = campaign()
     asyncio.run(tasks.agent(tmp_path, denied, p, 20, lambda: None))
     assert denied.attempts[0].error == "private_endpoint_denied"
-    monkeypatch.setenv("SPARK_EVAL_PRIVATE_ENDPOINT", p.url)
+    monkeypatch.setenv("MAXBRRR_PRIVATE_ENDPOINT", p.url)
     assert not tasks._private_endpoint(p.url + "/other")
     assert tasks._private_endpoint("http://[::1]:8000/v1")
     assert tasks._private_endpoint("http://127.0.0.1:8080/v1")
@@ -167,7 +167,7 @@ def test_only_pinned_flat_text(project):
 
 
 def test_pack_roundtrip_and_replay(tmp_path, project):
-    from spark_eval import replay
+    from maxbrrr import replay
 
     repo, recipe, *_ = project
     other = recipe.with_name("second.toml")

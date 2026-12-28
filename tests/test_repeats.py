@@ -3,9 +3,9 @@
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import history, repeats
-from spark_eval.cli import app
-from spark_eval.domain import Attempt, Run
+from maxbrrr import history, repeats
+from maxbrrr.cli import app
+from maxbrrr.domain import Attempt, Run
 
 
 def sample(key, seed=3, wall=10.0):

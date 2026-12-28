@@ -62,11 +62,11 @@ def dependencies() -> dict[str, Path]:
 
 
 def python_events(output: bytes, files: dict[str, bytes]):
-    lines = [line for line in output.splitlines() if line.startswith(b"SPARK_TESTS=")]
+    lines = [line for line in output.splitlines() if line.startswith(b"MAXBRRR_TESTS=")]
     if len(lines) != 1:
         return {}
     events = {}
-    for key, state in json.loads(lines[0].removeprefix(b"SPARK_TESTS=")):
+    for key, state in json.loads(lines[0].removeprefix(b"MAXBRRR_TESTS=")):
         if key in events or key.split("::")[0] not in files or state not in ("pass", "assertion"):
             return {}
         events[key] = state

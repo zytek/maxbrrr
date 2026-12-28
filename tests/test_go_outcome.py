@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import go_timing, sandbox, tasks, verification
+from maxbrrr import go_timing, sandbox, tasks, verification
 
 TASK = Path(__file__).parents[1] / "fixtures/repairs/go-cancellation-fix"
 
@@ -91,7 +91,7 @@ def test_observation_preserves_checks(tmp_path, monkeypatch, fixed, original, ac
 
 
 def test_december_go_revision_is_archive_only():
-    from spark_eval import assessment
+    from maxbrrr import assessment
 
     old = "115ff54281d642dcef34ac821b39db984287b171de435942f7f18332ccff45ef"
     assert assessment._december_fixture(TASK) == old

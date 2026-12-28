@@ -8,15 +8,15 @@ The [Pi reliability notes](pi-reliability-2026-12-26.md) propose improvements to
 
 | Area | Current code and existing plan | Missing experiment support |
 |---|---|---|
-| Paired results | [Quality](../src/spark_eval/quality.py) reports gains and losses. [Efficiency](../src/spark_eval/efficiency.py) already includes failed work and a both-passed view. The plan adds input replay and coding baselines | Declare the intended difference, verify it was active, and compare the affected behavior across repeats |
-| Adapter | [Profiles](../src/spark_eval/config.py#L21) declare a model and weights. An externally served adapter alias can be selected as a model if the endpoint supports it | Identify the base separately, verify active adapter and target coverage, detect fallback and double application |
-| Pi | [Controlled Pi](../src/spark_eval/pi.py#L543) disables extensions and MCP. The [bridge](../src/spark_eval/pi.py#L69) rebuilds the request and checks the four tool names | A pinned and isolated experimental harness plus trusted public schema settings. Installing a personal extension will not change this runner |
-| Tool quality | [Agent probe](../src/spark_eval/workloads.py#L214) asks for a named operation and provides its one tool. Pi runs show real tool executions | Ambiguous choice, no-tool cases, proposed vs permitted calls, argument fidelity, repeated errors and verified effects |
+| Paired results | [Quality](../src/maxbrrr/quality.py) reports gains and losses. [Efficiency](../src/maxbrrr/efficiency.py) already includes failed work and a both-passed view. The plan adds input replay and coding baselines | Declare the intended difference, verify it was active, and compare the affected behavior across repeats |
+| Adapter | [Profiles](../src/maxbrrr/config.py#L21) declare a model and weights. An externally served adapter alias can be selected as a model if the endpoint supports it | Identify the base separately, verify active adapter and target coverage, detect fallback and double application |
+| Pi | [Controlled Pi](../src/maxbrrr/pi.py#L543) disables extensions and MCP. The [bridge](../src/maxbrrr/pi.py#L69) rebuilds the request and checks the four tool names | A pinned and isolated experimental harness plus trusted public schema settings. Installing a personal extension will not change this runner |
+| Tool quality | [Agent probe](../src/maxbrrr/workloads.py#L214) asks for a named operation and provides its one tool. Pi runs show real tool executions | Ambiguous choice, no-tool cases, proposed vs permitted calls, argument fidelity, repeated errors and verified effects |
 | Generalization | The plan includes new cases and held-out projects | Track which tasks informed training, prompt tuning, checkpoint choice and final evaluation. Retire exposed cases from future blind claims |
 
 ## 1. Compare a declared change without weakening replay
 
-Keep legacy comparison behavior. [Fixture hashes](../src/spark_eval/tasks.py#L86) include prompt text, [matching](../src/spark_eval/history.py#L416) requires the same bridge, and [repeat validation](../src/spark_eval/repeats.py#L57) also checks tools and Pi version. Editing the prompt to add examples can remove all pairs. Conversely, an unrecorded hook could masquerade as an unchanged run.
+Keep legacy comparison behavior. [Fixture hashes](../src/maxbrrr/tasks.py#L86) include prompt text, [matching](../src/maxbrrr/history.py#L416) requires the same bridge, and [repeat validation](../src/maxbrrr/repeats.py#L57) also checks tools and Pi version. Editing the prompt to add examples can remove all pairs. Conversely, an unrecorded hook could masquerade as an unchanged run.
 
 For a new experiment, generate one paired plan before running either side. Give it three independently checked parts.
 
@@ -84,7 +84,7 @@ Add a small fixed-history diagnostic alongside real Pi work. At each decision po
 
 First run with the actual four Pi tools. A later expanded tool menu can use deterministic offline substitutes for MCP services. Give it a separate protocol and never infer real MCP performance from the four-tool suite. In open-ended work allow multiple correct paths. Reserve exact tool requirements for tasks where the operation is itself part of the contract.
 
-Extend [event projection](../src/spark_eval/_pi_child.py#L45) and [aggregation](../src/spark_eval/pi.py#L386) with bounded events for proposal, validation, repair or block, execution, outcome and follow-up. Link by job, turn and call ID. The current projection retains mainly path or command. Reads of different ranges of one file can look like repeated reads. Compare normalized arguments, result class and relevant workspace version before labeling a repeated failure. Verify fixture arguments privately and emit only safe categories and counters. Mark a pre-repair model proposal unknown if the engine exposes only a corrected call. Do not attribute a parser repair to the LoRA.
+Extend [event projection](../src/maxbrrr/_pi_child.py#L45) and [aggregation](../src/maxbrrr/pi.py#L386) with bounded events for proposal, validation, repair or block, execution, outcome and follow-up. Link by job, turn and call ID. The current projection retains mainly path or command. Reads of different ranges of one file can look like repeated reads. Compare normalized arguments, result class and relevant workspace version before labeling a repeated failure. Verify fixture arguments privately and emit only safe categories and counters. Mark a pre-repair model proposal unknown if the engine exposes only a corrected call. Do not attribute a parser repair to the LoRA.
 
 ## 4. Decide whether to deploy
 

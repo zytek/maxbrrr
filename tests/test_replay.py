@@ -6,9 +6,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from spark_eval import decisions, harness, history, replay, sessions, single, workloads
-from spark_eval.config import Profile
-from spark_eval.domain import Run
+from maxbrrr import decisions, harness, history, replay, sessions, single, workloads
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
 
 P = Profile(model="demo", url="http://localhost/v1", context=32768)
 
@@ -115,7 +115,7 @@ async def test_dry_plan_does_not_infer_destination(tmp_path):
 def test_cli_seed_is_part_of_effective_sampling(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
-    from spark_eval import cli, config
+    from maxbrrr import cli, config
 
     a = example()
     a.settings.update(config.settings(P.model_copy(update={"sampling": {"seed": 42}}), False, 60.0))
@@ -146,7 +146,7 @@ def test_cli_seed_is_part_of_effective_sampling(tmp_path, monkeypatch):
 def invoke_replay(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
-    from spark_eval import cli
+    from maxbrrr import cli
 
     (tmp_path / "profiles").mkdir()
     (tmp_path / "profiles/demo.toml").write_text(

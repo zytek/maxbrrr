@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import _grader, verification
-from spark_eval.analysis_tasks import score
+from maxbrrr import _grader, verification
+from maxbrrr.analysis_tasks import score
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
 

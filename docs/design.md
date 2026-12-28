@@ -2,9 +2,9 @@
 
 ## Repository boundary
 
-`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) contains reviewed measurements, reports, historical write-ups and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
+`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) starts empty and stores reviewed measurements, reports and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
 
-Splitting the original Git history changed the pinned Git object name and the distribution name in the lock. The 90 Python snapshot files still pass the original content digest. Repository fixture fingerprints include the grader source and, for hard tasks, the lock. Treat the new fingerprints as a fresh comparison cohort. No historical grades were recomputed.
+Use fresh runs for this series. The repository tasks verify the 90 original files in the pinned Git snapshot before adapting package names for the sandbox. Fixture fingerprints include the grader source and, for hard tasks, the lock. Keep historical IDs and grades out of the new baseline set.
 
 ## Scope supplied by the user
 

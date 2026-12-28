@@ -12,10 +12,7 @@ dependencies = [
 ]
 
 [project.scripts]
-brrr = "spark_eval.cli:app"
-
-[tool.uv.build-backend]
-module-name = "spark_eval"
+brrr = "maxbrrr.cli:app"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.13"]

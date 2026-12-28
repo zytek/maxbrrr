@@ -166,7 +166,7 @@ def main():
         config.mkdir()
         provider = json.loads(Path("/control/provider").read_text())
         provider["baseUrl"] = f"http://127.0.0.1:{relay.server_port}/v1"
-        (config / "models.json").write_text(json.dumps({"providers": {"spark": provider}}))
+        (config / "models.json").write_text(json.dumps({"providers": {"maxbrrr": provider}}))
         settings = {
             "cacheWarming": "off",
             "retry": {"enabled": False, "provider": {"maxRetries": 0}},

@@ -4,9 +4,9 @@ import shutil
 
 import pytest
 
-from spark_eval import repository as repo
-from spark_eval import sandbox, tasks
-from spark_eval.domain import Attempt
+from maxbrrr import repository as repo
+from maxbrrr import sandbox, tasks
+from maxbrrr.domain import Attempt
 
 
 def test_installed_suite_and_digest(tmp_path, monkeypatch):
@@ -15,7 +15,12 @@ def test_installed_suite_and_digest(tmp_path, monkeypatch):
     assert len({a.fixture for a in cases}) == 4
     assert all(a.fixture == b.fixture for a, b in zip(cases[:4], cases[4:], strict=True))
     assert not set(repo.CASES).intersection(tasks.CORE)
-    assert len(repo.spark_files()) == 90
+    files = repo.snapshot_files()
+    assert len(files) == 90
+    assert all(name.startswith(("src/maxbrrr/", "tests/")) for name in files)
+    assert b"from maxbrrr" in files["tests/test_stream.py"]
+    assert b"MAXBRRR_API_KEY" in files["src/maxbrrr/config.py"]
+    assert b'["brrr", "--root"' in files["tests/test_cli_offline.py"]
     monkeypatch.setattr(repo, "SOURCE", "0" * 64)
     with pytest.raises(ValueError, match="snapshot changed"):
         repo.stage(repo.CASES[0], tmp_path / "work")
@@ -46,7 +51,7 @@ def test_scope_rejects_bad_transfers(tmp_path, fault):
     repo.stage(case, base)
     work = tmp_path / "work"
     shutil.copytree(base, work)
-    path = work / "src/spark_eval/firmware.py"
+    path = work / "src/maxbrrr/firmware.py"
     if fault == "deleted":
         path.unlink()
     elif fault == "symlink":
@@ -74,13 +79,13 @@ def test_check_infrastructure_separate_from_failures():
 # Deliberately plausible partial changes with one or more missing properties.
 MUTATIONS = {
     "repo-py-go-events": (
-        "src/spark_eval/go_timing.py",
+        "src/maxbrrr/go_timing.py",
         "not current.strip()",
         "not current",
         "challenge_blank",
     ),
     "repo-py-firmware": (
-        "src/spark_eval/firmware.py",
+        "src/maxbrrr/firmware.py",
         'devices.extend(device["Children"])',
         'devices.extend(child for child in device["Children"] if isinstance(child,dict) and child.get("Plugin")!="unknown")',
         "challenge_nested",

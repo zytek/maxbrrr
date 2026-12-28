@@ -3,8 +3,8 @@
 import os
 from pathlib import Path
 
-from spark_eval import tasks
-from spark_eval.domain import Attempt
+from maxbrrr import tasks
+from maxbrrr.domain import Attempt
 
 
 def test_rejections_do_not_open_untrusted_entries(tmp_path, monkeypatch):
@@ -65,9 +65,9 @@ def test_extra_file_is_distinguishable_from_protected_edit(tmp_path):
 async def test_extra_artifact_blocks_grade_and_survives_roundtrip(tmp_path, monkeypatch):
     import shutil
 
-    from spark_eval import pi
-    from spark_eval.config import Profile
-    from spark_eval.domain import Run
+    from maxbrrr import pi
+    from maxbrrr.config import Profile
+    from maxbrrr.domain import Run
 
     case = "bash-manifest-fix"
     fixture = Path("fixtures/repairs") / case

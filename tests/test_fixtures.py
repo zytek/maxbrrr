@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import _grader, go_timing, verification
+from maxbrrr import _grader, go_timing, verification
 
 REPAIRS = Path(__file__).parents[1] / "fixtures" / "repairs"
 

@@ -4,7 +4,7 @@ Keep original fixtures and scores when revising a prompt. Give each variant a ne
 
 ## What worked locally
 
-**Show the entire response for every branch.** A prompt that showed a full clean review but only a finding for a defective review encouraged bare findings. After giving both complete response shapes, the four-agent queue passed 69/72 on VeloEngine (previously 54/72) and 70/72 on Infernix (previously 67/72). The queue contains 24 attempts at the same Python review per deployment across all three efforts. A gain on one repeated fixture does not establish a general reasoning gain. The [overnight notes](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-overnight-2026-12-25.md) describe the isolated intervention.
+**Show the entire response for every branch.** A prompt that showed a full clean review but only a finding for a defective review encouraged bare findings. After giving both complete response shapes, the four-agent queue passed 69/72 on VeloEngine (previously 54/72) and 70/72 on Infernix (previously 67/72). The queue contains 24 attempts at the same Python review per deployment across all three efforts. A gain on one repeated fixture does not establish a general reasoning gain. The overnight notes describe the isolated intervention.
 
 Example for a new review harness, adapted to the requested schema.
 
@@ -47,4 +47,4 @@ On the first two seeds the complete JSON variant had 23/32 full passes versus 22
 
 Keep the context ceiling high and start with the request, relevant paths and the command that verifies the result. Add a specific module or log excerpt when needed. For example, “Start with config.ts and the failing test output below. Read other files if needed. Edit only config.ts. Run the existing tests and report what changed.” This is a suggested workflow. We measured the cost of large extra inputs, not this exact wording.
 
-In the [120K trials](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-day-results-2026-12-25.md#can-a-larger-time-budget-recover-120k-jobs), the first tool call alone sometimes took several minutes. At four VeloEngine clients, six attempts reached no tool before the 300-second deadline. Check first-tool latency, active clients and cache reuse before rewriting instructions to address timeouts. Reducing concurrency or increasing the timeout helped here. Neither fixed every failure.
+In the 120K trials, the first tool call alone sometimes took several minutes. At four VeloEngine clients, six attempts reached no tool before the 300-second deadline. Check first-tool latency, active clients and cache reuse before rewriting instructions to address timeouts. Reducing concurrency or increasing the timeout helped here. Neither fixed every failure.

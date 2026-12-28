@@ -89,7 +89,7 @@ def load_profile(
 
 
 def client(timeout: float) -> httpx.AsyncClient:
-    key = os.environ.get("SPARK_EVAL_API_KEY")
+    key = os.environ.get("MAXBRRR_API_KEY")
     return httpx.AsyncClient(
         timeout=timeout,
         transport=transport(),

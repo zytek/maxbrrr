@@ -7,8 +7,8 @@ import httpcore
 import httpx
 import pytest
 
-from spark_eval.stream import stream
-from spark_eval.transport import transport
+from maxbrrr.stream import stream
+from maxbrrr.transport import transport
 
 DONE = b"data: [DONE]\n\n"
 URL = "http://example.test/v1/chat/completions"
@@ -26,7 +26,7 @@ def delta(finish=None, usage=None, **fields):
 @pytest.fixture
 def replay(monkeypatch):
     now = 0.0
-    monkeypatch.setattr("spark_eval.stream.perf_counter", lambda: now)
+    monkeypatch.setattr("maxbrrr.stream.perf_counter", lambda: now)
 
     async def run(*reads, status=200, timed=True):
         class Body(httpx.AsyncByteStream):
@@ -285,8 +285,8 @@ async def test_raw_http_chunks(monkeypatch, paced, scheme):
             now += 0.000001
         return now
 
-    monkeypatch.setattr("spark_eval.transport.perf_counter", advance_read)
-    monkeypatch.setattr("spark_eval.stream.perf_counter", parse_clock)
+    monkeypatch.setattr("maxbrrr.transport.perf_counter", advance_read)
+    monkeypatch.setattr("maxbrrr.stream.perf_counter", parse_clock)
     async with httpx.AsyncClient(transport=transport(httpcore.AsyncMockBackend(reads))) as client:
         result = await stream(client, URL.replace("http:", scheme + ":"), PAYLOAD)
 

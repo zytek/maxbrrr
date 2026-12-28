@@ -23,7 +23,7 @@ CASES = ("repo-py-go-events", "repo-go-match", "repo-py-firmware", "repo-go-trim
 VERSION = "repository-v1"
 
 
-def spark_archive() -> bytes:
+def snapshot_archive() -> bytes:
     return subprocess.check_output(
         [
             "git",
@@ -40,9 +40,9 @@ def spark_archive() -> bytes:
     )
 
 
-def spark_files() -> dict[str, bytes]:
+def snapshot_files() -> dict[str, bytes]:
     cached = PROJECT / ARCHIVE
-    data = cached.read_bytes() if cached.is_file() else spark_archive()
+    data = cached.read_bytes() if cached.is_file() else snapshot_archive()
     files = {}
     with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as archive:
         for item in archive:
@@ -54,7 +54,16 @@ def spark_files() -> dict[str, bytes]:
     # Check every name and byte before materializing any path.
     if digest({name: hashlib.sha256(value).hexdigest() for name, value in files.items()}) != SOURCE:
         raise ValueError("Source snapshot changed")
-    return files
+    # This Git revision predates the rename. Verify the original manifest first,
+    # then present a consistent package and command to both agents and graders.
+    return {
+        name.replace("src/spark_eval/", "src/maxbrrr/"): data.replace(b"spark_eval", b"maxbrrr")
+        .replace(b"SPARK_EVAL", b"MAXBRRR")
+        .replace(b"spark-eval recheck", b"brrr recheck")
+        .replace(b'["spark-eval",', b'["brrr",')
+        .replace(b"spark-eval", b"maxbrrr")
+        for name, data in files.items()
+    }
 
 
 def spec(case: str):
@@ -70,7 +79,7 @@ def plan(case: str) -> Attempt:
     if case.startswith("repo-go-"):
         module.verify(PROJECT / "fixtures/repositories/goawk")
     else:
-        spark_files()
+        snapshot_files()
     fixture = digest(
         [VERSION, case, SOURCE, Path(__file__).read_text(), Path(module.__file__).read_text()]
     )
@@ -82,7 +91,7 @@ def stage(case: str, work: Path) -> str:
         shutil.copytree(PROJECT / "fixtures/repositories/goawk", work)
     else:
         work.mkdir()
-        for name, value in spark_files().items():
+        for name, value in snapshot_files().items():
             file = work / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(value)

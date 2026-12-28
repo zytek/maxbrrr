@@ -3,9 +3,9 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import history, inventory
-from spark_eval.cli import app
-from spark_eval.domain import Run
+from maxbrrr import history, inventory
+from maxbrrr.cli import app
+from maxbrrr.domain import Run
 
 
 def test_inventory(monkeypatch, tmp_path):

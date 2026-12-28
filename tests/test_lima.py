@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import history, replay, runner
-from spark_eval.domain import Attempt, Run, digest, identifier, utc
+from maxbrrr import history, replay, runner
+from maxbrrr.domain import Attempt, Run, digest, identifier, utc
 
 
 @pytest.mark.parametrize(
@@ -23,13 +23,13 @@ def test_stage_only_code_and_fixtures(tmp_path: Path):
         "uv.lock",
         "pyproject.toml",
         ".local/private",
-        "src/spark_eval/test.py",
+        "src/maxbrrr/test.py",
         "profiles/production.toml",
     ):
         file = tmp_path / name
         file.parent.mkdir(exist_ok=True, parents=True)
         file.write_text("test")
-    assert set(runner.filemap(tmp_path)) == {"uv.lock", "pyproject.toml", "src/spark_eval/test.py"}
+    assert set(runner.filemap(tmp_path)) == {"uv.lock", "pyproject.toml", "src/maxbrrr/test.py"}
     (tmp_path / "fixtures").symlink_to(tmp_path / ".local")
     with pytest.raises(ValueError):
         runner.filemap(tmp_path)

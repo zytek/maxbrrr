@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from spark_eval import harness, pi
+from maxbrrr import harness, pi
 
 
 def _request(*calls):

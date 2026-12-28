@@ -6,9 +6,9 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import campaign, config, history, reliability, repeats
-from spark_eval.cli import app
-from spark_eval.domain import Attempt, Run, digest
+from maxbrrr import campaign, config, history, reliability, repeats
+from maxbrrr.cli import app
+from maxbrrr.domain import Attempt, Run, digest
 
 
 def sample(key, side="A", i=1):

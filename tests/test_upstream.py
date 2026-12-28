@@ -8,9 +8,9 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import config, upstream
-from spark_eval.cli import app
-from spark_eval.domain import Attempt, Run
+from maxbrrr import config, upstream
+from maxbrrr.cli import app
+from maxbrrr.domain import Attempt, Run
 
 
 def invoke(root, *args):

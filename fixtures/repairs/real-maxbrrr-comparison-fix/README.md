@@ -1,11 +1,11 @@
-# Pinned spark-eval speed comparison repair
+# Pinned maxbrrr speed comparison repair
 
 This is a manual extraction from this repository for confirmation runs.
 The starting revision is `7b914ff997d3f0cfbd8ffd87ae4077e560c9db4b`.
 The reference repair and regression test come from
 `449bb3799163aadf2a887159a63124ac69ec7046`.
 
-Both versions use `fmt` and the per-pair loop in `src/spark_eval/history.py`.
+Both versions use `fmt` and the per-pair loop in the historical `history.py` module.
 The reference also uses that revision's `pair_issues`. This extraction
 accepts already matched speed-v1 pairs, removes run metadata, headings and
 protocol guards, substitutes a small dataclass for the validated attempt

@@ -85,7 +85,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             context=ctx,
             reasoning=p.reasoning,
             timeout=timeout,
-            api_key=os.getenv("SPARK_EVAL_API_KEY"),
+            api_key=os.getenv("MAXBRRR_API_KEY"),
             sampling=dict(p.sampling),
             persist=True,
             compact_at=threshold if type(threshold) is int else None,

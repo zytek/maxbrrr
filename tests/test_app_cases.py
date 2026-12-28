@@ -5,7 +5,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from spark_eval import app_cases
+from maxbrrr import app_cases
 
 
 class _Document(HTMLParser):

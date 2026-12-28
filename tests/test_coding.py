@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import coding, history, replay, sessions, tasks
-from spark_eval.domain import Run, digest, utc
+from maxbrrr import coding, history, replay, sessions, tasks
+from maxbrrr.domain import Run, digest, utc
 
 ROOT = Path(__file__).parents[1]
 
@@ -184,7 +184,7 @@ def test_journey_cost_charges_one_complete_sequence(tmp_path):
 
 
 def test_late_service_incident_blocks_promotion(tmp_path, monkeypatch):
-    from spark_eval import sidecar
+    from maxbrrr import sidecar
 
     runs = campaign(tmp_path, "a")
     key = propose(tmp_path, runs)
@@ -270,7 +270,7 @@ def test_pilot_checks_actual_jobs_and_launch(tmp_path):
 
 
 def test_efficiency_withholds_ratios_when_a_review_is_pending(tmp_path):
-    from spark_eval import efficiency
+    from maxbrrr import efficiency
 
     a = make(tmp_path, "a", 1, "screen")
     for job in a.attempts:

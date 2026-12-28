@@ -23,7 +23,7 @@ from .domain import Label, Record, Run, digest, identifier
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 PROJECT = Path(__file__).resolve().parents[2]
 OPS = PROJECT / "ops/lima"
-VM = "spark-eval"
+VM = "maxbrrr"
 LIMIT = 128 * 1024**2
 
 
@@ -116,7 +116,7 @@ def remote(script, *args, data=b"", timeout=60):
 def filemap(project: Path, *, qualification=False):
     """No checkout history, private inputs, dependencies or controller settings."""
     files = {}
-    for folder in ("src/spark_eval", "fixtures", "ops/lima", *(["tests"] if qualification else [])):
+    for folder in ("src/maxbrrr", "fixtures", "ops/lima", *(["tests"] if qualification else [])):
         if (project / folder).resolve() != project.resolve() / folder:
             raise ValueError("linked staging root")
         for path in sorted((project / folder).rglob("*")):
@@ -193,7 +193,7 @@ def state(root, id):
     return (
         ssh(
             f"cd jobs/{id} || exit 1; "
-            f"if systemctl --user is-active --quiet spark-{id}.service; then cat state; "
+            f"if systemctl --user is-active --quiet maxbrrr-{id}.service; then cat state; "
             'else case "$(cat state)" in "exit "*) cat state;; *) echo lost;; esac; fi'
         )
         .decode()
@@ -306,7 +306,7 @@ def collect_job(root, id):
     job = Job.model_validate_json((path / "job.json").read_bytes())
     if job.id != id:
         raise ValueError
-    raw = ssh(f"cd jobs/{id} && .venv/bin/python -m spark_eval.guest collect", timeout=240)
+    raw = ssh(f"cd jobs/{id} && .venv/bin/python -m maxbrrr.guest collect", timeout=240)
     prior = path / "allocated"
     allocated = history.valid_id(json.loads(raw)["id"])
     if prior.exists() and prior.read_text() != allocated:
@@ -322,7 +322,7 @@ def collect_job(root, id):
 def prepare_job(
     root: Path, profile: str, target: str, *, suite=None, server_spec=None, evidence=None, **kwargs
 ):
-    if os.getenv("SPARK_EVAL_API_KEY"):
+    if os.getenv("MAXBRRR_API_KEY"):
         raise ValueError("LAN targets must not use a controller credential")
     path = root / ".local/targets.toml"
     endpoint = Target.model_validate(tomllib.loads(path.read_text())[history.valid_id(target)])
@@ -343,7 +343,7 @@ def prepare_job(
     ):
         from . import repository
 
-        files[repository.ARCHIVE] = repository.spark_archive()
+        files[repository.ARCHIVE] = repository.snapshot_archive()
     files[f"profiles/{profile}.toml"] = regular(root / f"profiles/{profile}.toml")
     if p.review:
         research.read(root, p)
@@ -416,9 +416,9 @@ def execute_job(root: Path, job: Job, prefix: str, *, stop=None):
     suite = job.suite
     ssh(
         prefix
-        + f"echo staged >state && systemd-run --user --quiet --collect --unit=spark-{job.id} "
+        + f"echo staged >state && systemd-run --user --quiet --collect --unit=maxbrrr-{job.id} "
         '--property=RuntimeMaxSec=172800 --working-directory="$PWD" '
-        '"$PWD/.venv/bin/python" -m spark_eval.guest run'
+        '"$PWD/.venv/bin/python" -m maxbrrr.guest run'
     )
     while True:
         if suite and not (dest / "allocated").exists():
@@ -471,7 +471,7 @@ def collect(ctx: typer.Context, id: str):
 @app.command()
 def cancel(ctx: typer.Context, id: str):
     if state(ctx.obj, id) in ("staged", "running"):
-        ssh(f"systemctl --user kill --kill-whom=main --signal=INT spark-{id}.service")
+        ssh(f"systemctl --user kill --kill-whom=main --signal=INT maxbrrr-{id}.service")
 
 
 def qualification(prefix: str, width: int, *, quick: bool):

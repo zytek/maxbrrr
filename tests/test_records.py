@@ -5,9 +5,9 @@ import time
 import httpx
 import pytest
 
-from spark_eval import config, history, tasks, workloads
-from spark_eval.domain import Attempt, Run, digest
-from spark_eval.stream import Response
+from maxbrrr import config, history, tasks, workloads
+from maxbrrr.domain import Attempt, Run, digest
+from maxbrrr.stream import Response
 
 
 def candidate():
@@ -375,7 +375,7 @@ async def test_real_runtime_shapes(engine):
 
 
 def test_pi_budget_losses_and_infrastructure():
-    from spark_eval.pi import record_error
+    from maxbrrr.pi import record_error
 
     a, b = candidate(), candidate()
     for r in (a, b):

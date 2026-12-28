@@ -13,7 +13,7 @@ The six tasks test whether a model can turn a precise product brief into a worki
 
 ## Reading failures
 
-Read the ordered checks from the first failure onward. A `control_` check verifies baseline UI or reset behavior. A `challenge_` check exercises a specific requirement. All 42 task checks have short descriptions in `src/spark_eval/app_cases.py`. Each page keeps state between checks, so a failed move can explain several later failures. Count passing tasks when comparing models. Use individual failures to diagnose them.
+Read the ordered checks from the first failure onward. A `control_` check verifies baseline UI or reset behavior. A `challenge_` check exercises a specific requirement. All 42 task checks have short descriptions in `src/maxbrrr/app_cases.py`. Each page keeps state between checks, so a failed move can explain several later failures. Count passing tasks when comparing models. Use individual failures to diagnose them.
 
 The browser also checks for console errors, external requests and unexpected frames. Inspect the private before and after screenshots for context. The last check can return the page to its initial state, so identical screenshots do not prove that interactions failed. A renderer error or missing browser evidence leaves behavior unverified.
 
@@ -30,9 +30,9 @@ Keep generated pages, logs and screenshots private. Only run generated pages thr
 On the Mac, first complete [guest setup](guest.md). Provision Chromium separately as the unprivileged benchmark login. The installer targets the project's Debian 13 ARM64 guest and checks each downloaded package against `ops/lima/browser.lock` before extraction. It leaves installed system packages unchanged. Keep a private cache of the locked Debian packages to support offline rebuilds. If a pinned version disappears, use a verified cache or review a new lock and recalibrate.
 
 ```sh
-cfg="$HOME/.lima/spark-eval/ssh.config"
+cfg="$HOME/.lima/maxbrrr/ssh.config"
 git archive HEAD -- ops/lima/browser.sh ops/lima/browser.lock |
-  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-spark-eval '
+  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-maxbrrr '
     set -e
     cd "$(mktemp -d)"
     tar -xf -

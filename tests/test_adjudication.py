@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import analysis_tasks, history, tasks
-from spark_eval.cli import app
-from spark_eval.domain import Run
+from maxbrrr import analysis_tasks, history, tasks
+from maxbrrr.cli import app
+from maxbrrr.domain import Run
 
 ROOT = Path(__file__).parents[1]
 RID = "secret-setup-run"
@@ -121,7 +121,7 @@ def test_changed_evidence(tmp_path, change):
 
 
 def test_pending_witness_is_reviewable(tmp_path):
-    from spark_eval.adjudication import _candidate
+    from maxbrrr.adjudication import _candidate
 
     setup_case(tmp_path, "go-snapshots-review")
     a = history.read(tmp_path, RID).attempts[0]

@@ -29,5 +29,5 @@ if __name__ == "__main__":
     status = pytest.main(
         ["-q", "--tb=short", "-p", "no:cacheprovider", "--", *sys.argv[1:]], plugins=[results]
     )
-    print("SPARK_TESTS=" + json.dumps(results.events))
+    print("MAXBRRR_TESTS=" + json.dumps(results.events))
     sys.exit(status)

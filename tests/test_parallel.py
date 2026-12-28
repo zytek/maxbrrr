@@ -5,9 +5,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from spark_eval import history, intervals, parallel
-from spark_eval.config import Profile
-from spark_eval.domain import Attempt, Run
+from maxbrrr import history, intervals, parallel
+from maxbrrr.config import Profile
+from maxbrrr.domain import Attempt, Run
 
 
 def campaign(suite, width):
@@ -136,7 +136,7 @@ async def test_invalid_load_excludes_generic_timing(tmp_path):
 
 
 def test_mixed_queue_keeps_identical_work_across_widths():
-    from spark_eval import tasks
+    from maxbrrr import tasks
 
     queues = [campaign("mixed-agent", width).attempts for width in (1, 2, 4)]
     assert queues[0] == queues[1] == queues[2]

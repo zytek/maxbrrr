@@ -4,9 +4,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import gallery, guest, history
-from spark_eval.cli import app
-from spark_eval.domain import Attempt, Run, digest
+from maxbrrr import gallery, guest, history
+from maxbrrr.cli import app
+from maxbrrr.domain import Attempt, Run, digest
 
 
 def example():

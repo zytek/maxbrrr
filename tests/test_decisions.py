@@ -5,10 +5,10 @@ import json
 import httpx
 import pytest
 
-from spark_eval import decisions, history, replay
-from spark_eval.config import Profile
-from spark_eval.domain import Run
-from spark_eval.stream import Response
+from maxbrrr import decisions, history, replay
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
+from maxbrrr.stream import Response
 
 
 def call(name, args):

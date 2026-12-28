@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from spark_eval import _pi_child, pi, sandbox
+from maxbrrr import _pi_child, pi, sandbox
 
 
 @pytest.mark.parametrize(
@@ -18,20 +18,20 @@ from spark_eval import _pi_child, pi, sandbox
 async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limited):
     if limited:
         monkeypatch.setattr(pi, "_MAX_REQUESTS", 1)
-    monkeypatch.setenv("SPARK_EVAL_API_KEY", "synthetic-credential")
+    monkeypatch.setenv("MAXBRRR_API_KEY", "synthetic-credential")
     monkeypatch.setenv("PI_CODING_AGENT_DIR", "/private/unrelated")
     (tmp_path / "AGENTS.md").write_text("unrelated-project-instructions")
     requests = []
     headers = []
     hashes = []
     command = """
-        test -z "$SPARK_EVAL_API_KEY" && test ! -e /grader && test ! -e /home &&
+        test -z "$MAXBRRR_API_KEY" && test ! -e /grader && test ! -e /home &&
         test "$PWD" = /work && echo works > edited && echo private-tool-output
     """
 
     if reasoning == "low":
         command = (
-            "test ! -e /deps/spark_eval && test ! -e /deps/spark_eval.pth && test ! -e /deps/maxbrrr.pth && "
+            "test ! -e /deps/maxbrrr && test ! -e /deps/maxbrrr.pth && "
             "python3 -c 'import pytest, pydantic, httpx' && " + command
         )
     else:

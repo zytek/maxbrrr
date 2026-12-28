@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import sandbox
-from spark_eval.analysis_tasks import score
+from maxbrrr import sandbox
+from maxbrrr.analysis_tasks import score
 
 ROOT = Path(__file__).parents[1] / "fixtures" / "analysis"
 TASKS = sorted(ROOT.glob("*"))

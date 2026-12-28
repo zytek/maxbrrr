@@ -1,4 +1,4 @@
-"""Behavioral probes for the pinned spark-eval source tree. No candidate imports here."""
+"""Behavioral probes for the pinned maxbrrr source tree. No candidate imports here."""
 
 import json
 from pathlib import Path
@@ -43,16 +43,16 @@ under tests/. Leave existing tests and the reproduction unchanged.""",
 _INVENTORY = """import json, sys, types
 from pathlib import Path
 sys.path.insert(0, "src")
-domain = types.ModuleType("spark_eval.domain")
+domain = types.ModuleType("maxbrrr.domain")
 domain.Value = str | int | float | bool | None
 domain.digest = lambda data: "example"
 domain.utc = lambda: "2026-01-01T00:00:00Z"
-sys.modules["spark_eval.domain"] = domain
-from spark_eval import firmware, inventory
+sys.modules["maxbrrr.domain"] = domain
+from maxbrrr import firmware, inventory
 """
 _GO = """import json, sys
 sys.path.insert(0, "src")
-from spark_eval.go_timing import regression_result
+from maxbrrr.go_timing import regression_result
 """
 
 _START = {"Action": "run", "Test": "TestRegression", "Time": "2026-12-01T10:00:00Z"}
@@ -87,8 +87,8 @@ print({k:v for k,v in result.items() if v is not None})
 
 def allowed(case: str, path: str) -> bool:
     names = {
-        _EVENTS: {"src/spark_eval/go_timing.py"},
-        _FIRMWARE: {"src/spark_eval/firmware.py", "src/spark_eval/inventory.py"},
+        _EVENTS: {"src/maxbrrr/go_timing.py"},
+        _FIRMWARE: {"src/maxbrrr/firmware.py", "src/maxbrrr/inventory.py"},
     }
     return path in names[case] or (
         Path(path).parent == Path("tests") and Path(path).match("test_*.py")
@@ -104,7 +104,7 @@ def _replace(path: Path, before: str, after: str):
 
 def solve(case: str, work: Path) -> None:
     """Materialize an offline calibration solution only inside a disposable copy."""
-    root = work / "src/spark_eval"
+    root = work / "src/maxbrrr"
     if case == _EVENTS:
         target = root / "go_timing.py"
         _replace(

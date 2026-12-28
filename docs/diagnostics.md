@@ -7,7 +7,7 @@ Use these checks between an engine speed test and a Pi run. They measure whether
 Start with the separately operated Qwen4 endpoint. The December launcher at vllm revision `a3a596d` used Marlin, 8 GiB FP8 KV, disk-backed Engram, disabled FlashInfer autotuning, a 262,144-token ceiling, four slots, and native MTP depth 3 with shared indexing and Triton draft MoE. Check those settings against the running service. Client profiles cannot set or verify them. Use [operator evidence](operations.md) where available.
 
 ```bash
-cd ~/git/local/maxbrrr
+cd ~/git/zytek/maxbrrr
 uv run brrr inspect -p vllm-qwen4-dec
 uv run brrr run single-coding -p vllm-qwen4-dec --telemetry
 uv run brrr run single-repair-quick -p vllm-qwen4-dec --telemetry
@@ -80,8 +80,6 @@ uv run brrr regrade all
 Import reads compact December JSON and matches JSONL groups against the full ordered metadata, including warmup and summaries. No launcher or source script runs. Original IDs derive from the report stem and digest. Reimport can restore missing private bodies when a hash was originally recorded. A group missing during the first import stays unlinked in that record. For a corrected source create an isolated import using a different `--root`. Never overwrite the historical record.
 
 Answer bytes stay under ignored `.local/answers/RUN_ID/`. Regrading verifies SHA-256, uses the installed fixture checks and creates a new run with a parent link. Missing or changed bodies are unresolved. Use original IDs for additional regrades. Batch mode processes all December originals. Import and regrade timestamps refer to processing. Original campaign wall times are unavailable. Original request durations are preserved. Legacy decode values remain estimates. Archived and new protocols cannot promote a raw-speed reference.
-
-The [regraded archive](https://github.com/zytek/maxbrrr-results/blob/main/reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 configurations and 240 scored attempts. Three missing closing fences account for every changed verdict. [Qwen4 high](https://github.com/zytek/maxbrrr-results/blob/main/reports/20261223T193958Z-11f02c8a2f0e.md) passed 10 of 11 coding and repair checks. All eleven answers used Markdown. Its long window solution lost the earliest tie. The nine tasks also passed by RadixArk medium took 138.43 versus 217.41 seconds. Output budgets, sampling and speculation differed, and one path task contributed much of the difference. Use this evidence to prioritize experiments.
 
 ## Live comparison order
 

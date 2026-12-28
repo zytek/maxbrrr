@@ -2,8 +2,8 @@
 
 import pytest
 
-from spark_eval import grading
-from spark_eval.extra_repairs import EXTRA
+from maxbrrr import grading
+from maxbrrr.extra_repairs import EXTRA
 
 REFERENCE = {
     "retry": """

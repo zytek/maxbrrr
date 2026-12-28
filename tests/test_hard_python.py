@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import repo_hard_python as jobs
-from spark_eval import repo_python, repository
+from maxbrrr import repo_hard_python as jobs
+from maxbrrr import repo_python, repository
 
 
 @pytest.mark.parametrize("case", jobs.CASES)
 def test_pinned_issue_and_partial_solution(case, tmp_path):
     root = tmp_path / "source"
-    original = repository.spark_files()
+    original = repository.snapshot_files()
     for path, data in original.items():
         target = root / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -25,7 +25,7 @@ def test_pinned_issue_and_partial_solution(case, tmp_path):
     modified = {key: data for key, data in repository.tree(root).items() if data != original[key]}
     assert modified
     for name, source in modified.items():
-        assert name.startswith("src/spark_eval/") and jobs.allowed(case, name)
+        assert name.startswith("src/maxbrrr/") and jobs.allowed(case, name)
         ast.parse(source)
     path, old, partial, check = jobs.MUTATIONS[case]
     solution = modified[path].decode()
@@ -41,7 +41,7 @@ def test_pinned_issue_and_partial_solution(case, tmp_path):
     assert any(isinstance(node, ast.Assert) for node in ast.walk(parsed))
     assert not jobs.allowed(case, "tests/nested/test_signal.py")
     assert not jobs.allowed(case, "tests/conftest.py")
-    assert not jobs.allowed(case, "src/spark_eval/__init__.py")
+    assert not jobs.allowed(case, "src/maxbrrr/__init__.py")
 
 
 @pytest.mark.parametrize("case", jobs.CASES)

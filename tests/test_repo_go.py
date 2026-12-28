@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import repo_go
+from maxbrrr import repo_go
 
 GOAWK = Path(__file__).parents[1] / "fixtures/repositories/goawk"
 

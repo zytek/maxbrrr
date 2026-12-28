@@ -9,13 +9,13 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from spark_eval import cli, config, history, paired, replay, runner, workloads
-from spark_eval.domain import Run, digest, identifier, utc
+from maxbrrr import cli, config, history, paired, replay, runner, workloads
+from maxbrrr.domain import Run, digest, identifier, utc
 
 
 @pytest.fixture
 def lab(tmp_path, monkeypatch):
-    monkeypatch.delenv("SPARK_EVAL_API_KEY", raising=False)
+    monkeypatch.delenv("MAXBRRR_API_KEY", raising=False)
     profiles = tmp_path / "profiles"
     profiles.mkdir()
     dest = tmp_path / ".local/targets.toml"
@@ -190,7 +190,7 @@ def test_preflight_guards(lab, tmp_path, monkeypatch):
     assert invoke("--suite", "speed").exit_code == 2
     assert invoke("--suite", "context-curve", "--smoke").exit_code == 2
     with monkeypatch.context() as m:
-        m.setenv("SPARK_EVAL_API_KEY", "private")
+        m.setenv("MAXBRRR_API_KEY", "private")
         assert invoke(*FRESH).exit_code == 2
     path = tmp_path / ".local/targets.toml"
     path.write_text(path.read_text().replace("10.2", "10.1"))

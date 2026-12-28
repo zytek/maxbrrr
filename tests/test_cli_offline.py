@@ -12,11 +12,11 @@ from threading import Event, Thread
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval.cli import app
+from maxbrrr.cli import app
 
 PRIVATE = "/home/private/synthetic/path"
 SECRET = "sk-synthetic-test-key"
-ENV = {"SPARK_EVAL_API_KEY": SECRET, "NO_COLOR": "1", "COLUMNS": "160"}
+ENV = {"MAXBRRR_API_KEY": SECRET, "NO_COLOR": "1", "COLUMNS": "160"}
 DONE = b"data: [DONE]\n\n"
 
 
@@ -392,7 +392,7 @@ def test_review_diagnostic_runs_are_separate(tmp_path, peer, monkeypatch):
     from pathlib import Path
     from shutil import copytree
 
-    from spark_eval import pi, tasks
+    from maxbrrr import pi, tasks
 
     name = "go-leases-clean"
     src = Path(__file__).parents[1] / "fixtures" / "analysis" / name
@@ -464,7 +464,7 @@ def test_seed_options_rejected_before_connection(tmp_path, peer):
 
 
 def test_application_browser_required_before_generation(peer, tmp_path, monkeypatch):
-    from spark_eval import application
+    from maxbrrr import application
 
     monkeypatch.setattr(application, "BUNDLE", tmp_path / "absent")
     for suite in ("application", "application-single"):
@@ -473,7 +473,7 @@ def test_application_browser_required_before_generation(peer, tmp_path, monkeypa
 
 
 def test_single_application_suite_runs_offline(peer, tmp_path):
-    from spark_eval import app_cases, application
+    from maxbrrr import app_cases, application
 
     if not application.ready():
         pytest.skip("requires pinned optional Lima Chromium")

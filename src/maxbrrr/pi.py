@@ -603,7 +603,7 @@ async def run_pi(
         "python3", "-I", "/child.py", "/usr/bin/pi", "--print", "--mode", "json",
         "--offline", *session, "--no-extensions", "--no-skills",
         "--no-prompt-templates", "--no-context-files", "--no-mcp", "--no-themes",
-        "--no-approve", "--agent-dir", "/tmp/agent", "--provider", "spark",
+        "--no-approve", "--agent-dir", "/tmp/agent", "--provider", "maxbrrr",
         "--model", "controlled", "--tools", ",".join(_TOOLS), "--thinking", reasoning,
     ]
     # fmt: on

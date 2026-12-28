@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import app_cases, application, sandbox, single, tasks
+from maxbrrr import app_cases, application, sandbox, single, tasks
 
 
 @pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
@@ -78,8 +78,8 @@ async def test_one_shot_with_simulated_endpoint_and_replay(tmp_path):
 
     import httpx
 
-    from spark_eval import config, gallery, history, replay
-    from spark_eval.domain import Run
+    from maxbrrr import config, gallery, history, replay
+    from maxbrrr.domain import Run
 
     requests = []
 
@@ -146,8 +146,8 @@ async def test_real_pi_application_with_loopback(tmp_path):
     import asyncio
     import json
 
-    from spark_eval import config, gallery
-    from spark_eval.domain import Run
+    from maxbrrr import config, gallery
+    from maxbrrr.domain import Run
 
     case = app_cases.LEDGER
     requests = []

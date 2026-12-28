@@ -23,7 +23,7 @@ Use a fresh Pi session per job, stock tools, low requested effort, 300 s per age
 
 ## Sources and review
 
-The Python snapshot includes 90 Python source and test files from commit `07673bc489cb00bf3a491d627e4cd1e4046cb9c8`. A digest covers paths and contents before extraction. No Git history, live controller files or credentials enter the candidate sandbox. A small public `reproduce.py` exercises the affected code using standard-library Python. The firmware task supplies stand-ins for the unavailable domain dependency. Its probes exercise the real inventory functions with synthetic device input. This measures a constrained integration surface within the repository.
+The Python snapshot includes 90 Python source and test files from commit `07673bc489cb00bf3a491d627e4cd1e4046cb9c8`. The loader verifies the digest over paths and contents before updating names for maxbrrr. No Git history, live controller files or credentials enter the candidate sandbox. A small public `reproduce.py` exercises the affected code using standard-library Python. The firmware task supplies stand-ins for the unavailable domain dependency. Its probes exercise the real inventory functions with synthetic device input. This measures a constrained integration surface within the repository.
 
 [GoAWK v1.34.0](../fixtures/repositories/goawk/UPSTREAM.md) is a 41-file vendored source snapshot with its upstream notices and a subset of upstream tests. The release handles Unicode correctly. We deliberately remove one branch to seed that regression. The header feature starts on the intact release. The app requires no external Go modules. The verifier uses the installed local toolchain with the module proxy disabled and explicit vendor mode. File hashes include the module declaration, notices and test sources.
 
@@ -42,7 +42,3 @@ Independent review covered prompt clarity, reachability of acceptance checks, ca
 The pre-freeze Halogen pilot (requested seed 811) passed three jobs. Its event parser accepted whitespace-only package names. We clarified that requirement, added the reverse missing-package case and included the protected Go tests in validation. The pilot used an earlier grader and is excluded from the comparison.
 
 The frozen offline checks accepted all four reference changes, rejected four untouched trees and caught all four partial solutions. The Linux suite passed 547 tests with one optional upstream checkout absent. Both live runs requested seed 907 with matching input bundles. The endpoint may ignore a requested seed.
-
-## Outcome
-
-[Matched results and follow-up](https://github.com/zytek/maxbrrr-results/blob/main/docs/repository-results-2026-12-27.md) cover the four completed jobs per host and the separate audit of agent-written tests. Halogen passed four and Spark passed three. Keep these exploratory results outside baseline promotion.

@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from spark_eval import config, replay, research
-from spark_eval.domain import Run
+from maxbrrr import config, replay, research
+from maxbrrr.domain import Run
 
 ROOT = Path(__file__).parents[1]
 
@@ -102,7 +102,7 @@ async def test_probe_miss_is_retained(monkeypatch):
 
 
 async def test_replay_rejects_reduced_cap(tmp_path):
-    from spark_eval import history
+    from maxbrrr import history
 
     _, p = config.load_profile(ROOT, "flash-low", None, None)
 
@@ -139,7 +139,7 @@ def test_distinct_sweep_prefers_native_effort_including_xhigh():
 def test_default_sweep_dispatches_native_levels_once(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
-    from spark_eval import cli
+    from maxbrrr import cli
 
     for folder in ("profiles", "research"):
         (tmp_path / folder).symlink_to(ROOT / folder)
@@ -157,8 +157,8 @@ def test_default_sweep_dispatches_native_levels_once(tmp_path, monkeypatch):
 
 
 async def test_probe_shapes_keep_values_private_and_do_not_change_scoring(monkeypatch):
-    from spark_eval import workloads
-    from spark_eval.stream import Response
+    from maxbrrr import workloads
+    from maxbrrr.stream import Response
 
     _, p = config.load_profile(ROOT, "flash-low", None, None)
     sent = []

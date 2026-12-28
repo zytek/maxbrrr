@@ -4,7 +4,7 @@ import shutil
 
 import pytest
 
-from spark_eval import hard, repository, tasks
+from maxbrrr import hard, repository, tasks
 
 
 def test_separate_plan(tmp_path):
@@ -79,8 +79,8 @@ def test_failure_report_includes_explanations_without_traces(tmp_path):
 
     from typer.testing import CliRunner
 
-    from spark_eval import cli, history
-    from spark_eval.domain import Attempt, Run
+    from maxbrrr import cli, history
+    from maxbrrr.domain import Attempt, Run
 
     case = hard.CASES[0]
     mod = hard.spec(case)
@@ -123,8 +123,8 @@ def test_failure_report_includes_explanations_without_traces(tmp_path):
 
 
 def test_solo_and_paired_times_stay_separate():
-    from spark_eval import history
-    from spark_eval.domain import Attempt, Run
+    from maxbrrr import history
+    from maxbrrr.domain import Attempt, Run
 
     solo = Run(
         profile="a",
@@ -143,8 +143,8 @@ def test_solo_and_paired_times_stay_separate():
 
 
 async def test_missing_python_tools_do_not_abandon_run(tmp_path, monkeypatch):
-    from spark_eval import config, test_quality
-    from spark_eval.domain import Run
+    from maxbrrr import config, test_quality
+    from maxbrrr.domain import Run
 
     def missing():
         raise RuntimeError("no dependencies")

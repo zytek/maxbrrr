@@ -6,7 +6,7 @@ Run commands from the main checkout. With `uv run brrr --root DIR …` the selec
 
 ## Using a separate data checkout
 
-From `maxbrrr`, clone the private archive once. Reading history and comparing saved runs need no local inputs.
+From `maxbrrr`, clone the private archive once. A new archive starts with no measurements or baselines. Reading history and comparing saved runs need no local inputs.
 
 ```sh
 gh repo clone zytek/maxbrrr-results ../maxbrrr-results
@@ -20,9 +20,9 @@ git archive HEAD profiles research fixtures | tar -xf - -C ../maxbrrr-results
 uv run brrr --root ../maxbrrr-results tasks
 ```
 
-Pass `--root ../maxbrrr-results` before the command for runs, replay, baselines and review. Private files stay under that root's ignored `.local/`. Explicit file arguments are relative to the working directory. Review sanitized changes with `git -C ../maxbrrr-results status --short` and stage only the intended files. The archive's [revision map](https://github.com/zytek/maxbrrr-results/blob/main/revisions.csv) translates the original Git IDs in saved runs. Historical records retain their original identities.
+Pass `--root ../maxbrrr-results` before the command for runs, replay, baselines and review. Private files stay under that root's ignored `.local/`. Explicit file arguments are relative to the working directory. Review sanitized changes with `git -C ../maxbrrr-results status --short` and stage only the intended files.
 
-The distribution is `maxbrrr` and its executable is `brrr`. The Python namespace `spark_eval`, existing `SPARK_EVAL_*` environment variables, Lima VM name and guest installation paths remain compatible with existing setups.
+The Python package and dedicated Lima guest are named `maxbrrr`. Use `brrr` for the CLI and set `MAXBRRR_API_KEY` or `MAXBRRR_PRIVATE_ENDPOINT` only when needed. After upgrading, refresh any shell configuration, install the matching [guest recipe](guest.md) and [browser bundle](application-tasks.md#install-the-optional-browser), and requalify each required width. Run qualification with the same data root you use for measurements.
 
 ## Environment and isolation
 
@@ -48,7 +48,7 @@ Each repair transfers an allowlisted snapshot to a separate verifier. Each candi
 | ninfer-qwen4 | 127.0.0.1:8080/v1 | qwen4-35b-a3b | 131,072 |
 | hibana-qwen4 | 127.0.0.1:30008/v1 | auto, requires one advertised model | 131,072 |
 
-These are intended settings from the local launch plans. Inspect before use, particularly the auto-selected Hibana ID. Override the alias with `--model` or copy the TOML to a new profile for a different build, quantization or context. Keep credentials out of profiles. `SPARK_EVAL_API_KEY` is optional and is sent to the selected endpoint. Use trusted loopback or HTTPS endpoints.
+These are intended settings from the local launch plans. Inspect before use, particularly the auto-selected Hibana ID. Override the alias with `--model` or copy the TOML to a new profile for a different build, quantization or context. Keep credentials out of profiles. `MAXBRRR_API_KEY` is optional and is sent to the selected endpoint. Use trusted loopback or HTTPS endpoints.
 
 ```bash
 uv run brrr inspect --profile ninfer-qwen4
@@ -78,7 +78,7 @@ Use `uv run brrr run SUITE --profile PROFILE`. The time targets in [workloads](w
 | `agent` | Python defect review, Bash investigation and TypeScript repair. |
 | `repairs` | Four original executable repairs, one per language. |
 | `full` | All 16 core cases once. |
-| `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-spark-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
+| `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-maxbrrr-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
 | `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Recovery prompt `ready-v2` explicitly requests READY without punctuation. Earlier runs used an ambiguous period and are kept separate. An invalid reply alone does not establish a service outage. Set `--seconds` to adjust. |
 
 See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
@@ -160,7 +160,7 @@ uv run brrr replay ORIGINAL_RUN_ID -p OTHER_PROFILE
 
 Coordinate each deployment first. Follow the [Lima workflow](benchmark-workflow.md) for target, qualification and launch options. When a reviewed launch is unavailable use `--smoke` for exploratory validation on both sides. Validation runs are excluded from scored repeats and promotion. Always preserve their original status. Replay from the same evaluator revision with the original private bundle. Check fixture digests, frozen inputs and effective budgets before comparing. The four repository jobs stay outside full, confirmation and the historical coding baselines.
 
-For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 07673bc489cb00bf3a491d627e4cd1e4046cb9c8 src/spark_eval tests`. The loader checks a canonical digest of the Python members before materializing any path.
+For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 07673bc489cb00bf3a491d627e4cd1e4046cb9c8 src tests`. The loader checks a canonical digest of the Python members before materializing any path.
 
 ## Hard repository workloads
 

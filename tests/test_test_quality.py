@@ -3,9 +3,9 @@ import shutil
 
 import pytest
 
-from spark_eval import sandbox
-from spark_eval import test_quality as tq
-from spark_eval.domain import Attempt
+from maxbrrr import sandbox
+from maxbrrr import test_quality as tq
+from maxbrrr.domain import Attempt
 
 
 @pytest.mark.slow
@@ -47,9 +47,9 @@ async def test_real_pytest_quality(tmp_path):
 def test_invalid_test_evidence():
     files = {"tests/test_api.py": b""}
     for result in [
-        sandbox.Result(1, b"SPARK_TESTS=[]", b""),
-        sandbox.Result(1, b'SPARK_TESTS=[["other::test_x","assertion"]]', b""),
-        sandbox.Result(1, b"SPARK_TESTS=invalid", b""),
+        sandbox.Result(1, b"MAXBRRR_TESTS=[]", b""),
+        sandbox.Result(1, b'MAXBRRR_TESTS=[["other::test_x","assertion"]]', b""),
+        sandbox.Result(1, b"MAXBRRR_TESTS=invalid", b""),
         sandbox.Result(1, b"", b"", timed_out=True),
         sandbox.Result(1, b"", b"", truncated=True),
     ]:
@@ -97,7 +97,7 @@ async def test_private_events_never_published(tmp_path, monkeypatch):
     async def stub(*args, **kwargs):
         return sandbox.Result(
             0,
-            b'SPARK_TESTS=[["tests/test_demo.py::test_sensitive[private_marker]","pass"]]',
+            b'MAXBRRR_TESTS=[["tests/test_demo.py::test_sensitive[private_marker]","pass"]]',
             b"private_marker",
         )
 

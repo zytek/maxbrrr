@@ -1,6 +1,6 @@
 # Linux runner on Apple Silicon
 
-Use a dedicated Lima VM named `spark-eval`. The [recipe](../ops/lima/runner.yaml)
+Use a dedicated Lima VM named `maxbrrr`. The [recipe](../ops/lima/runner.yaml)
 selects a dated ARM64 Debian 13 cloud image by SHA-512, VZ, 8 vCPUs, 16 GiB RAM
 and a 64 GiB virtual disk. Plain mode disables shared host mounts, automatic
 forwards, SSH agent forwarding and containerd. Keep target keys and model files
@@ -13,8 +13,8 @@ From the checkout on the Mac, with Lima 2.3.1 or later installed, run
 ```sh
 limactl template validate ops/lima/runner.yaml
 limactl list
-limactl create -y --name spark-eval ops/lima/runner.yaml
-limactl start -y spark-eval
+limactl create -y --name maxbrrr ops/lima/runner.yaml
+limactl start -y maxbrrr
 ```
 
 If that name already exists, inspect its original configuration before use.
@@ -29,9 +29,9 @@ persistent user manager for the separate unprivileged `benchmark` login.
 Re-running the same recipe checks the installation. A changed recipe fails.
 
 ```sh
-cfg="$HOME/.lima/spark-eval/ssh.config"
+cfg="$HOME/.lima/maxbrrr/ssh.config"
 COPYFILE_DISABLE=1 tar --no-xattrs -C ops/lima -cf - runner.yaml provision.sh toolchain.lock |
-  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no lima-spark-eval '
+  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no lima-maxbrrr '
     set -e
     d=$(mktemp -d)
     tar -xf - -C "$d"
@@ -49,7 +49,7 @@ you can inspect its report.
 
 ```sh
 git archive HEAD -- src fixtures tests profiles research ops/lima uv.lock pyproject.toml |
-  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-spark-eval '
+  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-maxbrrr '
     set -e
     cd "$(mktemp -d "$HOME/qualification.XXXXXXXX")"
     pwd
@@ -92,8 +92,8 @@ pressure readings and the measured overlap. Save it before rerunning in place.
   only. Qualify target connectivity, launch identity and live throughput
   separately before promoting results.
 
-Check state with `limactl list spark-eval`. After collecting jobs,
-`limactl stop spark-eval` powers down the guest. Resume with
-`limactl start -y spark-eval`. Rebuild deliberately for system and toolchain
+Check state with `limactl list maxbrrr`. After collecting jobs,
+`limactl stop maxbrrr` powers down the guest. Resume with
+`limactl start -y maxbrrr`. Rebuild deliberately for system and toolchain
 updates. Preserve the previous [lock](../ops/lima/toolchain.lock), image and
 evidence for comparison.

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from spark_eval import firmware, history, inventory
-from spark_eval.domain import Run
+from maxbrrr import firmware, history, inventory
+from maxbrrr.domain import Run
 
 
 def test_firmware_roundtrip(tmp_path, monkeypatch):

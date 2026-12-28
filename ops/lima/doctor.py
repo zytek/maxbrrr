@@ -13,7 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from spark_eval import sandbox
+from maxbrrr import sandbox
 
 HERE = Path(__file__).resolve().parent
 GIB = 1024**3
@@ -39,7 +39,7 @@ def identity():
         ),
         "recreate a plain guest without shared mounts",
     )
-    stamp = Path("/var/lib/spark-eval/recipe").read_text()
+    stamp = Path("/var/lib/maxbrrr/recipe").read_text()
     for name in ("provision.sh", "runner.yaml", "toolchain.lock"):
         digest = hashlib.sha256((HERE / name).read_bytes()).hexdigest()
         require(f"{digest}  {name}\n" in stamp, f"guest recipe differs at {name}")
@@ -68,7 +68,7 @@ def identity():
         [
             Path("uv.lock"),
             Path("pyproject.toml"),
-            *Path("src/spark_eval").rglob("*.py"),
+            *Path("src/maxbrrr").rglob("*.py"),
             Path("ops/lima/doctor.py"),
         ]
     ):

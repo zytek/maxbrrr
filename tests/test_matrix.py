@@ -3,9 +3,9 @@
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import history, matrix
-from spark_eval.cli import app
-from spark_eval.domain import Attempt, Run
+from maxbrrr import history, matrix
+from maxbrrr.cli import app
+from maxbrrr.domain import Attempt, Run
 
 
 def row(i=1, **observed):

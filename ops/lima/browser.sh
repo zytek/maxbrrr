@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 [[ $(dpkg --print-architecture) == arm64 && $(id -u) != 0 ]]
 lock="$(realpath "$(dirname "$0")/browser.lock")"
-parent="$HOME/.local/share/spark-eval"
+parent="$HOME/.local/share/maxbrrr"
 mkdir -p "$parent"
 if [[ -f "$parent/browser-v1/.lock" && $(<"$parent/browser-v1/.lock") == "$(sha256sum "$lock" | cut -d' ' -f1)" && -x "$parent/browser-v1/usr/lib/chromium/chromium-headless-shell" ]]; then
     exit 0

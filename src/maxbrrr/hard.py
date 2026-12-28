@@ -42,7 +42,7 @@ def plan(case: str) -> Attempt:
     if module is repo_hard_go:
         repo_go.verify(repository.PROJECT / "fixtures/repositories/goawk")
     else:
-        repository.spark_files()
+        repository.snapshot_files()
     paths = [
         Path(p)
         for p in (
@@ -69,7 +69,7 @@ def stage(case: str, work: Path) -> str:
         repo_go.verify(work)
     else:
         work.mkdir()
-        for name, value in repository.spark_files().items():
+        for name, value in repository.snapshot_files().items():
             file = work / name
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_bytes(value)

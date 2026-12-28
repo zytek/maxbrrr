@@ -2,13 +2,13 @@
 
 See the [current controller workflow](benchmark-workflow.md) for review, evidence, replay and the screen. Run the separate tool checks alongside the four coding cases. Offline mocks do not satisfy any live pilot gate.
 
-Updated 26 December 2026 · [Flash and Qwen4 pilot results](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-26-pilots.md)
+Updated 26 December 2026 · Flash and Qwen4 pilot results
 
 The controller and Lima worker are qualified for one, two and four clients. The live screen isolated the Flash drafter on the existing base build. DFlash2 merits confirmation, but the repeat missed the time threshold and both draws had exact-edit misses. No default changed. The [updated PR recipe](https://github.com/agostino-code/Infernix-dgx-spark-gb10/blob/c8fd474e76417d9e15f94946d2017693d0220f98/recipes/qwen3.8-fastq.toml) now uses eight lanes and NVFP4 KV. The table below describes the earlier revision. Rebuild the deployment matrix before testing the full current branch. The base-to-PR build test and the paired tests on the PR binary remain open.
 
 **First question — can DFlash2 make Flash Next low complete verified Pi jobs faster while retaining four full 262K windows and the reliability of MTP?** Then decide whether to adopt individual changes from [PR #40](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/pull/40), use a complete preset for a narrower workload, or keep the current deployment.
 
-The [December results](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-day-results-2026-12-25.md) recorded 74/80 strict single-agent passes for Flash Next low, 65/80 for medium and 55/80 for Qwen4 low. Flash low used two host-cache sizes across five repeats of 16 tasks. Use these as historical checks. Establish fresh controls on the updated evaluator before judging the PR.
+The December results recorded 74/80 strict single-agent passes for Flash Next low, 65/80 for medium and 55/80 for Qwen4 low. Flash low used two host-cache sizes across five repeats of 16 tasks. Use these as historical checks. Establish fresh controls on the updated evaluator before judging the PR.
 
 ## When to start
 
@@ -55,10 +55,10 @@ Start with A, B and C. For B and C keep the full KV pool, 31-token proposals and
 
 ## Evidence and decision
 
-1. **Preflight each launch.** Coordinate GPU use and start one service externally. Keep the [memory safeguards](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-memory-incidents.md), pressure watcher and sandbox limits active. Check an exact copy, a real tool round trip, effective thinking budget and cache state. Preserve failed starts, guard stops and sandbox OOMs separately. Keep raw logs private.
+1. **Preflight each launch.** Coordinate GPU use and start one service externally. Keep the memory safeguards, pressure watcher and sandbox limits active. Check an exact copy, a real tool round trip, effective thinking budget and cache state. Preserve failed starts, guard stops and sandbox OOMs separately. Keep raw logs private.
 2. **Screen cheaply.** Replay a Go cancellation repair, Bash defect review, clean review, evidence-heavy investigation and exact-value tool call. Inspect any new loss. Record draft acceptance, first useful action, TTFT, wall time through grading, peak memory and reasoning usage. A seed request alone does not guarantee replay.
-3. **Separate speed measurements.** Reproduce the [PR protocol][bench] at temperature zero with 2,048 prompt and 128 generated tokens. Separately repeat the [local speed matrix](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-llama-benchy.csv) with 512/512 tokens at matching depths and client counts. Distinguish per-stream and aggregate throughput. Keep Pi sampling unchanged.
-4. **Exercise capacity.** Check four simultaneous 32K and 120K sessions with fresh and appended turns. Verify actual overlap, reuse, correct retrieval and timeouts. Repeat the [four near-261K retrieval checks](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-windows.csv) only on configurations with enough capacity. A shared 524K pool cannot satisfy that requirement. Label it eligible for shorter workloads only.
+3. **Separate speed measurements.** Reproduce the [PR protocol][bench] at temperature zero with 2,048 prompt and 128 generated tokens. Separately repeat the local speed matrix with 512/512 tokens at matching depths and client counts. Distinguish per-stream and aggregate throughput. Keep Pi sampling unchanged.
+4. **Exercise capacity.** Check four simultaneous 32K and 120K sessions with fresh and appended turns. Verify actual overlap, reuse, correct retrieval and timeouts. Repeat the four near-261K retrieval checks only on configurations with enough capacity. A shared 524K pool cannot satisfy that requirement. Label it eligible for shorter workloads only.
 5. **Confirm finalists.** Pair five full 16-task runs and five four-client queues per side across at least two fresh launches each. Alternate AB/BA order. Use the same frozen inputs and requested seeds 101/202/303/404/505. Report single-agent and queue results separately. Repeat medium independently if low succeeds. Keep diagnostic reruns outside the original totals.
 
 Before scoring, record the minimum worthwhile time saving and maximum acceptable strict-pass loss for each workload. Compare **elapsed time per verified success**, charging failures and counting queue wall time once. Also show paired time on jobs both solved, gains and losses by requirement, critical misses, invalid tool calls, loops and timeouts. Keep repeats grouped by task when estimating uncertainty. If an unacceptable loss remains plausible, report insufficient evidence.

@@ -2,9 +2,9 @@ import asyncio
 import json
 import re
 
-from spark_eval import sessions
-from spark_eval.config import Profile
-from spark_eval.domain import Run
+from maxbrrr import sessions
+from maxbrrr.config import Profile
+from maxbrrr.domain import Run
 
 
 async def test_two_pi_sessions_resume(tmp_path):
@@ -82,7 +82,7 @@ async def test_two_pi_sessions_resume(tmp_path):
 async def test_hidden_reasoning_leak():
     import httpx
 
-    from spark_eval.pi import _validate_response
+    from maxbrrr.pi import _validate_response
 
     def event(value):
         return (
@@ -107,7 +107,7 @@ async def test_hidden_reasoning_leak():
 
 
 def test_padding_and_compaction_evidence():
-    from spark_eval import _pi_child, history, pi, sandbox
+    from maxbrrr import _pi_child, history, pi, sandbox
 
     assert sessions.plan()[2].fixture != sessions.plan(32)[2].fixture
 

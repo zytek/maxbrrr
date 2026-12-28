@@ -5,8 +5,8 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from spark_eval import deployment, history
-from spark_eval.domain import Attempt, Run
+from maxbrrr import deployment, history
+from maxbrrr.domain import Attempt, Run
 
 
 @pytest.fixture

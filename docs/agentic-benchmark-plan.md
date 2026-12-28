@@ -41,8 +41,6 @@ Keep both an engine-specific upgrade baseline and a preferred setup per use case
 
 ## 2. Explain the grades already recorded
 
-The [December report](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-gb10.html) and [fixture breakdown](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-day-results-2026-12-25.md#where-the-single-agent-difference-came-from) are useful acceptance examples. The deeper audit used the original five single-agent runs per setup and private evidence on the Spark. The public CSV alone cannot reproduce every check.
-
 | Infernix setup | Strict / 80 | After correcting only unambiguous line numbers | If also crediting functional Go fixes missing only a valid regression test |
 |---|---:|---:|---:|
 | Qwen4 low | 55 | 61 | 66 |
@@ -53,7 +51,7 @@ The last two columns are **post hoc sensitivity checks**. They illustrate how th
 
 ### 2.1 Preserve evidence before changing any grader
 
-1. Add an offline importer for selected saved runs. Start with the 15 original Infernix `full-v1` runs in the [Pi ledger](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-pi.csv), tags `inqdayal`, `inqdaybl`, `inf256bm`, `inf256bl`, `inf256daym`, `inf256dayl`. Filter on original variant and requested seeds 101/202/303/404/505. Match run IDs to the private `.local/night1/results/` on the Spark. Keep the cache-size changes visible. Verify counts, fixture revisions, IDs and hashes before importing. Do not equate profiles that changed between launches.
+1. Add an offline importer for selected saved runs. Start with the 15 original Infernix `full-v1` runs in the Pi ledger, tags `inqdayal`, `inqdaybl`, `inf256bm`, `inf256bl`, `inf256daym`, `inf256dayl`. Filter on original variant and requested seeds 101/202/303/404/505. Match run IDs to the private `.local/night1/results/` on the Spark. Keep the cache-size changes visible. Verify counts, fixture revisions, IDs and hashes before importing. Do not equate profiles that changed between launches.
 2. Keep the primary record immutable. Derive a versioned breakdown from `Attempt.checks`, metrics, status, error and flags. No answer text is needed for most fields. Produce the report even if the private archive has expired. Label unavailable reasons as unknown. Use anonymous test records in Git.
 3. For optional regrading, verify the recorded answer or patch hash and matching pristine fixture first. Transfer only the required private evidence to a restricted local store. Regrade static answers offline. Run any generated code only through the existing isolated verifier. Save a separate assessment with source ID, attempt key, source digest, grader version and reason. Never alter original times or scores.
 4. Add a read-only citation diagnostic. Require valid original schema, allowed file, in-scope work and a unique exact stripped source line for each quote. Correct only its line number in memory and rerun the original grader. Distinguish repeated text, missing text, wrong file, and a remaining semantic failure. No fuzzy fixes. A separate prompt variant can test numbered source or ask Pi to validate its own citations.
@@ -80,7 +78,7 @@ Keep v1's all-required-checks rule and existing status vocabulary. Add a typed a
 - Add a blinded local adjudication queue for new findings. Record verdict, reason, reviewer alias, rubric revision, evidence hash and superseded decision. Count unresolved findings explicitly. Keep the existing [optional judge](judge.md) advisory and separately authorized. Show original and adjudicated views. Never silently turn pending into clean or incorrect.
 - Report strict passes / planned jobs, evaluable jobs / planned jobs, and each component's passes / known applicable jobs with blocked and unknown counts. Show first attempt and eventual recovery separately. Never sum partial credits into a new universal intelligence score.
 
-**Implementation** — begin with a pure report projection alongside [analysis_tasks.py](../src/spark_eval/analysis_tasks.py), [tasks.py](../src/spark_eval/tasks.py) and [history.py](../src/spark_eval/history.py). Reuse it in repeats, Markdown, HTML and CSV. Add a v2 verifier envelope only when the new result cannot be inferred. Today's [verifier boundary](../src/spark_eval/tasks.py#L154) accepts a precise set of booleans. Explicitly dispatch v1/v2, reject undeclared keys, contradictory status and arbitrary text. Preserve redaction for captured private fixtures. Test with synthetic wrong-line, duplicate, malformed, correct-plus-extra, timeout, scope and missing-evidence cases.
+**Implementation** — begin with a pure report projection alongside [analysis_tasks.py](../src/maxbrrr/analysis_tasks.py), [tasks.py](../src/maxbrrr/tasks.py) and [history.py](../src/maxbrrr/history.py). Reuse it in repeats, Markdown, HTML and CSV. Add a v2 verifier envelope only when the new result cannot be inferred. Today's [verifier boundary](../src/maxbrrr/tasks.py#L154) accepts a precise set of booleans. Explicitly dispatch v1/v2, reject undeclared keys, contradictory status and arbitrary text. Preserve redaction for captured private fixtures. Test with synthetic wrong-line, duplicate, malformed, correct-plus-extra, timeout, scope and missing-evidence cases.
 
 ## 3. Investigate the model and engine before measuring
 
@@ -117,7 +115,7 @@ In December all 741 Flash Next low/medium requests had a 12,288 thinking allowan
 - Compare a **controlled** arm with one changed option and a **recommended deployment** arm using each card's recommended recipe. Label all changed dimensions. A separate equal-deadline or equal-token-budget sweep tests utility under constraints. Avoid enforcing equal answer length on open-ended jobs.
 - Report reasoning tokens when observable, output including reasoning, reasoning before the first tool, turns, retries, interventions, stops, tool time, total time and success by task. No double counting. Keep server counters separate from Pi counters and display coverage. Split a fixed-history first reply probe from an adaptive complete job to localize where extra work appears.
 
-**Implementation** — extend [config.py](../src/spark_eval/config.py), [cli.py](../src/spark_eval/cli.py), [single.py](../src/spark_eval/single.py) and [pi.py](../src/spark_eval/pi.py). Add a shared resolver and explicit Infernix, VeloEngine and ds4 capability records. Current profiles support a limited engine enum and standalone mapping is independent of Pi. Use the existing generic transport when appropriate. Keep the review and preflight checks independent of transport. Test aliases, missing evidence, stale notes, unsupported flags, an ignored seed, zero vs absent reasoning and a fresh launch with changed limits.
+**Implementation** — extend [config.py](../src/maxbrrr/config.py), [cli.py](../src/maxbrrr/cli.py), [single.py](../src/maxbrrr/single.py) and [pi.py](../src/maxbrrr/pi.py). Add a shared resolver and explicit Infernix, VeloEngine and ds4 capability records. Current profiles support a limited engine enum and standalone mapping is independent of Pi. Use the existing generic transport when appropriate. Keep the review and preflight checks independent of transport. Test aliases, missing evidence, stale notes, unsupported flags, an ignored seed, zero vs absent reasoning and a fresh launch with changed limits.
 
 ## 4. Replay a particular run after an update
 
@@ -146,11 +144,11 @@ Existing v1 `request_hash` for Pi summarizes a sequence of requests. It cannot r
 
 | Current source | Planned change |
 |---|---|
-| [tasks.py](../src/spark_eval/tasks.py) and [workloads.py](../src/spark_eval/workloads.py) | Supply planned trial markers, synthetic release codes and shared prefixes by stable key. Preserve intentional sharing within a prefix test |
-| [sessions.py](../src/spark_eval/sessions.py) | Save per-session release file values and first-turn markers. Keep A and B distinct. Use fresh private session directories on every run |
-| [single.py](../src/spark_eval/single.py) | Freeze revision strings and the final calibrated filler bytes. Record actual token counts on each target. Recalibration is a new size-matched protocol |
-| [parallel.py](../src/spark_eval/parallel.py), [stability.py](../src/spark_eval/stability.py), [recording.py](../src/spark_eval/recording.py) | Plan markers, warmups and queue entries before execution. Separate fixed job count from time-limited soak. Compare only the shared workload where a soak length differs |
-| [grading.py](../src/spark_eval/grading.py) and [domain.py](../src/spark_eval/domain.py) | Keep verifier nonces, isolation identifiers and run IDs fresh. Never seed the process-wide randomness used for safety or identity |
+| [tasks.py](../src/maxbrrr/tasks.py) and [workloads.py](../src/maxbrrr/workloads.py) | Supply planned trial markers, synthetic release codes and shared prefixes by stable key. Preserve intentional sharing within a prefix test |
+| [sessions.py](../src/maxbrrr/sessions.py) | Save per-session release file values and first-turn markers. Keep A and B distinct. Use fresh private session directories on every run |
+| [single.py](../src/maxbrrr/single.py) | Freeze revision strings and the final calibrated filler bytes. Record actual token counts on each target. Recalibration is a new size-matched protocol |
+| [parallel.py](../src/maxbrrr/parallel.py), [stability.py](../src/maxbrrr/stability.py), [recording.py](../src/maxbrrr/recording.py) | Plan markers, warmups and queue entries before execution. Separate fixed job count from time-limited soak. Compare only the shared workload where a soak length differs |
+| [grading.py](../src/maxbrrr/grading.py) and [domain.py](../src/maxbrrr/domain.py) | Keep verifier nonces, isolation identifiers and run IDs fresh. Never seed the process-wide randomness used for safety or identity |
 
 A repeated prompt can turn a cold test into a cache hit. For controlled cold runs use an independently fresh launch or documented isolation mechanism and verify observed reuse. The operator owns restarts. For warm tests prime the exact prefix once, then append or edit as declared. Record cached-token coverage. If cold state is unknown, withhold a cold-latency claim and retain the functional comparison. A fresh marker is useful for exploration but does not prove a cache miss.
 
@@ -216,7 +214,7 @@ Then add matched variants with forced compaction, fresh-process resume, an unrel
 
 **Proposed deployment** — keep the Git checkout, campaign definitions, result index, selected baselines and reports on the Mac. Use a dedicated arm64 Linux VM on the Mac as the fixed execution environment for Pi, tools, grading and timed requests. Follow the [macOS and Lima implementation plan](macos-lima-plan.md) to provision and qualify the runner. Run the entire timed suite in the VM so one monotonic clock covers the workload. Keep inference on `t-spark` and the second SSH host. Both read versioned models from the NFS share.
 
-The [current sandbox](../src/spark_eval/sandbox.py) uses Bubblewrap, Linux namespaces, delegated cgroup v2, systemd user scopes and temporary filesystems. It cannot safely run the full Pi suite directly on macOS. A generic container alone is insufficient evidence of isolation. Do not silently run candidate code on the host. Native macOS work can include editing, planning, offline reports and non-executing client checks. If local VM qualification fails, use a dedicated Linux worker under the same isolation checks and create a separate environment baseline.
+The [current sandbox](../src/maxbrrr/sandbox.py) uses Bubblewrap, Linux namespaces, delegated cgroup v2, systemd user scopes and temporary filesystems. It cannot safely run the full Pi suite directly on macOS. A generic container alone is insufficient evidence of isolation. Do not silently run candidate code on the host. Native macOS work can include editing, planning, offline reports and non-executing client checks. If local VM qualification fails, use a dedicated Linux worker under the same isolation checks and create a separate environment baseline.
 
 ### 6.1 Qualify this topology before trusting new results
 
@@ -233,7 +231,7 @@ Use a private target registry with logical aliases such as `spark` and `second`.
 
 ## 7. Upgrade and baseline workflow
 
-Extend [repeat schedules](repeats.md), [history safeguards](history.md) and the existing raw-speed baseline commands. The current [baseline selector](../src/spark_eval/history.py#L237) accepts raw speed only. Keep that contract separate from a named coding baseline that references a set of run IDs and input manifests.
+Extend [repeat schedules](repeats.md), [history safeguards](history.md) and the existing raw-speed baseline commands. The current [baseline selector](../src/maxbrrr/history.py#L237) accepts raw speed only. Keep that contract separate from a named coding baseline that references a set of run IDs and input manifests.
 
 ### 7.1 Proposed CLI walkthrough
 

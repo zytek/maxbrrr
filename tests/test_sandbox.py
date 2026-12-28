@@ -3,7 +3,7 @@ import socket
 
 import pytest
 
-from spark_eval import sandbox
+from maxbrrr import sandbox
 
 
 async def test_workspace_is_the_only_persistent_writable_mount(tmp_path, monkeypatch):
