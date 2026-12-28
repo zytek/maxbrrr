@@ -211,6 +211,9 @@ def valid_queue(r: Run):
 def foreground_change(x: Run, y: Run):
     from .history import pair_issues
 
+    if "openrouter" in (x.engine, y.engine):
+        return "Hosted reference. Foreground timing is descriptive only."
+
     def events(r):
         return {
             (a.key, a.fixture, a.cap, a.target): a for a in r.attempts if "foreground" in a.flags

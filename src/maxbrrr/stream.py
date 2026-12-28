@@ -9,7 +9,7 @@ from time import perf_counter
 
 import httpx
 
-from . import intervals, phases
+from . import intervals, openrouter, phases
 
 _FINISH = {"stop", "length", "tool_calls", "function_call", "content_filter", "abort", "error"}
 
@@ -146,7 +146,8 @@ def _actionable(call: dict) -> bool:
 
 
 class _Stream:
-    def __init__(self) -> None:
+    def __init__(self, receipt: openrouter.Receipt | None = None) -> None:
+        self.receipt = receipt
         self.result = Response()
         self.phase = phases.Payload()
         self.times: list[float] = []
@@ -255,7 +256,10 @@ class _Stream:
     def event(self, event: dict, arrival: float, model: str | None) -> None:
         if event.get("error") is not None:
             raise _Failure("server_error")
-        if model and event.get("model") not in (None, model):
+        if self.receipt and model:
+            if error := self.receipt.observe(event, model):
+                raise _Failure(error)
+        elif model and event.get("model") not in (None, model):
             raise _Failure("model_mismatch")
         choices = event.get("choices", [])
         if not isinstance(choices, list) or len(choices) > 1:
@@ -337,7 +341,12 @@ class _Stream:
 
 
 async def stream(
-    client: httpx.AsyncClient, url: str, payload: dict, *, cancel_after_payload: bool = False
+    client: httpx.AsyncClient,
+    url: str,
+    payload: dict,
+    *,
+    cancel_after_payload: bool = False,
+    receipt: openrouter.Receipt | None = None,
 ) -> Response:
     """POST one streaming request. Propagate cancellation to the run coordinator.
 
@@ -346,7 +355,7 @@ async def stream(
     nonempty payloads arrive separately and their count agrees with usage.
     Timestamp the first complete tool JSON object. The caller validates its schema.
     """
-    state = _Stream()
+    state = _Stream(receipt)
     start = perf_counter()
     try:
         async with intervals.post(client, url, payload) as response:

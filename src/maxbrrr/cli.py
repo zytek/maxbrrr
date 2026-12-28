@@ -14,6 +14,7 @@ from rich.markdown import Markdown
 
 from . import (
     application,
+    archive,
     assessment,
     bandwidth,
     campaign,
@@ -27,6 +28,7 @@ from . import (
     inventory,
     judge,
     matrix,
+    openrouter,
     paired,
     parallel,
     reliability,
@@ -53,6 +55,7 @@ baselines = typer.Typer(no_args_is_help=True)
 app.add_typer(baselines, name="baseline")
 app.add_typer(repeats.app, name="repeat")
 app.add_typer(campaign.app, name="campaign")
+app.add_typer(archive.app, name="archive")
 app.add_typer(assessment.app, name="assessment")
 app.add_typer(coding.app, name="coding")
 app.add_typer(research.app, name="research")
@@ -130,6 +133,13 @@ async def execute(
     guest_job=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    router_key = openrouter.key(p.url) if p.openrouter and suite else None
+    if p.openrouter:
+        if guest_job or evidence or telemetry or service or engine_log or server_spec:
+            fail("Use OpenRouter locally without launch evidence, telemetry or server inventory.")
+        if suite == "stability" or retry or (task and task.startswith(("private-", "pack-"))):
+            fail("OpenRouter requires a bounded public workload.")
+
     if guest_job:
         p.url = guest_job.endpoint.url
     if harness not in treatments.VARIANTS or (
@@ -153,8 +163,10 @@ async def execute(
     elif unseeded:
         p.sampling.pop("seed", None)
     speed = suite in ("speed", "stability", "parallel-speed", "foreground")
-    async with config.client(timeout) as http:
+    async with config.profile_client(timeout, p) as http:
         observed = await config.discover(http, p)
+        if router_key:
+            http.headers["Authorization"] = "Bearer " + router_key
         if evidence:
             config.attest(evidence, p, observed)
         intended = config.settings(p, speed, timeout)
@@ -244,6 +256,18 @@ async def execute(
             intended["grader"] = "repository-hard-v1"
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
+        if p.openrouter:
+            requested = intended["reasoning"]
+            intended["wire_effort"] = {"off": "none", "template": None}.get(
+                str(requested), requested
+            )
+            intended["mapping"] = "unverified"
+            supported = observed.get("catalog_efforts")
+            wire = intended["wire_effort"]
+            if suite and wire and isinstance(supported, str) and wire not in supported.split(","):
+                if sweeping:
+                    return None
+                fail("Requested effort is absent from the OpenRouter catalog. Inspect the profile.")
         if telemetry or service or engine_log:
             intended.update(
                 telemetry=True, service_monitor=bool(service), log_monitor=bool(engine_log)
@@ -470,7 +494,7 @@ def dispatch(*args, **kwargs):
         if backend != "local" or target:
             fail("Use --runner lima with --target, or local without a target.")
         return asyncio.run(execute(*args, **kwargs))
-    except replay.ReplayError as exc:
+    except (replay.ReplayError, openrouter.RouteError) as exc:
         fail(str(exc))
     except subprocess.SubprocessError:
         fail("Lima connection or provisioning failed. Check runner status before retrying.")

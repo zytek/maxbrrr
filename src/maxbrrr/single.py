@@ -144,6 +144,8 @@ def plan(suite: str, trials: int, limit: int, sizes: str | None = None) -> list[
 
 def effort(p: Profile, level: str) -> str | None:
     model = p.model.lower().replace("-", "").replace(".", "")
+    if p.openrouter:
+        return level
     if p.engine == "generic":
         return None
     if "qwen4" in model:
@@ -186,6 +188,8 @@ async def calibrate(
     revision = replay.challenge(key, 6)
     goal = target - 128
     lines = _estimated_lines(goal)
+    if p.openrouter:
+        return filler(lines, revision), "estimated_prefix"
     for _ in range(4):
         prefix = filler(lines, revision)
         try:

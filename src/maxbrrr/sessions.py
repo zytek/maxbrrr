@@ -1,6 +1,5 @@
 """Interleave real Pi sessions, including an unrelated turn before resumption."""
 
-import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -85,7 +84,8 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             context=ctx,
             reasoning=p.reasoning,
             timeout=timeout,
-            api_key=os.getenv("MAXBRRR_API_KEY"),
+            api_key=p.api_key(),
+            route=p.openrouter,
             sampling=dict(p.sampling),
             persist=True,
             compact_at=threshold if type(threshold) is int else None,

@@ -27,6 +27,8 @@ uv run brrr deployment report RUN_A
 uv run brrr gallery RUN_A RUN_B
 ```
 
+See [OpenRouter comparisons](docs/openrouter.md) for optional provider-pinned hosted references. The [results archive](https://github.com/zytek/maxbrrr-results) keeps measurements, source research, tested configurations and Codex analyses separate. Validate them offline with `uv run brrr --root ../maxbrrr-results archive check`.
+
 ## Start a new series
 
 Use the [private results repository](https://github.com/zytek/maxbrrr-results) for reviewed measurements. From this checkout, prepare a fresh data directory once.

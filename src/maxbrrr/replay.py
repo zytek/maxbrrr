@@ -372,7 +372,7 @@ def command(
         ):
             if value is not None:
                 args.extend([option, str(value)])
-        if telemetry or old.settings.get("telemetry"):
+        if telemetry or (old.settings.get("telemetry") and not candidate.openrouter):
             args.append("--telemetry")
     except ReplayError as exc:
         cli.fail(str(exc))

@@ -2,7 +2,7 @@
 
 Use [frozen inputs](replay.md) for new comparisons, [requirement-level evidence](assessment.md) and [blind adjudication](adjudication.md) for disputed grades, and [coding selection](coding.md) for explicit Pi baselines. Server [sidecars](sidecar.md) remain private and are rechecked during selection.
 
-**Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in the [separate results repository](operations.md#using-a-separate-data-checkout). Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. The initial thresholds and comparison modes are agreed. Record fields remain proposals.
+**Agreed storage policy.** Keep compact sanitized JSON results, named baseline references and Markdown reports in the [separate results repository](operations.md#using-a-separate-data-checkout). Exclude raw traces, diffs, full transcripts and large telemetry. Private project material stays local. See the [version 1 archive contract](https://github.com/zytek/maxbrrr-results/blob/main/docs/archive.md) for implemented fields and joins. The target coverage below includes evidence that some deployments cannot provide.
 
 The [December import and regrading protocol](diagnostics.md#import-and-regrade-offline) retains original request metrics, linked corrections and privately stored answers. The [telemetry guide](telemetry.md) defines the optional run-wide counters.
 
@@ -14,7 +14,7 @@ The [December review](implementation-review.md) defines the measurement version 
 
 Separate paired functional counts from eligible wall-time pairs. For standalone work, withhold wall-time changes on different stops, failed prefixes, missing or substantially different input lengths, changed cache evidence or a cached fraction gap above ten percentage points. Unknown reuse on both sides permits exploratory observations only. An invalid parallel workload suppresses per-job timing changes as well as dedicated loaded comparisons.
 
-## What a run would remember
+## Target evidence for each run
 
 | Record | Minimum useful details |
 |---|---|

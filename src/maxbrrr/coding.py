@@ -101,6 +101,8 @@ def _exposure(a: Attempt, name: str) -> bool:
 
 def _issues(r: Run):
     reasons = []
+    if r.engine == "openrouter":
+        reasons.append("hosted reference")
     if not r.ended or r.interrupted or not r.duration_s or r.duration_s <= 0:
         reasons.append("incomplete")
     if r.conflicts or history.incidents(r):

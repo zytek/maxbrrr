@@ -2,9 +2,15 @@
 
 ## Repository boundary
 
-`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) starts empty and stores reviewed measurements, reports and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
+`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) stores reviewed measurements, reports, catalog snapshots, tested recipes, insights and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
 
 Use fresh runs for this series. The repository tasks verify the 90 original files in the pinned Git snapshot before adapting package names for the sandbox. Fixture fingerprints include the grader source and, for hard tasks, the lock. Keep historical IDs and grades out of the new baseline set.
+
+## Evidence and hosted references
+
+Keep version 1 Run and Attempt records immutable. The [archive contract](https://github.com/zytek/maxbrrr-results/blob/main/docs/archive.md) separates sourced claims about models, engines and endpoints from operator descriptions of tested recipes and analyses with digest-bound citations. Insights can be superseded. Only deliberate baseline selection changes the reference. An offline reader can join these records without access to the private replay data.
+
+[OpenRouter](openrouter.md) adds a hosted reference for public tasks. The openrouter-v1 adapter preserves fixture identity and hashes the actual transmitted body. Native Pi timing and isolation remain unchanged. Provider claims, reported usage and measured outcomes have distinct fields. Keep hosted observations separate from controlled local timings.
 
 ## Scope supplied by the user
 

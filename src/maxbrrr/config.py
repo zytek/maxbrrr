@@ -12,9 +12,10 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from . import inventory
+from . import openrouter as router
 from .domain import Label, Record, Value, digest, safe_alias
 from .transport import transport
 
@@ -23,8 +24,18 @@ CRITICAL = ("build", "weights", "context", "cache", "speculation", "reasoning", 
 
 class Profile(Record):
     engine: Literal[
-        "vllm", "ninfer", "hibana", "sglang", "generic", "infernix", "veloengine", "ds4"
+        "vllm",
+        "ninfer",
+        "hibana",
+        "sglang",
+        "generic",
+        "infernix",
+        "veloengine",
+        "ds4",
+        "openrouter",
     ] = "generic"
+    openrouter: router.Route | None = None
+    quantization: Label | None = None
     url: str
     model: str
     context: int | None = Field(default=None, ge=512)
@@ -50,7 +61,22 @@ class Profile(Record):
         float | int,
     ] = Field(default_factory=dict)
 
-    @field_validator("review", "adapter", "build", "weights", "cache", "speculation", "card")
+    @model_validator(mode="after")
+    def check_route(self):
+        if self.engine == "openrouter":
+            if not self.openrouter or self.url != router.BASE or self.review or self.quantization:
+                raise ValueError("invalid OpenRouter profile")
+            router.public_path(self.model, range(2, 3))
+        elif self.openrouter or urlsplit(self.url).hostname == "openrouter.ai":
+            raise ValueError("use a pinned OpenRouter profile")
+        return self
+
+    def api_key(self) -> str | None:
+        return router.key(self.url) if self.openrouter else os.environ.get("MAXBRRR_API_KEY")
+
+    @field_validator(
+        "quantization", "review", "adapter", "build", "weights", "cache", "speculation", "card"
+    )
     @classmethod
     def public_label(cls, value):
         if value is not None and safe_alias(value) != value:
@@ -86,6 +112,12 @@ def load_profile(
     if not url or not model:
         raise ValueError("use --profile or both --url and --model")
     return "adhoc", Profile(url=url, model=model)
+
+
+def profile_client(timeout: float, p: Profile) -> httpx.AsyncClient:
+    if p.openrouter:
+        return httpx.AsyncClient(timeout=timeout, transport=transport(), trust_env=False)
+    return client(timeout)
 
 
 def client(timeout: float) -> httpx.AsyncClient:
@@ -170,6 +202,8 @@ def runtime_fields(engine: str, info: dict) -> dict[str, Value]:
 
 async def discover(http: httpx.AsyncClient, p: Profile) -> dict[str, Value]:
     """Resolve the selected alias and allowlisted runtime observations."""
+    if p.openrouter:
+        return await router.discover(http, p.model, p.openrouter)
     result: dict[str, Value] = {}
 
     async def get(url):
@@ -237,6 +271,18 @@ def settings(p: Profile, speed: bool, timeout: float) -> dict[str, Value]:
         timeout_s=timeout,
         concurrency=1,
     )
+    if p.quantization:
+        data["quantization"] = p.quantization
+    if p.openrouter:
+        data.update(
+            routing="openrouter-v1",
+            remote_model=p.model,
+            provider_tag=p.openrouter.tag,
+            quantization=p.openrouter.quantization,
+            allow_fallbacks=False,
+            require_parameters=True,
+            data_collection="deny",
+        )
     if speed:
         data["temperature"] = 0
     else:
@@ -271,7 +317,7 @@ def attest(path: Path, p: Profile, observed: dict[str, Value]) -> None:
             raise ValueError("conflicting runtime evidence")
     observed["operator_source"] = sha
     observed["operator_captured_at"] = stamp
-    for key in CRITICAL:
+    for key in (*CRITICAL, "quantization"):
         value = raw.get(key)
         if value is None:
             continue
@@ -294,7 +340,7 @@ def attest(path: Path, p: Profile, observed: dict[str, Value]) -> None:
 def conflicts(p: Profile, intended: dict, evidence: dict) -> list[str]:
     result = [
         k
-        for k in CRITICAL
+        for k in (*CRITICAL, "quantization")
         if intended.get(k) is not None
         and evidence.get(k) is not None
         and (intended.get("mapped_effort", intended[k]) if k == "reasoning" else intended[k])

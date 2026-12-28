@@ -145,6 +145,8 @@ def eligibility(r: Run) -> list[str]:
     reasons = []
     if r.protocol != VERSION:
         return ["only raw-speed promotion is implemented"]
+    if r.engine == "openrouter":
+        reasons.append("hosted reference")
     if r.settings.get("shared_runner"):
         reasons.append("shared guest workload")
     if (
@@ -310,6 +312,14 @@ def report(r: Run) -> str:
 
     pi = r.settings.get("timing") == "pi-json-v1"
     columns = PI_COLUMNS if pi else STREAM_COLUMNS
+    if r.engine == "openrouter":
+        columns = {
+            **columns,
+            "openrouter_cost_credits": "Reported credits",
+            "openrouter_requests": "Requests",
+            "openrouter_provider_matches": "Provider matches",
+            "openrouter_model_matches": "Model matches",
+        }
     out = [
         "# " + summary(r),
         "",
@@ -322,6 +332,13 @@ def report(r: Run) -> str:
         cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
+    if r.engine == "openrouter":
+        out.extend(
+            [
+                "",
+                "Hosted reference. Catalog precision is unverified at runtime. Times include routing and network delays. Missing cost is unknown.",
+            ]
+        )
     out.extend(phases.report(r.attempts))
     if (pi and r.protocol != "journey-v1") or r.protocol.startswith(
         ("single-", "application-single-", "context-curve", "legacy-dec")
@@ -572,6 +589,8 @@ def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> d
         invalid_queue = not (valid_queue(x) and valid_queue(y))
 
     def issues(a: Attempt, b: Attempt) -> list[str]:
+        if "openrouter" in (x.engine, y.engine):
+            return ["hosted_reference"]
         if x.settings.get("shared_runner") != y.settings.get("shared_runner"):
             return ["shared_runner"]
         if invalid_queue:
@@ -617,6 +636,10 @@ def compare(x: Run, y: Run) -> str:
         "",
     ]
 
+    if "openrouter" in (x.engine, y.engine):
+        out.append(
+            "Hosted reference. Compare outcomes and end-to-end observations. Precision, cache and effective prompt may differ."
+        )
     da, db = dimensions(x), dimensions(y)
     changes = [k for k in sorted(set(da) | set(db)) if da.get(k) != db.get(k)]
     out.extend(

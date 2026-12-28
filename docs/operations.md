@@ -24,6 +24,8 @@ Pass `--root ../maxbrrr-results` before the command for runs, replay, baselines 
 
 The Python package and dedicated Lima guest are named `maxbrrr`. Use `brrr` for the CLI and set `MAXBRRR_API_KEY` or `MAXBRRR_PRIVATE_ENDPOINT` only when needed. After upgrading, refresh any shell configuration, install the matching [guest recipe](guest.md) and [browser bundle](application-tasks.md#install-the-optional-browser), and requalify each required width. Run qualification with the same data root you use for measurements.
 
+Before staging, run `uv run --frozen brrr --root ../maxbrrr-results archive check`. It validates results, catalog, recipes and insights offline. Use `archive cite RUN_A RUN_B` to bind a new analysis to saved run digests. Follow the [archive guide](https://github.com/zytek/maxbrrr-results/blob/main/docs/archive.md) for private retention and source attribution. Validation does not replace a sensitive-data review.
+
 ## Environment and isolation
 
 Python 3.12+ and uv run the client. Speed and scripted tool tests need no local GPU runtime. Use Linux for the full evaluator. Pi tasks were exercised here with Pi 1.11.0 at `/usr/bin/pi`, Python 3, Bash, Node 26 with native TypeScript support and Go 1.26.11. The sandbox uses Go from `~/.local/share/mise/installs/go/1.26.11` when present, otherwise the system path.
@@ -35,6 +37,8 @@ A controlled Pi process uses fresh settings, four tools and a private loopback r
 Each repair transfers an allowlisted snapshot to a separate verifier. Each candidate command runs in another disposable namespace with only that check's inputs. The verifier retains the expected outcomes. Tests check functional behavior. A candidate can see the individual test driver it executes. Avoid treating this as proof against intentionally deceptive submissions. The TypeScript grader checks behavior and exported names without a full static type checker.
 
 ## Select an endpoint
+
+For metered references use the [OpenRouter workflow](openrouter.md). For local profiles, optionally add a public `quantization` label such as `bf16` to the profile and independently to the runtime snapshot if verified. The evaluator preserves disagreements. Leave unknown precision unspecified. A weight revision alone does not establish quantization.
 
 [Machine snapshots](systems.md) record client hardware and software automatically. Use `--server-spec FILE` for the serving machine and `--smoke` for validation.
 

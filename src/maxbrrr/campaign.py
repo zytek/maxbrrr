@@ -222,7 +222,7 @@ async def check_endpoint(root: Path, pilot: Run, seed: int | None, evidence: Pat
         p.sampling.pop("seed", None)
     else:
         p.sampling["seed"] = seed
-    async with config.client(5) as http:
+    async with config.profile_client(5, p) as http:
         observed = await config.discover(http, p)
     if p.engine != pilot.engine or observed.get("model") != pilot.model:
         raise ValueError

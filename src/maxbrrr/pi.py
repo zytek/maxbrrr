@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import _pi_child, harness, intervals, phases, sandbox
+from . import _pi_child, harness, intervals, openrouter, phases, sandbox
 from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
@@ -165,11 +165,12 @@ async def _validate_response(
     *,
     start: float = 0,
     payloads: list[phases.Payload] | None = None,
+    receipt: openrouter.Receipt | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
     from .stream import _events, _Failure, _Stream
 
-    state = _Stream()
+    state = _Stream(receipt)
     tails: dict[str, str] = {}
 
     def leaked(key: str, fragment: str | None):
@@ -233,6 +234,8 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
 @dataclass
 class _Coverage:
     validated: int = 0
+    route: openrouter.Route | None = None
+    receipts: list[openrouter.Receipt] = field(default_factory=list)
     payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
@@ -258,6 +261,11 @@ async def _bridge(
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed)
             modified = coverage.treatment.apply(data)
+            receipt = None
+            if coverage.route:
+                data = coverage.route.payload(data)
+                receipt = openrouter.Receipt(coverage.route)
+                coverage.receipts.append(receipt)
             started_at = time.perf_counter()
             async with intervals.post(http, url + "/chat/completions", data) as response:
                 response.raise_for_status()
@@ -273,6 +281,7 @@ async def _bridge(
                     coverage.missing,
                     start=started_at,
                     payloads=coverage.payloads,
+                    receipt=receipt,
                 ):
                     return error
                 coverage.validated += 1
@@ -551,6 +560,8 @@ def _summarize(
                 metrics[key] = None
     if coverage:
         metrics.update(coverage.treatment.metrics(answer, finish))
+        if coverage.route:
+            metrics.update(openrouter.accounting(coverage.receipts))
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
     return PiResult(
@@ -568,6 +579,7 @@ async def run_pi(
     reasoning: str,
     timeout: float,
     api_key: str | None = None,
+    route: openrouter.Route | None = None,
     sampling: dict | None = None,
     persist: bool = False,
     compact_at: int | None = None,
@@ -629,7 +641,7 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            coverage = _Coverage(treatment=harness.Treatment(review=review))
+            coverage = _Coverage(route=route, treatment=harness.Treatment(review=review))
             bridge = asyncio.create_task(_bridge(listener, http, url, fixed, coverage, forbidden))
             try:
                 start = time.monotonic_ns()

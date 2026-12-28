@@ -305,7 +305,7 @@ async def agent(
         workspace = folder / "workspace"
         task = folder if repo else tasks[a.case]
         private = task.parent.name == "captures"
-        if private and not _private_endpoint(p.url):
+        if private and (p.openrouter or not _private_endpoint(p.url)):
             a.status, a.error = "error", "private_endpoint_denied"
             continue
         src = task / "workspace"
@@ -360,7 +360,8 @@ async def agent(
             reasoning=p.reasoning,
             review=meta.get("kind") in ("review", "clean"),
             timeout=timeout,
-            api_key=os.getenv("MAXBRRR_API_KEY"),
+            api_key=p.api_key(),
+            route=p.openrouter,
             sampling=dict(p.sampling),
             python_tests=python_tests,
         )

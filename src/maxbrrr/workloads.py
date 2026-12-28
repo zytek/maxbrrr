@@ -7,7 +7,7 @@ from time import perf_counter
 
 import httpx
 
-from . import replay
+from . import openrouter, replay
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .stream import Response, stream
@@ -145,6 +145,9 @@ async def request(
     cancel_after_payload: bool = False,
 ) -> Response:
     payload = {**body, "model": p.model, "stream": True, "stream_options": {"include_usage": True}}
+    receipt = openrouter.Receipt(p.openrouter) if p.openrouter else None
+    if p.openrouter:
+        payload = p.openrouter.payload(payload)
     req = http.build_request("POST", p.url + "/chat/completions", json=payload)
     import hashlib
 
@@ -153,10 +156,18 @@ async def request(
     try:
         async with asyncio.timeout(timeout):
             result = await stream(
-                http, str(req.url), payload, cancel_after_payload=cancel_after_payload
+                http,
+                str(req.url),
+                payload,
+                cancel_after_payload=cancel_after_payload,
+                receipt=receipt,
             )
     except TimeoutError:
         result = Response(error="timeout", metrics={"elapsed_s": perf_counter() - start})
+    if receipt:
+        result.metrics.update(openrouter.accounting([receipt]))
+        # The gateway may buffer and transform upstream events.
+        result.metrics.update(decode_tps=None, server_tps=None)
     if not result.error and a.case in (
         "read-a",
         "read-b",
