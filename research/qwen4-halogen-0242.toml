@@ -9,9 +9,10 @@ sources = [
   "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/README.md",
   "https://huggingface.co/peonist-ai/halogen-qwen4-35b-a3b-ht4/tree/7f2bb081a66371ef5704935ff3b52880bd935895",
   "https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen4-35b-a3b.md",
+  "https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/deploy/entrypoint.sh",
   "https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/token-budgets.md"
 ]
-behavior = "Halogen HT4 using the generic Chat Completions client. Qwen4 effort changes the system instruction. Low, high and xhigh are distinct. Medium aliases high. The answer guard reserves the larger of 1024 tokens and 15 percent of the completion allowance."
+behavior = "Halogen HT4 using the generic Chat Completions client. Set HALOGEN_KV_POOL_POSITIONS=1048576 for eight slots at 262144 tokens per request. Qwen4 effort changes the system instruction. Low, high and xhigh are distinct. Medium aliases high. The answer guard reserves the larger of 1024 tokens and 15 percent of the completion allowance."
 limitations = "No fixed thinking cap by default. Check effective budget per suite and any early closure. Verify v2 MTP and mode 2 cache at launch. Cache reuse can change outputs. Do not equate server defaults with observed per-turn behavior."
 modes = {off="off",low="low",medium="high",high="high",xhigh="xhigh"}
 sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

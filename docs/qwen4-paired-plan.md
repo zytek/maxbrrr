@@ -12,11 +12,18 @@ Prepared 2026-12-28. Find a reliable coding setup on each machine, first for one
 | Target | FastQ-RHT16 NVFP4, revision a3907a25 | HT4, revision 7f2bb081 |
 | Prediction | DFlash2 IncoAI e21b88a6, n-gram and LM head | v2 MTP, sampled lookup enabled in the launch |
 | Serving window | 262,144 per request | 262,144 per request |
-| Shared KV pool | 524,288 INT8, four slots | 1,048,576 BF16, eight slots |
+| Shared KV pool | 1,048,576 INT8, four slots | 1,048,576 BF16, eight slots |
 | Cache | 4,096 MiB host context, RAM-resident lookup volume | Mode 2 in memory, reuse can change outputs |
 | Other effects | A4 experts, A8 prefill, screened head, DRY 0.8, stop guard, tolerant tools | Answer guard and template-aware effort mapping |
 
-Keep the [mixed serving preset](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/recipes/qwen4-35b-a3b-262k-4lane-524k-pool.toml) on Spark and [documented HT4 agent settings](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen4-35b-a3b.md) on Strix. Keep vision out of the tasks. Use Spark's verified local model files. The earlier LAN launcher reads a different mount. A mount change needs its own manifest. Keep the existing memory and service guards. The latest two Qwen4 fixes affect multi-row draft width and cost decisions. Test C4 separately to cover them.
+Start from the [mixed serving preset](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/recipes/qwen4-35b-a3b-262k-4lane-524k-pool.toml) on Spark and [documented HT4 agent settings](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/docs/qwen4-35b-a3b.md) on Strix. Record both capacity overrides in the launch evidence.
+
+- Spark's local launcher passes `--kv-capacity 1048576` over the preset's 524,288. Keep four lanes and a 4,096-token prefill chunk. The GB10 startup planner estimates 10.9 GiB for KV, up from 5.47 GiB. Its 1,048,832 physical positions include [one extra 64-token copy-on-write page per lane](https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/src/models/qwen4_exp/program/program_impl.h#L743-L747). Verify the override on the LAN launch too.
+- Strix sets `HALOGEN_KV_POOL_POSITIONS=1048576` over the [default of twice the served context](https://github.com/peonist-ai/halogen-flash-server/blob/v0.24.2/deploy/entrypoint.sh#L194-L207). Keep eight slots and a 32,768-token prefill chunk. Check the effective pool in health after each launch because Halogen can reduce it under memory pressure.
+
+Four 262,144-token windows now fit the configured token budget on each host. Compare the same number of active sessions. A larger pool can reduce evictions under load but reserves memory even for short sessions. Do not infer a speedup from capacity alone.
+
+Keep vision out of the tasks. Use Spark's verified local model files. The earlier LAN launcher reads a different mount. A mount change needs its own manifest. Keep the existing memory and service guards. The latest two Qwen4 fixes affect multi-row draft width and cost decisions. Test C4 separately to cover them.
 
 Halogen uses the evaluator's generic Chat Completions client. Identify it by profile, build and target when reading results. The installed HT4 and embedded FastQ template bytes match the [compatibility template](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/tokenizer-compat/chat_template.jinja) with SHA-256 starting `33d8fe1c`. Halogen reports the LF-normalized digest starting `fa5c7fb0`. Preserve both identities. Avoid the separate Infernix template override from the older review. Matching files alone cannot prove identical formatted prompts or tokenizer behavior.
 
