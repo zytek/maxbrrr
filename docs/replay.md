@@ -3,10 +3,10 @@
 Every new measured run writes a private recipe under `.local/replay/RUN_ID.json` before warmup. Keep it together with `results/RUN_ID.json` and the matching fixture revision. Losing the recipe prevents replay. A digest in the public record cannot reveal the challenge values. Keep recipes, generated files, raw requests, private fixtures and traces out of Git.
 
 ```bash
-uv run spark-eval run full -p reference --seed 101 --change A1
-uv run spark-eval replay RUN_A --dry-run -p candidate
-uv run spark-eval replay RUN_A -p candidate --change B1
-uv run spark-eval repeat report RUN_A --against RUN_B --expected 1
+uv run brrr run full -p reference --seed 101 --change A1
+uv run brrr replay RUN_A --dry-run -p candidate
+uv run brrr replay RUN_A -p candidate --change B1
+uv run brrr repeat report RUN_A --against RUN_B --expected 1
 ```
 
 Substitute actual run IDs. Add `--runner lima --target ALIAS` for the guest. The replay destination always comes from a selected profile. Supply current launch evidence as for a fresh run. The dry run checks local recipe integrity, rebuilds the plan and lists declared profile changes. It never contacts an endpoint or checks deployment readiness.

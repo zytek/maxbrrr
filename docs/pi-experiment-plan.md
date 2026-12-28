@@ -1,6 +1,6 @@
 # Testing Pi harness changes and LoRA adapters
 
-Proposed extension to the [agentic benchmark plan](agentic-benchmark-plan.md) · 26 December 2026 · Code reviewed at `b30a829`
+Proposed extension to the [agentic benchmark plan](agentic-benchmark-plan.md) · 26 December 2026 · Code reviewed at `26837af`
 
 The [Pi reliability notes](pi-reliability-2026-12-26.md) propose improvements to tool choice, evidence, edit discipline and efficiency. Test two claims separately. **Did the intervention change the targeted behavior? Did it improve verified work at an acceptable cost?** A hook can prevent a wrong write while the model continues attempting it. A model can produce fewer tokens by giving up sooner. A faster combined setup can still be worth deploying even when we cannot attribute the gain to one component.
 
@@ -32,7 +32,7 @@ Generate the same task inputs for both sides. Retain the actual request hashes a
 
 - Record base revision and artifact digest, quantization and conversion, tokenizer and template, adapter ID and digest, expected targets, rank, scale, stack order, live vs merged state, engine loader revision and requested routing name. Explicitly record the disabled control. Distinguish no adapter from unknown state.
 - Verify artifact identity on the serving host, including NFS-backed files. Capture allowlisted loader evidence of applied, skipped and unsupported targets, effective scale and route selection. Correlate requests with the intended adapter when supported. A listed alias, successful HTTP response or changed text alone does not establish activation. Missing evidence permits exploratory deployment results only. Reject incompatible targets, silent fallback and applying an adapter to weights already merged with it.
-- Run a short base → adapted → base preflight with isolated sessions and equivalent cache state. Verify activation and removal, a valid tool round trip, and restoration of the control route. Check behavior under concurrent routing separately if serving multiple adapters together. No automatic server changes from spark-eval.
+- Run a short base → adapted → base preflight with isolated sessions and equivalent cache state. Verify activation and removal, a valid tool round trip, and restoration of the control route. Check behavior under concurrent routing separately if serving multiple adapters together. No automatic server changes from maxbrrr.
 - Prefer the same engine, base file, quantization, template and loader-enabled process for both arms. If enabling the loader changes the runtime, add a stock launch without the loader to measure its overhead. If only merged weights exist, require a matched base export with the same conversion process for a model comparison. Treat a bundled model with several changes as a deployment candidate. Do not compare Infernix stock against vLLM adapted and call the difference a LoRA effect.
 
 ### Harness trials
@@ -40,9 +40,9 @@ Generate the same task inputs for both sides. Retain the actual request hashes a
 The current runner supports three variants in the trusted request bridge. Use `--harness stock` for the control. After validating one control against the same deployment, pair experiments using its frozen inputs. For example, on a configured Lima target with fresh runtime evidence, run a small validation first.
 
 ```sh
-spark-eval run task bash-dispatch-review -p flash-low --runner lima --target spark --smoke
-spark-eval replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness numbered
-spark-eval replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness schema
+brrr run task bash-dispatch-review -p flash-low --runner lima --target spark --smoke
+brrr replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness numbered
+brrr replay "$CONTROL_ID" -p flash-low --runner lima --target spark --harness schema
 ```
 
 Set `CONTROL_ID` to the collected first run. Validation replays remain validation. For scored work supply fresh evidence and omit `--smoke` on the original. Check the per-job metrics and any HTTP failures before interpreting gains.

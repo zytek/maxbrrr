@@ -1,6 +1,6 @@
 language = "python"
-base = "88a0cc4ec76d37c0cd385c91d5475a4ad3ff7e28"
-fix = "d02134ffa9025c38656729087f3ed0c6644244fb"
+base = "2feedb377f03a8096817c4100d1138d7c7317643"
+fix = "9cb0f41779dbb118815cc87c0440c7fb0dfe03d1"
 editable = ["src/spark_eval/_pi_child.py"]
 visible = []
 checks = ["preserve_session", "threshold", "aborted"]

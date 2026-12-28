@@ -2,15 +2,15 @@
 
 In the [Mac workflow](benchmark-workflow.md), the controller records its platform, the Lima guest records client inventory and an operator snapshot identifies the engine host. Use a fresh series when changing topology.
 
-A new run records inventory v1 automatically before measurement. The JSON `machine` object and the Markdown machine table distinguish the client running spark-eval from the server performing inference. Inspect the fields offline with `uv run spark-eval machine`.
+A new run records inventory v1 automatically before measurement. The JSON `machine` object and the Markdown machine table distinguish the client running maxbrrr from the server performing inference. Inspect the fields offline with `uv run brrr machine`.
 
 ## Record the server environment
 
 On the machine running the engine, capture a snapshot from the same environment or container. Pass the engine's virtual environment if available. On a remote system, copy the reviewed snapshot to the evaluator before the run. With a native engine, omit `--python-env`. A new snapshot needs a fresh filename.
 
 ```bash
-uv run spark-eval machine --python-env ../vllm/.venv-q4 --save .local/server-01.json
-uv run spark-eval run speed -p vllm-qwen4-dec --server-spec .local/server-01.json --smoke
+uv run brrr machine --python-env ../vllm/.venv-q4 --save .local/server-01.json
+uv run brrr run speed -p vllm-qwen4-dec --server-spec .local/server-01.json --smoke
 ```
 
 All runs and sweep points collect the evaluator host, even without `--telemetry`. The client cannot discover server hardware through a generic OpenAI endpoint. Without a snapshot, remote details remain unknown. A loopback URL could be an SSH tunnel. The evaluator marks it unverified. When both processes share the machine, a server snapshot can still document a different Python environment. Include the same options on a diagnostic recheck.

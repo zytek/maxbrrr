@@ -63,7 +63,7 @@ For every import record upstream revision, task IDs, actual request parameters, 
 Use this optional cross-check for the NInfer JSONL workload on a separately operated, warmed NInfer endpoint. Agree on exclusive use and verify the intended server sampling and disabled prefix reuse first. The client never invokes the upstream launcher.
 
 ```sh
-uv run spark-eval upstream run --source ../ninfer --profile ninfer-qwen4
+uv run brrr upstream run --source ../ninfer --profile ninfer-qwen4
 ```
 
 The client reads only the two pinned message files under `examples/cli/messages/`. Their raw SHA-256 digests must match NInfer `06013e64`. The client sends the upstream non-streaming warmup `text_smoke_zh` with an eight-token cap, then one `scenario_structured_jsonl` request with an 8,192-token cap. Both use seed `7632647173703958409` and `enable_thinking=false`. Sampling comes from server defaults. The profile's Pi sampling controls are omitted. The upstream stochastic launcher targets temperature 0.6, top-p 0.95, top-k 20, min-p 0, presence penalty 1 and frequency penalty 0. Each `target_*` value is compared with the corresponding numeric `runtime_generation_sampling_*` observation when available. Missing or unresolved model defaults remain unverified. Known contradictions flag conflicts. These targets are never injected into the request. Use `--timeout` for the individual HTTP limit in seconds, default 600, and `--server-spec` for a [server snapshot](systems.md).
@@ -77,9 +77,9 @@ A pass checks the response envelope, visible output, counters, disabled reasonin
 Preserve the original report privately. Point the importer at one existing file from the pinned upstream run.
 
 ```sh
-uv run spark-eval upstream import ninfer /path/to/points/POINT.json \
+uv run brrr upstream import ninfer /path/to/points/POINT.json \
   --revision 06013e643f84b02ed73b3b01a21ff26dfb3aa224
-uv run spark-eval upstream import hibana /path/to/scorecard.json
+uv run brrr upstream import hibana /path/to/scorecard.json
 ```
 
 - **NInfer** accepts a v5 `run_serve_concurrency.py` point. The artifact lacks an upstream source revision so supply the exact revision only after checking how the artifact was created. It is an operator declaration. The summary retains fixture names, request seeds, limits, usage, stop and elapsed time with separate steady-state or workload rates. An empty steady interval sample has no rate.
@@ -101,7 +101,7 @@ uvx --from "git+https://github.com/eugr/llama-benchy.git@$revision" llama-benchy
   --runs 3 --warmup-runs 1 --format json --save-result report.json \
   --extra-body "reasoning_effort=medium,temperature=1.0,top_p=0.95,top_k=20" \
   --exit-on-first-fail --emit-progress progress.jsonl
-uv run spark-eval upstream import llama-benchy report.json --revision "$revision"
+uv run brrr upstream import llama-benchy report.json --revision "$revision"
 ```
 
 Pilot with one measured run, 128 generated tokens and depths 0 and 8192. Try C4 separately. For prefix experiments use `--enable-prefix-caching` and inspect the server's cache counters. A requested cache phase is not proof of reuse. Check actual completion lengths against server usage because exact generation asks for min_tokens and ignore_eos and support varies. The December GX10 [external comparison](https://forums.developer.nvidia.com/t/qwen4-35b-a3b-on-one-dgx-spark-agentic-quality-vs-speed-for-vllm-nvfp4-velogb10-0-8-3-and-infernix/391526) motivated the depth grid.

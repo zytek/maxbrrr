@@ -1,6 +1,6 @@
 language = "python"
-base = "2ef8ec43ef077c1b4029d516dc502e200190f42e"
-fix = "4db668756f22cf8fcf9ec2b50cef62bf350bc466"
+base = "017338cffd7992f3cf521e1f31db73032bc5df00"
+fix = "c0626ec8a5abdd37a07b27e625363fe7efaf76ff"
 editable = ["src/spark_eval/stream.py"]
 checks = ["valid", "identity", "shape"]
 failing = ["identity"]

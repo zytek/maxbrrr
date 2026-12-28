@@ -3,14 +3,14 @@
 The `assessment-v1` projection is offline. It reads a v1 result and never executes candidate code, calls an endpoint or rewrites history. Pi reports include the breakdown. Run the separate commands to assess existing files.
 
 ```sh
-uv run spark-eval assessment report RUN_ID
-uv run spark-eval assessment report RUN_ID OTHER_ID --citations --format csv
-uv run spark-eval assessment report RUN_ID --format html --save .local/detail.html
-uv run spark-eval assessment december
-uv run spark-eval assessment december --archive .local/assessment/december --format json
+uv run brrr assessment report RUN_ID
+uv run brrr assessment report RUN_ID OTHER_ID --citations --format csv
+uv run brrr assessment report RUN_ID --format html --save .local/detail.html
+uv run brrr --root ../maxbrrr-results assessment december
+uv run brrr --root ../maxbrrr-results assessment december --archive .local/assessment/december --format json
 ```
 
-The archive is a directory shaped like a data root. `results/<id>.json` contains the original saved records. Optional `.local/tasks/<id>/<case>.<trial>/answer.txt` contains private text for static analysis tasks. Keep it outside tracked history. Select the matching fixture revision with the global `--root`. The December command reads the tracked ledger alone by default. Give it the selected 15 result records from the Spark's private `.local/night1` to import all three cohorts into a separate assessment. It checks IDs, original suite, seeds, profile, effort, order, counts and fixture fingerprints before grouping. These cohorts include different host cache sizes and are historical diagnostics only.
+The archive is a directory shaped like a data root. `results/<id>.json` contains the original saved records. Optional `.local/tasks/<id>/<case>.<trial>/answer.txt` contains private text for static analysis tasks. Keep it outside tracked history. Select the matching fixture revision with the global `--root`. The December command reads the [results checkout](operations.md#using-a-separate-data-checkout) ledger alone by default. Give it the selected 15 result records from the Spark's private `.local/night1` to import all three cohorts into a separate assessment. It checks IDs, original suite, seeds, profile, effort, order, counts and fixture fingerprints before grouping. These cohorts include different host cache sizes and are historical diagnostics only.
 
 Markdown and HTML summarize strict successes and individual requirements. CSV and JSON expose each result, reason, evidence origin, original status, run ID and source-record digest. Use `--save` for a new file. Unavailable evidence stays unknown. A failed parse prevents interpreting the grader's dependent checks, including apparently successful no-false-positive checks. Functional repairs count the checked behavior and existing tests independently of a required red/green regression. A rejected edit scope blocks that assessment. Pending judgments remain unresolved.
 
@@ -78,7 +78,7 @@ repair grading. A private patch can omit rejected entries and cannot prove that
 the workspace was clean. Older records and failures before collection may have
 no tags. Treat their causes as unknown.
 
-Use `spark-eval repeat report RUN1 RUN2` on a set of `tool-decisions` runs.
+Use `brrr repeat report RUN1 RUN2` on a set of `tool-decisions` runs.
 The v1 breakdown separates an incorrect response after correctly avoiding an
 action from a proposed call, a call count failure, an invalid tool envelope,
 a byte mismatch and other argument errors. It reports one primary reason per

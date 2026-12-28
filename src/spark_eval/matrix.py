@@ -418,14 +418,14 @@ def _html(rows: list[Row], report: str):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Configuration matrix · spark-eval</title><style>{style}
+<title>Configuration matrix · maxbrrr</title><style>{style}
 .cards{{grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}}
 .card{{--color:var(--blue)}}
 .card:first-child{{--color:#18846c}}
 .row{{grid-template-columns:2em 1fr 4.5em}}
 .row code{{text-align:right}}
 .card strong{{font-size:18px}}
-</style></head><body><main><header><b>spark-eval</b>Offline comparison</header>
+</style></head><body><main><header><b>maxbrrr</b>Offline comparison</header>
 <article>{md.render(intro)}</article><div class="cards">{"".join(charts)}</div>
 <article>{md.render(heading + body)}</article>
 </main></body></html>"""

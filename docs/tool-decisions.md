@@ -1,6 +1,6 @@
 # Fixed-history tool decisions
 
-Run `spark-eval run tool-decisions -p flash-low` with the usual runner, target
+Run `brrr run tool-decisions -p flash-low` with the usual runner, target
 and evidence options. Replay the resulting ID on the other deployment. The
 private recipe reproduces the per-case trial markers and values. Compare
 request hashes when the engine, model ID and sampling also match.

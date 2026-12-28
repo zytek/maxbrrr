@@ -1,5 +1,11 @@
 # Design and decision tree
 
+## Repository boundary
+
+`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) contains reviewed measurements, reports, historical write-ups and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
+
+Splitting the original Git history changed the pinned Git object name and the distribution name in the lock. The 90 Python snapshot files still pass the original content digest. Repository fixture fingerprints include the grader source and, for hard tasks, the lock. Treat the new fingerprints as a fresh comparison cohort. No historical grades were recomputed.
+
 ## Scope supplied by the user
 
 One DGX Spark, multiple inference engines, Pi as the real coding harness. Compare tokens per second and wall time, track regressions over time, and check whether speed changes preserve useful capability and reliable operation. Prioritize one session and two to four concurrent sessions. Keep eight optional. Prefer a 256K serving ceiling and inexpensive recurring tests. Include both authors' benchmarks and our own tasks. Design comes before implementation.
@@ -111,7 +117,7 @@ The user approved the [M3.5 diagnostics](diagnostics.md) after reviewing the Dec
 
 Treat each complete suite as one observation of everyday behavior. Sample variation across launches and across requests within a launch. Use the [repeat methodology](history.md#repeat-methodology) for quick checks, routine paired runs and targeted follow-up. A fixed seed is useful for debugging. Daily use is better represented by a distribution of successes and costs.
 
-Store planned order, configuration, workload revision, repeat number, requested seed or explicit unseeded mode, launch identity where known, and actual run IDs. Keep evidence of transmission and effective settings separate. Planning and reporting belong to spark-eval. Operators retain control of the servers. The evaluator must never restart an engine to satisfy a plan.
+Store planned order, configuration, workload revision, repeat number, requested seed or explicit unseeded mode, launch identity where known, and actual run IDs. Keep evidence of transmission and effective settings separate. Planning and reporting belong to maxbrrr. Operators retain control of the servers. The evaluator must never restart an engine to satisfy a plan.
 
 ## Campaign and evidence reporting v1
 
@@ -125,7 +131,7 @@ The [repository experiment](repository-plan.md) adds two navigation and repair t
 
 ## Hard repository protocol and shared Mac controller
 
-`repository-hard-v1` is an additional protocol. It alternates six [spark-eval issues](hard-python.md) with six [GoAWK issues](hard-go.md). The four original repository jobs and their grading rules stay available for replay. Each hard fixture fingerprints the pinned source manifest, issue definitions, graders, test driver and dependency lock. Hard jobs use the same Pi tools and resource boundaries as the original jobs. Python receives selected locked package directories and files through read-only mounts. The project installation, development environment, hidden checks and reference solution stay out of the agent's workspace.
+`repository-hard-v1` is an additional protocol. It alternates six [maxbrrr issues](hard-python.md) with six [GoAWK issues](hard-go.md). The four original repository jobs and their grading rules stay available for replay. Each hard fixture fingerprints the pinned source manifest, issue definitions, graders, test driver and dependency lock. Hard jobs use the same Pi tools and resource boundaries as the original jobs. Python receives selected locked package directories and files through read-only mounts. The project installation, development environment, hidden checks and reference solution stay out of the agent's workspace.
 
 Two independent results determine a strict pass.
 

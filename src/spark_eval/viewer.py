@@ -168,8 +168,8 @@ def render(x: Run, y: Run | None = None):
         f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-    <title>{title} · {escape(x.profile)} · spark-eval</title><style>{_STYLE.read_text()}</style></head>
-    <body><main><header><b>spark-eval</b><a href="#evidence">Full evidence ↓</a></header>
+    <title>{title} · {escape(x.profile)} · maxbrrr</title><style>{_STYLE.read_text()}</style></head>
+    <body><main><header><b>maxbrrr</b><a href="#evidence">Full evidence ↓</a></header>
     <h1>{title}</h1><p>{escape(" / ".join(dict.fromkeys(r.protocol for _, r in runs)))}</p>
     <div class="cards">"""
     ]
@@ -214,7 +214,7 @@ def render(x: Run, y: Run | None = None):
             f"<details {'open' if i == 0 else ''}><summary>{escape(name)}</summary><article>{detail}</article></details>"
         )
     body.append(
-        "<footer>spark-eval · Offline report · A dash indicates missing or ineligible evidence.</footer></main></body></html>"
+        "<footer>maxbrrr · Offline report · A dash indicates missing or ineligible evidence.</footer></main></body></html>"
     )
     return "\n".join(body)
 

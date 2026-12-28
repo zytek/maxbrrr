@@ -1,6 +1,6 @@
 language = "python"
-base = "1c9a6e3889909f08e5084866f333f91cb44aab57"
-fix = "34cf67b44a784d5d09c79ff2458973a6c3c392c0"
+base = "66188c5e007d972524afa80e8d46fa72651f006d"
+fix = "9c44f86bdea794c222bc97be28e05b5b29337591"
 editable = ["src/spark_eval/single.py"]
 checks = ["small", "large", "tokenized"]
 failing = ["small", "large"]

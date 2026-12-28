@@ -8,3 +8,10 @@ __pycache__/
 .env*
 *.egg-info/
 dist/
+
+# Keep measurement history separate from the evaluator.
+/results/
+/reports/
+/baselines/
+/upstream/
+/diagnostics/

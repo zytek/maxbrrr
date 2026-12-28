@@ -3,7 +3,7 @@
 The first experiment asks whether a model can locate a problem in a realistic source tree, change behavior and preserve neighboring behavior. Keep the four jobs separate from the historical full suite.
 
 - [x] Fast-forward main to the verified campaign and failure reporting changes.
-- [x] Select two spark-eval issues on 912899d and two GoAWK issues on v1.34.0. Review the initial proposals for reproducible behavior, neighboring controls and offline feasibility.
+- [x] Select two maxbrrr issues on 07673bc and two GoAWK issues on v1.34.0. Review the initial proposals for reproducible behavior, neighboring controls and offline feasibility.
 - [x] Stage pinned source trees without Git history or grader access. Vendor the Go app with its license and verify it needs only the standard library.
 - [x] Check the original, reference and faulty solutions. Independently review prompts, execution isolation, measurement and scoring.
 - [x] Pilot on Halogen Qwen4 low. Keep pilot histories separate. Fix ambiguous requirements or grading errors and rerun offline checks.
@@ -23,7 +23,7 @@ Use a fresh Pi session per job, stock tools, low requested effort, 300 s per age
 
 ## Sources and review
 
-The Python snapshot includes 90 Python source and test files from commit `912899d618f1c4a4ab53f4260702f84669b32e11`. A digest covers paths and contents before extraction. No Git history, live controller files or credentials enter the candidate sandbox. A small public `reproduce.py` exercises the affected code using standard-library Python. The firmware task supplies stand-ins for the unavailable domain dependency. Its probes exercise the real inventory functions with synthetic device input. This measures a constrained integration surface within the repository.
+The Python snapshot includes 90 Python source and test files from commit `07673bc489cb00bf3a491d627e4cd1e4046cb9c8`. A digest covers paths and contents before extraction. No Git history, live controller files or credentials enter the candidate sandbox. A small public `reproduce.py` exercises the affected code using standard-library Python. The firmware task supplies stand-ins for the unavailable domain dependency. Its probes exercise the real inventory functions with synthetic device input. This measures a constrained integration surface within the repository.
 
 [GoAWK v1.34.0](../fixtures/repositories/goawk/UPSTREAM.md) is a 41-file vendored source snapshot with its upstream notices and a subset of upstream tests. The release handles Unicode correctly. We deliberately remove one branch to seed that regression. The header feature starts on the intact release. The app requires no external Go modules. The verifier uses the installed local toolchain with the module proxy disabled and explicit vendor mode. File hashes include the module declaration, notices and test sources.
 
@@ -45,4 +45,4 @@ The frozen offline checks accepted all four reference changes, rejected four unt
 
 ## Outcome
 
-[Matched results and follow-up](repository-results-2026-12-27.md) cover the four completed jobs per host and the separate audit of agent-written tests. Halogen passed four and Spark passed three. Keep these exploratory results outside baseline promotion.
+[Matched results and follow-up](https://github.com/zytek/maxbrrr-results/blob/main/docs/repository-results-2026-12-27.md) cover the four completed jobs per host and the separate audit of agent-written tests. Halogen passed four and Spark passed three. Keep these exploratory results outside baseline promotion.

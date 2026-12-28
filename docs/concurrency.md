@@ -3,11 +3,11 @@
 Use one already running endpoint. Select a single width with `--concurrency 1`, `2`, `4` or `8`. Default C1. Run each width separately with the same profile, engine capacity, telemetry and input policy. The evaluator does not change server slots.
 
 ```bash
-uv run spark-eval run parallel-speed -p vllm-qwen4 --concurrency 2
-uv run spark-eval run foreground -p vllm-qwen4 --concurrency 1
-uv run spark-eval run foreground -p vllm-qwen4 --concurrency 2
-uv run spark-eval run parallel-agent -p vllm-qwen4 --concurrency 4
-uv run spark-eval compare RUN_A RUN_B --save
+uv run brrr run parallel-speed -p vllm-qwen4 --concurrency 2
+uv run brrr run foreground -p vllm-qwen4 --concurrency 1
+uv run brrr run foreground -p vllm-qwen4 --concurrency 2
+uv run brrr run parallel-agent -p vllm-qwen4 --concurrency 4
+uv run brrr compare RUN_A RUN_B --save
 ```
 
 | Suite | Fixed work and interpretation |
@@ -23,8 +23,8 @@ Read the plan coverage and reliability flags first. An ignored cap, invalid back
 ## Paired compaction trials
 
 ```bash
-uv run spark-eval run sessions -p vllm-qwen4 --padding 64 --timeout 180
-uv run spark-eval run sessions -p vllm-qwen4 --padding 64 --compact-at 26000 --timeout 180
+uv run brrr run sessions -p vllm-qwen4 --padding 64 --timeout 180
+uv run brrr run sessions -p vllm-qwen4 --padding 64 --compact-at 26000 --timeout 180
 ```
 
 Use the same padding on both sides. Session A and B have different release codes. B does unrelated work before both resume. Padding adds approximately the requested Ki tokens of generated repository text to that turn. Actual input depends on tokenization. The threshold is an absolute token count passed to Pi through its reserve setting. The serving ceiling and normal response cap stay fixed. Pi can reduce a tool-free request's output allowance to fit. The default keep-recent policy remains enabled.

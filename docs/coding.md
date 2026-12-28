@@ -7,8 +7,8 @@ belong under `baselines/`. The raw-speed selector remains independent.
 ## Compare
 
 ```sh
-spark-eval coding compare A1 A2 --against B1 --against B2
-spark-eval coding compare B1 B2 B3 B4 B5 --baseline interactive-c1
+brrr coding compare A1 A2 --against B1 --against B2
+brrr coding compare B1 B2 B3 B4 B5 --baseline interactive-c1
 ```
 
 Use a fresh input bundle per original repeat, replay each on the challenger and preserve
@@ -64,9 +64,9 @@ alone cannot show that the engine enforced the schema.
 ## Select or restore a reference
 
 ```sh
-spark-eval coding propose interactive-c1 A1 A2 A3 A4 A5 \
+brrr coding propose interactive-c1 A1 A2 A3 A4 A5 \
   --session S1 --confirmation C1 --reason initial-lima
-spark-eval coding promote PROPOSAL_DIGEST
+brrr coding promote PROPOSAL_DIGEST
 ```
 
 Replace IDs with your own. Choose `interactive-c1` for full runs (one trial),
@@ -94,7 +94,7 @@ held-out workload and a personal Pi trial. These commands do not certify either 
 ## Calibrate a small screen
 
 ```sh
-spark-eval coding pilot A1 A2 B1 C1
+brrr coding pilot A1 A2 B1 C1
 ```
 
 Use a scored `screen`, replay it once without changes, then replay its inputs

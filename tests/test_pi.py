@@ -31,7 +31,7 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
 
     if reasoning == "low":
         command = (
-            "test ! -e /deps/spark_eval && test ! -e /deps/spark_eval.pth && "
+            "test ! -e /deps/spark_eval && test ! -e /deps/spark_eval.pth && test ! -e /deps/maxbrrr.pth && "
             "python3 -c 'import pytest, pydantic, httpx' && " + command
         )
     else:

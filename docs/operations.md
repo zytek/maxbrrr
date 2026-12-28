@@ -1,8 +1,28 @@
-# Running spark-eval
+# Running maxbrrr
 
 For macOS, follow the [Lima operating workflow](benchmark-workflow.md) first. The Linux guest runs the timed workload. A scored guest run requires a qualified width, reviewed profile and fresh operator evidence. Existing local Linux commands without those records remain exploratory.
 
-Run commands from the main checkout. With `uv run spark-eval --root DIR …` the selected directory supplies profiles and fixtures and receives all results. Use the same checkout to keep grading code pinned. The examples below use the console script from `uv sync --frozen` via `uv run`.
+Run commands from the main checkout. With `uv run brrr --root DIR …` the selected directory supplies profiles and fixtures and receives all results. Use the same checkout to keep grading code pinned. The examples below use the console script from `uv sync --frozen` via `uv run`.
+
+## Using a separate data checkout
+
+From `maxbrrr`, clone the private archive once. Reading history and comparing saved runs need no local inputs.
+
+```sh
+gh repo clone zytek/maxbrrr-results ../maxbrrr-results
+uv run brrr --root ../maxbrrr-results history
+```
+
+For new evaluations the data root also needs the profiles, research and fixtures. In a fresh archive checkout, populate these ignored directories from the same committed revision as the evaluator. This step copies only tracked inputs. Keep local overrides elsewhere and refresh these directories from the matching revision when switching versions.
+
+```sh
+git archive HEAD profiles research fixtures | tar -xf - -C ../maxbrrr-results
+uv run brrr --root ../maxbrrr-results tasks
+```
+
+Pass `--root ../maxbrrr-results` before the command for runs, replay, baselines and review. Private files stay under that root's ignored `.local/`. Explicit file arguments are relative to the working directory. Review sanitized changes with `git -C ../maxbrrr-results status --short` and stage only the intended files. The archive's [revision map](https://github.com/zytek/maxbrrr-results/blob/main/revisions.csv) translates the original Git IDs in saved runs. Historical records retain their original identities.
+
+The distribution is `maxbrrr` and its executable is `brrr`. The Python namespace `spark_eval`, existing `SPARK_EVAL_*` environment variables, Lima VM name and guest installation paths remain compatible with existing setups.
 
 ## Environment and isolation
 
@@ -31,9 +51,9 @@ Each repair transfers an allowlisted snapshot to a separate verifier. Each candi
 These are intended settings from the local launch plans. Inspect before use, particularly the auto-selected Hibana ID. Override the alias with `--model` or copy the TOML to a new profile for a different build, quantization or context. Keep credentials out of profiles. `SPARK_EVAL_API_KEY` is optional and is sent to the selected endpoint. Use trusted loopback or HTTPS endpoints.
 
 ```bash
-uv run spark-eval inspect --profile ninfer-qwen4
-uv run spark-eval inspect --url http://127.0.0.1:8000/v1 --model qwen4
-uv run spark-eval run speed --profile ninfer-qwen4 --change draft-on
+uv run brrr inspect --profile ninfer-qwen4
+uv run brrr inspect --url http://127.0.0.1:8000/v1 --model qwen4
+uv run brrr run speed --profile ninfer-qwen4 --change draft-on
 ```
 
 Discovery uses the model listing and optional per-engine runtime metadata. NInfer exposes model capacity, cache formats, prefix reuse and speculative backend settings at `/monitor/info`. Hibana exposes the base revision, profile, W3 status, cache formats, draft and acceptance settings at `/get_server_info`. The W3 identity is hashed and a warning is recorded as a fallback conflict. The Hibana Qwen4 profile targets its pinned `7d83fac3` revision. The card field identifies the source of the sampling recommendation. Use `on` or `off` for prefix reuse and `off` or the explicit backend name for speculation when applicable. Aliases alone cannot verify weights. Profile conflicts are visible in saved reports and block trusted promotion. For ad hoc Pi runs, a context window must be available from discovery or a profile. No automatic retry changes context, tools, sampling or the workload. Launch any deliberate fallback as a separate run with `--parent RUN_ID` and a short `--change` label.
@@ -42,7 +62,7 @@ Speed and stability request temperature zero and disabled thinking. The December
 
 ## Choose a run
 
-Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [workloads](workloads.md) await a live pilot.
+Use `uv run brrr run SUITE --profile PROFILE`. The time targets in [workloads](workloads.md) await a live pilot.
 
 | Suite | Coverage |
 |---|---|
@@ -53,7 +73,7 @@ Use `uv run spark-eval run SUITE --profile PROFILE`. The time targets in [worklo
 | `agent-probe` | Six scripted API turns. A and B request data, propose edits and recall their own values. Tool execution is simulated. |
 | `parallel-speed`, `parallel-agent`, `foreground` | [Fixed queues and foreground latency](concurrency.md) with `--concurrency 1, 2, 4 or 8` selected individually. |
 | `sessions` | Five real Pi invocations. Two sessions read different files, B does unrelated work and both resume from isolated session histories. |
-| `task TASK_ID` | One selected task. List IDs with `uv run spark-eval tasks`. |
+| `task TASK_ID` | One selected task. List IDs with `uv run brrr tasks`. |
 | `quality` | Two repairs and a clean Go review. Run agent-probe alongside it for exact tool checks. |
 | `agent` | Python defect review, Bash investigation and TypeScript repair. |
 | `repairs` | Four original executable repairs, one per language. |
@@ -68,10 +88,10 @@ For comparisons across server launches, see [repeat schedules, seed overrides an
 ## Interpret results
 
 ```bash
-uv run spark-eval history --profile vllm-qwen4
-uv run spark-eval compare A B --save
-uv run spark-eval recheck A B --side candidate
-uv run spark-eval recheck A B --side reference
+uv run brrr history --profile vllm-qwen4
+uv run brrr compare A B --save
+uv run brrr recheck A B --side candidate
+uv run brrr recheck A B --side reference
 ```
 
 A and B stand for immutable run IDs. Run each recheck only when that side is served. Supply the original URL and model again for ad hoc runs. Diagnostic trials run twice for every matched loss, link to the original and never overwrite confirmation. Compare both diagnostic IDs separately. The command checks recorded configuration and available identity evidence before proceeding. Inspect unverified settings yourself.
@@ -87,19 +107,19 @@ Promotion is manual. Raw-speed references cover latency, wall time and end-to-en
 Use `--evidence .local/evidence.toml` on a run only when an operator has verified an actual runtime snapshot. The TOML contains `source` (path relative to the TOML) and `source_sha256` for the local JSON file. The JSON must include the exact `url`, `engine`, `model`, and `captured_at` as Unix seconds within the preceding 15 minutes. Supply actual `build`, `weights`, numeric `context`, `cache`, `speculation`, `reasoning` and `sampling` labels. Match any discovered `version`, `commit` or `git_commit`. A reported commit must prefix the build identifier. Use `off` and `greedy` only if verified. The digest checks file integrity. This is operator-attested evidence and cannot independently prove what a server loaded.
 
 ```bash
-uv run spark-eval baseline set A
-uv run spark-eval compare B --baseline
-uv run spark-eval baseline set A --engine
-uv run spark-eval compare B --baseline --engine
+uv run brrr baseline set A
+uv run brrr compare B --baseline
+uv run brrr baseline set A --engine
+uv run brrr compare B --baseline --engine
 ```
 
 An eligible first reference needs the exact ten-case plan, valid warmup and complete evidence including at least 64 generated tokens on text cases. Replacement additionally requires compatible pairs. Review changes and warnings before choosing a reference. No reference is silently substituted.
 
 ## Storage and replay
 
-Version sanitized `results/`, `reports/` and `baselines/` deliberately. Review before sharing. The CLI never commits. Interrupted runs preserve completed, active and pending attempts. After a hard kill check `.local/running/` for the last checkpoint. A stability run keeps the current trial in `RUN_ID.json` and earlier attempts in `RUN_ID.jsonl`. When recovering, deduplicate by case and trial across both files and ignore a torn final line. Finalization writes the full ordinary result before removing these private files. Private traces are reduced event summaries. They can include file names, commands, replies and tool previews. Failed workspaces, patches and logs remain under `.local/tasks/`. Preview `uv run spark-eval cleanup --days 30 --min-mib 5` and add `--apply` to remove matching completed private campaign directories.
+Version sanitized `results/`, `reports/` and `baselines/` deliberately in the private results repository. Review before sharing. The CLI never commits. Interrupted runs preserve completed, active and pending attempts. After a hard kill check `.local/running/` for the last checkpoint. A stability run keeps the current trial in `RUN_ID.json` and earlier attempts in `RUN_ID.jsonl`. When recovering, deduplicate by case and trial across both files and ignore a torn final line. Finalization writes the full ordinary result before removing these private files. Private traces are reduced event summaries. They can include file names, commands, replies and tool previews. Failed workspaces, patches and logs remain under `.local/tasks/`. Preview `uv run brrr cleanup --days 30 --min-mib 5` and add `--apply` to remove matching completed private campaign directories.
 
-After an engine is available for live measurement, `uv run spark-eval record --profile PROFILE --kind text` captures a single private parser fixture. Repeat for `reasoning` and `tool`. Recordings contain response data. Keep them private and review any sanitization before sharing. Replay with `uv run spark-eval replay .local/recordings/ID.json`. Replay checks parser outcomes offline and produces no performance record. Private vLLM text, reasoning and tool captures have been replayed. NInfer and Hibana live captures remain outstanding. The automated tests use synthetic peers.
+After an engine is available for live measurement, `uv run brrr record --profile PROFILE --kind text` captures a single private parser fixture. Repeat for `reasoning` and `tool`. Recordings contain response data. Keep them private and review any sanitization before sharing. Replay with `uv run brrr replay .local/recordings/ID.json`. Replay checks parser outcomes offline and produces no performance record. Private vLLM text, reasoning and tool captures have been replayed. NInfer and Hibana live captures remain outstanding. The automated tests use synthetic peers.
 
 ## Development
 
@@ -132,15 +152,15 @@ Use the [campaign procedure](repeats.md#durable-campaigns) for paired experiment
 Use a full checkout containing the pinned revision in the [repository plan](repository-plan.md). The Mac controller stages a source archive for Python repository jobs. A standalone Linux run can also read that commit directly. Keep the GoAWK source tree intact. No dependency installation happens in the agent sandbox.
 
 ```bash
-uv run spark-eval tasks
-uv run spark-eval run task repo-go-match -p PROFILE --timeout 300 --seed 907
-uv run spark-eval run repository -p PROFILE --timeout 300 --seed 907
-uv run spark-eval replay ORIGINAL_RUN_ID -p OTHER_PROFILE
+uv run brrr tasks
+uv run brrr run task repo-go-match -p PROFILE --timeout 300 --seed 907
+uv run brrr run repository -p PROFILE --timeout 300 --seed 907
+uv run brrr replay ORIGINAL_RUN_ID -p OTHER_PROFILE
 ```
 
 Coordinate each deployment first. Follow the [Lima workflow](benchmark-workflow.md) for target, qualification and launch options. When a reviewed launch is unavailable use `--smoke` for exploratory validation on both sides. Validation runs are excluded from scored repeats and promotion. Always preserve their original status. Replay from the same evaluator revision with the original private bundle. Check fixture digests, frozen inputs and effective budgets before comparing. The four repository jobs stay outside full, confirmation and the historical coding baselines.
 
-For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 912899d618f1c4a4ab53f4260702f84669b32e11 src/spark_eval tests`. The loader checks a canonical digest of the Python members before materializing any path.
+For calibration on the provisioned Linux host use `uv run --offline --frozen pytest tests/test_repository.py tests/test_repo_go.py`. A staged guest needs the controller's pinned archive under `.local/repository-v1.tar` in the project directory. Recreate it from a full checkout with `git archive 07673bc489cb00bf3a491d627e4cd1e4046cb9c8 src/spark_eval tests`. The loader checks a canonical digest of the Python members before materializing any path.
 
 ## Hard repository workloads
 
@@ -149,11 +169,11 @@ Use a full checkout, a provisioned Linux guest, the project lock including devel
 On the Mac, use the [paired workflow](paired.md) for two machines. For a single deployment or a debugging run, substitute the configured target and profile below. These examples use exploratory validation. Follow the [launch workflow](benchmark-workflow.md) for scored runs.
 
 ```sh
-uv run --frozen spark-eval run repository-hard -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
-uv run --frozen spark-eval run task repo-go-fpat -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
-uv run --frozen spark-eval failures RUN_ID
-uv run --frozen spark-eval failures LEFT_ID RIGHT_ID --as-json
-uv run --frozen spark-eval compare LEFT_ID RIGHT_ID
+uv run --frozen brrr run repository-hard -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
+uv run --frozen brrr run task repo-go-fpat -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
+uv run --frozen brrr failures RUN_ID
+uv run --frozen brrr failures LEFT_ID RIGHT_ID --as-json
+uv run --frozen brrr compare LEFT_ID RIGHT_ID
 ```
 
 Look at the implementation and test-quality columns separately. An assertion on the original is expected. On the submitted or reference tree it indicates a failing test. A pass on the original means the tests did not expose a regression. The reference check can reveal assumptions shared by a candidate and its tests. A build or collection failure gives no assertion evidence. A dash means no observation. Review the control and challenge descriptions, expected and actual exit codes, output lengths and budget failures before attributing a cause. The aggregate category summarizes one observation per attempt. It cannot count independent bugs.
@@ -165,9 +185,9 @@ Use `reports/RUN_ID.md` for the saved report. The offline failure command and co
 After collecting results, run these offline commands from the same data root.
 
 ```sh
-uv run --frozen spark-eval gallery RUN_A RUN_B
-uv run --frozen spark-eval deployment report RUN_A
-uv run --frozen spark-eval matrix RUN_A RUN_B --html .local/configs.html
+uv run --frozen brrr gallery RUN_A RUN_B
+uv run --frozen brrr deployment report RUN_A
+uv run --frozen brrr matrix RUN_A RUN_B --html .local/configs.html
 ```
 
 Open the gallery's printed index locally. It lives in a new private directory under `.local/gallery/` and links to one static page per attempt. Keep the entire directory private. It may contain task prompts, generated source, patches, model answers, grader logs, screenshots and failure details. Never open a generated submission as a web page. The gallery renders source as text and displays only saved screenshots. The tool timeline shows relative event times, tool names and errors. It excludes tool arguments, tool output, stderr and reasoning text.

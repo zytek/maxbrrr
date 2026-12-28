@@ -4,14 +4,14 @@ Use `capture` to turn a small historical fix into a recurring Pi task. The comma
 
 ## Worked example
 
-From a full spark-eval checkout, create `.local/compaction-example/`. This example captures a real change to Pi's compaction event reporting.
+From a full maxbrrr checkout, create `.local/compaction-example/`. This example captures a real change to Pi's compaction event reporting.
 
 Save the following as `.local/compaction-example/recipe.toml`.
 
 ```toml
 language = "python"
-base = "88a0cc4ec76d37c0cd385c91d5475a4ad3ff7e28"
-fix = "d02134ffa9025c38656729087f3ed0c6644244fb"
+base = "2feedb377f03a8096817c4100d1138d7c7317643"
+fix = "9cb0f41779dbb118815cc87c0440c7fb0dfe03d1"
 editable = ["src/spark_eval/_pi_child.py"]
 visible = []
 checks = ["preserve_session", "threshold", "aborted"]
@@ -58,9 +58,9 @@ report(
 Capture once. Save the printed `private-...` ID. Use it with `run task` when a trusted local endpoint is available.
 
 ```sh
-uv run spark-eval capture --repo . --recipe .local/compaction-example/recipe.toml
-uv run spark-eval tasks
-uv run spark-eval run task PRIVATE_ID --profile vllm-qwen4
+uv run brrr capture --repo . --recipe .local/compaction-example/recipe.toml
+uv run brrr tasks
+uv run brrr run task PRIVATE_ID --profile vllm-qwen4
 ```
 
 ## Format and privacy
@@ -76,7 +76,7 @@ uv run spark-eval run task PRIVATE_ID --profile vllm-qwen4
 On a Linux evaluator with the sandbox available and the full local Git history, capture six historical repairs from this project in one command.
 
 ```bash
-pack=$(uv run spark-eval capture-pack --repo . examples/repairs/*/recipe.toml)
+pack=$(uv run brrr capture-pack --repo . examples/repairs/*/recipe.toml)
 echo "$pack"
 ```
 
@@ -84,4 +84,4 @@ The examples exercise compaction events, long shell commands, streamed tool iden
 
 Pass two to 100 distinct recipe paths from a single trusted repository in the desired order. Every new case must fail the declared checks on the base and pass all checks on the fix. Successful captures survive a later admission failure. Rerunning the pack reuses only matching content-addressed captures. The pack ID binds the ordered list under `.local/packs/`. Keep both this file and the captured directories. Never publish them.
 
-After coordinating access to a trusted endpoint, use `uv run spark-eval run task "$pack" -p PROFILE` on that Linux client. Each case retains the existing private endpoint restriction, separate workspace and independent grader. Replay reconstructs membership and verifies fingerprints. The standard Lima runner deliberately excludes private files, so it cannot stage these packs. Default suites remain unchanged.
+After coordinating access to a trusted endpoint, use `uv run brrr run task "$pack" -p PROFILE` on that Linux client. Each case retains the existing private endpoint restriction, separate workspace and independent grader. Replay reconstructs membership and verifies fingerprints. The standard Lima runner deliberately excludes private files, so it cannot stage these packs. Default suites remain unchanged.

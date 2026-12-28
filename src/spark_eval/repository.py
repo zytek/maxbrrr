@@ -16,7 +16,7 @@ from . import sandbox
 from .domain import Attempt, digest
 
 PROJECT = Path(__file__).resolve().parents[2]
-REVISION = "912899d618f1c4a4ab53f4260702f84669b32e11"
+REVISION = "07673bc489cb00bf3a491d627e4cd1e4046cb9c8"
 ARCHIVE = ".local/repository-v1.tar"
 SOURCE = "3707874a3827c27ca48c888d8b9914c4701bc8a0c10521a74119100bee759b01"
 CASES = ("repo-py-go-events", "repo-go-match", "repo-py-firmware", "repo-go-trimheader")

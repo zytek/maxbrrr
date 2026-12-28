@@ -1,12 +1,12 @@
 # Offline HTML reports
 
-From the checkout, run `uv run spark-eval history` to find saved IDs. Pass one ID to inspect a run or two IDs to compare A (reference) with B (candidate). The viewer uses the selected root's `results/*.json`. It never needs a live endpoint, private logs, judge packets or saved patches.
+From the checkout, run `uv run brrr history` to find saved IDs. Pass one ID to inspect a run or two IDs to compare A (reference) with B (candidate). The viewer uses the selected root's `results/*.json`. It never needs a live endpoint, private logs, judge packets or saved patches.
 
-Try the two archived Qwen4 runs with the same Python grader.
+With [maxbrrr-results](operations.md#using-a-separate-data-checkout) beside this checkout, try the two archived Qwen4 runs with the same Python grader.
 
 ```sh
-uv run spark-eval html 20261223T193958Z-11f02c8a2f0e
-uv run spark-eval html 20261223T193958Z-11f02c8a2f0e 20261223T194000Z-2cecd27938e5 \
+uv run brrr --root ../maxbrrr-results html 20261223T193958Z-11f02c8a2f0e
+uv run brrr --root ../maxbrrr-results html 20261223T193958Z-11f02c8a2f0e 20261223T194000Z-2cecd27938e5 \
   --output .local/qwen4-example.html
 ```
 

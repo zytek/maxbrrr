@@ -176,7 +176,7 @@ def machine() -> dict[str, Value]:
         "os_id": text(system.get("ID")),
         "os_build": text(system.get("BUILD_ID")),
         "python": text(platform.python_version()),
-        "evaluator_package": text(version("spark-eval")),
+        "evaluator_package": text(version("maxbrrr")),
         "cpu_logical": os.cpu_count(),
         "cpu_available": os.process_cpu_count()
         if hasattr(os, "process_cpu_count")

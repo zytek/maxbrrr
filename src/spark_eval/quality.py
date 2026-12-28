@@ -107,7 +107,7 @@ def paired(
             "mixed-agent-v1",
         ):
             out.append(
-                f"{case} — first loss. Schedule two diagnostic trials on each available profile with `spark-eval recheck {x.id} {y.id} --side candidate` or `--side reference`."
+                f"{case} — first loss. Schedule two diagnostic trials on each available profile with `brrr recheck {x.id} {y.id} --side candidate` or `--side reference`."
             )
     if any(a.error == "session_leak" for a in y.attempts):
         out.append("Isolation failure. Block promotion.")

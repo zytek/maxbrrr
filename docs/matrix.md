@@ -4,8 +4,8 @@ Run this on the Mac after collecting results from both systems. Replace the IDs
 with two or more distinct IDs in the same history.
 
 ```sh
-uv run spark-eval matrix RUN_A RUN_B RUN_C
-uv run spark-eval matrix RUN_A RUN_B RUN_C \
+uv run brrr matrix RUN_A RUN_B RUN_C
+uv run brrr matrix RUN_A RUN_B RUN_C \
   --markdown .local/comparison.md --html .local/comparison.html
 ```
 
@@ -35,7 +35,7 @@ Differences in workload, seed, runner, harness, evaluator, grading or limits
 can make the entire selection descriptive. Incomplete runs, incidents,
 conflicts, validation runs, missing attestations and unconfirmed shared runs
 also block ranking. The report lists the reasons and retains every row.
-Use `spark-eval compare A B` for changed dimensions. A frontier can suggest
+Use `brrr compare A B` for changed dimensions. A frontier can suggest
 what to repeat. It provides no uncertainty estimate or proof that one
 particular configuration change caused the difference.
 
@@ -62,5 +62,5 @@ particular configuration change caused the difference.
   request, server-reported and whole agent rates have separate columns. Comparing different
   tokenizers by tokens per second can give misleading results.
 - Deployment fields use measured evidence. Host peak, process or service peak
-  and remaining RAM have different scopes. Use `spark-eval deployment report RUN_A`
+  and remaining RAM have different scopes. Use `brrr deployment report RUN_A`
   to inspect evidence gaps or pressure events before selecting a deployment.

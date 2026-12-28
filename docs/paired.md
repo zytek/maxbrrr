@@ -30,14 +30,14 @@ policy = "custom"
 sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
 ```
 
-A profile declaration alone cannot verify the server's behavior. Check both deployments from the guest with `spark-eval inspect --runner lima --target TARGET -p PROFILE`. Keep API keys, machine inventories and launch records private. The Lima workflow refuses controller API credentials and private repair captures.
+A profile declaration alone cannot verify the server's behavior. Check both deployments from the guest with `brrr inspect --runner lima --target TARGET -p PROFILE`. Keep API keys, machine inventories and launch records private. The Lima workflow refuses controller API credentials and private repair captures.
 
 ## Run a first pair
 
 Use the project environment on the Mac. Start with an offline local check. Remove `--dry-run` to run a validation pair on the already running engines.
 
 ```sh
-uv run --frozen spark-eval paired --suite repository-hard --seed 907 --timeout 600 \
+uv run --frozen brrr paired --suite repository-hard --seed 907 --timeout 600 \
   --left-target spark --left-profile infernix-qwen4-low \
   --right-target strix --right-profile strix-low --smoke --dry-run
 ```
@@ -51,9 +51,9 @@ Both jobs must stage successfully before either starts. A quick guest capacity a
 For scored runs, qualify both the per-job and combined widths after each checkout or guest change. Each side needs its own [reviewed profile and fresh launch evidence](benchmark-workflow.md#bind-the-launch). Replace profile names and paths with the actual deployments.
 
 ```sh
-uv run --frozen spark-eval runner doctor --width 1
-uv run --frozen spark-eval runner doctor --width 2
-uv run --frozen spark-eval paired --suite repository-hard --seed 101 \
+uv run --frozen brrr runner doctor --width 1
+uv run --frozen brrr runner doctor --width 2
+uv run --frozen brrr paired --suite repository-hard --seed 101 \
   --left-target spark --left-profile LEFT --left-evidence .local/spark/evidence.toml \
   --right-target strix --right-profile RIGHT --right-evidence .local/strix/evidence.toml \
   --left-server-spec .local/spark/machine.json --right-server-spec .local/strix/machine.json
@@ -63,8 +63,8 @@ To reuse either collected run's exact recipe on two new deployments, replace `--
 
 ## Read and recover results
 
-The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `spark-eval compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
+The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
 
-If one job loses connectivity the other can finish. No failed job is automatically resubmitted. Interrupting the controller can leave both guest units running. Use the [recovery commands](benchmark-workflow.md#recover-a-disconnected-job) for each job ID. Check `spark-eval runner status --id JOB_ID` before retrying. Collect any finalized results independently.
+If one job loses connectivity the other can finish. No failed job is automatically resubmitted. Interrupting the controller can leave both guest units running. Use the [recovery commands](benchmark-workflow.md#recover-a-disconnected-job) for each job ID. Check `brrr runner status --id JOB_ID` before retrying. Collect any finalized results independently.
 
 The shared guest can introduce CPU, memory, disk and network contention. The overlap estimate uses guest end times and measured durations. It cannot prove simultaneous GPU execution. Review changes in context limits, model, effort, sampling, cache and transport. Input digest mismatches, including unequal effective Pi output caps, suppress the automatic comparison while preserving both results. Keep paired timings separate from solo runs and repeat promising differences sequentially before making a selection.

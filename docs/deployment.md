@@ -6,9 +6,9 @@ occurred. Use the same input plan on each machine. Keep cold load and warmup
 separate from timed workload performance.
 
 ```sh
-uv run spark-eval deployment report RUN_ID
-uv run spark-eval deployment import RUN_ID .local/operator/deployment.json --as-json
-uv run spark-eval deployment report RUN_ID --as-json
+uv run brrr deployment report RUN_ID
+uv run brrr deployment import RUN_ID .local/operator/deployment.json --as-json
+uv run brrr deployment report RUN_ID --as-json
 ```
 
 All commands are offline. Report works on existing results, including those
@@ -22,7 +22,7 @@ invalid input, mismatched identity, unavailable result or duplicate import.
 
 ## Capture on the serving machine
 
-The operator starts collection independently of spark-eval. Record baseline
+The operator starts collection independently of maxbrrr. Record baseline
 memory before engine startup, the highest observed use while loading, and
 steady use after warmup. During the run, sample Linux MemAvailable at least
 once a second if possible. Save the largest swap occupancy and the deltas of
@@ -98,7 +98,7 @@ may include the two short operator labels `quantization` and `backend`.
   counter delta covering exactly `created` through `ended`. Scope is `system`
   or `accelerator`. Omit energy when unavailable. Peak watts cannot establish
   energy use. Compare like scopes and windows. Operator values are assertions
-  whose physical accuracy spark-eval cannot independently establish.
+  whose physical accuracy maxbrrr cannot independently establish.
 
 ## Reading the result
 

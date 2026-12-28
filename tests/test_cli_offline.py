@@ -306,7 +306,7 @@ def test_interrupt_keeps_finished_active_and_pending(tmp_path, peer):
         return speed(index)
 
     peer.reply = reply
-    args = ["spark-eval", "--root", str(tmp_path), "run", "speed", *peer.args]
+    args = ["brrr", "--root", str(tmp_path), "run", "speed", *peer.args]
     with subprocess.Popen(args, env=os.environ | ENV, stdout=subprocess.DEVNULL) as proc:
         try:
             assert active.wait(10)

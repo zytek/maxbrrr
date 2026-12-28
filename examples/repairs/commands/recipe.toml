@@ -1,6 +1,6 @@
 language = "python"
-base = "b534160776c99702945d23b52af1ef7c26033aed"
-fix = "c5bda2577f82e77f125bbf37c86b358f9b5b8abf"
+base = "aa0a1c56b273a4ad7134c43355bad76e8c3dd385"
+fix = "00a7ae6baa254907e9e4f9e7f699f7fb559b6f38"
 editable = ["src/spark_eval/_pi_child.py"]
 checks = ["long_test", "ordinary", "path"]
 failing = ["long_test", "ordinary"]

@@ -6,10 +6,10 @@ failure. Include both arms in the same queue and use a reviewer who has not seen
 the run order.
 
 ```sh
-uv run spark-eval assessment queue RUN_A RUN_B
-uv run spark-eval assessment adjudicate TICKET supported --reviewer sam --reason alternate-witness
-uv run spark-eval assessment adjudicate TICKET unresolved --reviewer lee --reason needs-reproduction --supersedes PRIOR_DIGEST
-uv run spark-eval assessment decisions RUN_A RUN_B
+uv run brrr assessment queue RUN_A RUN_B
+uv run brrr assessment adjudicate TICKET supported --reviewer sam --reason alternate-witness
+uv run brrr assessment adjudicate TICKET unresolved --reviewer lee --reason needs-reproduction --supersedes PRIOR_DIGEST
+uv run brrr assessment decisions RUN_A RUN_B
 ```
 
 For archived data add the same `--archive DIR` to each command. Use the filename

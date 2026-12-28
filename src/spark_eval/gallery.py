@@ -17,7 +17,7 @@ from .domain import Attempt, Run, digest
 HEAD = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private review · spark-eval</title><style>
+<title>Private review · maxbrrr</title><style>
 body{max-width:1260px;margin:auto;padding:2rem;color:#203341;background:#f2f5f6;font:16px/1.5 system-ui}
 main{background:white;border:1px solid #ccd7da;padding:1.6rem;border-radius:12px}
 h1,h2,p{overflow-wrap:anywhere}a{color:#07556b}nav{display:flex;gap:1em;flex-wrap:wrap}
@@ -26,7 +26,7 @@ img{width:100%;height:auto}figure{margin:0}summary{cursor:pointer;font-weight:60
 pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:1rem;background:#edf3f4;max-height:58vh;overflow:auto}
 .fail,.error,.interrupted{color:#a12729}.pass{color:#00634b}
 li{margin:.4em 0;overflow-wrap:anywhere}small{color:#475963}
-</style><body><p><strong>spark-eval</strong> · Private review · Keep local</p>"""
+</style><body><p><strong>maxbrrr</strong> · Private review · Keep local</p>"""
 
 
 def _read(path: Path, expected: str | None = None, limit: int = 2**20) -> bytes | None:

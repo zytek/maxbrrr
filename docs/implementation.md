@@ -9,14 +9,14 @@ See the [implementation review](implementation-review.md) for fixes, compatibili
 Start with a saved profile or supply an OpenAI-compatible API base and model directly. Replace example IDs with the IDs printed by the runner.
 
 ```sh
-spark-eval inspect --profile ninfer-qwen4
-spark-eval inspect --url http://127.0.0.1:8080/v1 --model MODEL_ID
-spark-eval run speed --profile ninfer-qwen4
-spark-eval run speed --url http://127.0.0.1:8080/v1 --model MODEL_ID
-spark-eval history --profile ninfer-qwen4
-spark-eval compare RUN_A RUN_B
-spark-eval baseline set RUN_A
-spark-eval compare RUN_B --baseline
+brrr inspect --profile ninfer-qwen4
+brrr inspect --url http://127.0.0.1:8080/v1 --model MODEL_ID
+brrr run speed --profile ninfer-qwen4
+brrr run speed --url http://127.0.0.1:8080/v1 --model MODEL_ID
+brrr history --profile ninfer-qwen4
+brrr compare RUN_A RUN_B
+brrr baseline set RUN_A
+brrr compare RUN_B --baseline
 ```
 
 The first ID is the reference. Baseline selection follows the [workload and engine scope](history.md#baseline-selection). Show the resolved scope and previous reference on promotion. Require an explicit selection when ambiguous.
@@ -24,13 +24,13 @@ The first ID is the reference. Baseline selection follows the [workload and engi
 M2 and M3 extend the same workflow.
 
 ```sh
-spark-eval run agent-probe --profile ninfer-qwen4
-spark-eval run sessions --profile ninfer-qwen4
-spark-eval run quality --profile ninfer-qwen4
-spark-eval run agent --profile ninfer-qwen4
-spark-eval run task python-pagination-fix --profile ninfer-qwen4
-spark-eval run stability --profile ninfer-qwen4
-spark-eval run confirmation --profile ninfer-qwen4 --trials 2
+brrr run agent-probe --profile ninfer-qwen4
+brrr run sessions --profile ninfer-qwen4
+brrr run quality --profile ninfer-qwen4
+brrr run agent --profile ninfer-qwen4
+brrr run task python-pagination-fix --profile ninfer-qwen4
+brrr run stability --profile ninfer-qwen4
+brrr run confirmation --profile ninfer-qwen4 --trials 2
 ```
 
 ## Milestones
@@ -47,7 +47,7 @@ spark-eval run confirmation --profile ninfer-qwen4 --trials 2
 
 ## M5 and M6 verification
 
-- [Private capture](capture.md) replayed a real spark-eval compaction fix. The base failed two expected checks and the reference passed all three in isolation. Keep private cases out of default suites.
+- [Private capture](capture.md) replayed a real maxbrrr compaction fix. The base failed two expected checks and the reference passed all three in isolation. Keep private cases out of default suites.
 - [Codex review](judge.md) uses local previews and approval tied to each packet. Simulated responses exercised grading safeguards. No code was submitted to a judge during validation.
 - [Upstream checks](upstream.md#run-the-pinned-http-subset) used the installed NInfer prompts against an HTTP simulator and tested both native import schemas. Live upstream reproduction remains open.
 - [HTML reports](viewer.md) rendered all 48 archived and 10 local pilot records offline. The Qwen4 comparison was opened in Chrome at desktop and mobile widths. A public site and unattended scheduling are separate future work.

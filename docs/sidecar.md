@@ -3,8 +3,8 @@
 Use an operator's normalized service observations to check the engine independently of the Lima guest. The evaluator reads local JSON offline. It never contacts the service or edits the run. Keep raw logs, sampled paths, prompts, headers and request bodies outside the export.
 
 ```sh
-uv run spark-eval sidecar import RUN_ID .local/operator/events.json
-uv run spark-eval sidecar report RUN_ID
+uv run brrr sidecar import RUN_ID .local/operator/events.json
+uv run brrr sidecar report RUN_ID
 ```
 
 Import stores a validated file once in `.local/sidecars/RUN_ID.json`. Both commands print a summary with a digest of the normalized export. Exit 0 means no detected issues, 1 means evidence was retained with issues, and 2 means invalid or unavailable evidence, an identity mismatch or a repeated import. Treat absent counters as unknown even when the command succeeds. A summary with issues cannot support a clean comparison.
@@ -48,7 +48,7 @@ The [offline tests](../tests/test_sidecar.py) include a two-request Pi example, 
 Use this offline diagnostic when the engine reports token counts but omits request body hashes. Capture the same service unit's full journal with `journalctl --user -u UNIT -o cat --no-pager` twice, once immediately before preflight and once after the last Pi response. Keep both snapshots private. Use a single idle launch with one client. Confirm launch identity separately.
 
 ```sh
-uv run spark-eval sidecar infernix RUN_ID .local/operator/before.log .local/operator/after.log
+uv run brrr sidecar infernix RUN_ID .local/operator/before.log .local/operator/after.log
 ```
 
 The `infernix-journal-v1` report supports completed single-trial sequential `screen-v1` and `full-v1` Pi runs with thinking enabled. The opening file must be a byte-for-byte prefix of the closing file. Request IDs must be contiguous and all starts and completions must alternate. The diagnostic checks all six recorded probe outcomes in order. It excludes only the calls actually sent, each with a 2,048 output cap and 1,536 thinking budget. A skipped probe requires an explicit `missing_prerequisite` after an invalid response in the same session. It checks each remaining request's mapped effort, output cap and thinking budget against the run. It groups by Pi bridge request count in the exact suite order and requires exact prompt, cache and output token totals for each task. Missing probes, overlapping requests, unmatched counters or unsupported logs give exit 2. A failed task or a finished answer awaiting adjudication can have complete request coverage. The report counts attempts covered and pending grades separately. Pending answers remain unresolved.

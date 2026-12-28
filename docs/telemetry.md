@@ -47,8 +47,8 @@ With `--service`, a bounded local journal query also counts VeloEngine's explici
 Run on an otherwise idle machine, with no inference traffic. Choose a buffer much larger than the last-level cache. Use a constant buffer size, thread count and test length for regression checks.
 
 ```sh
-uv run --offline spark-eval bandwidth --seconds 60 --mib 512
-uv run --offline spark-eval bandwidth --cuda --seconds 60 --mib 512
+uv run --offline brrr bandwidth --seconds 60 --mib 512
+uv run --offline brrr bandwidth --cuda --seconds 60 --mib 512
 ```
 
 The CPU path requires g++ with OpenMP. It defaults to one worker per allowed logical CPU. Set `--threads 1` for a single-thread control. The CUDA path uses nvcc, a native target and the first visible CUDA device. It runs a vector copy kernel on the GPU. Use a single visible GPU for attribution and check the matching nvidia-smi index. Both paths compile the packaged source in temporary storage. Allocate two host buffers and, for CUDA, two more on the GPU. On shared-memory hardware all four buffers use system RAM.

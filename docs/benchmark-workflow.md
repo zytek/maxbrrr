@@ -4,7 +4,7 @@ Use the Mac for plans, job control, private evidence and comparisons. A dedicate
 
 ## Prepare once
 
-From this checkout use `uv sync --frozen` and `uv run spark-eval`. An existing synced environment can also run `.venv/bin/spark-eval`. On a new Mac, `spark-eval runner create` validates the pinned template, creates the VM and starts it. Follow the [guest guide](guest.md) to install its tools and populate the offline dependency cache. For an existing provisioned guest use `runner status` and `runner start`.
+From this checkout use `uv sync --frozen` and `uv run brrr`. An existing synced environment can also run `.venv/bin/brrr`. On a new Mac, `brrr runner create` validates the pinned template, creates the VM and starts it. Follow the [guest guide](guest.md) to install its tools and populate the offline dependency cache. For an existing provisioned guest use `runner status` and `runner start`.
 
 Create a private `.local/targets.toml` on the Mac. Replace the sample address with the actual LAN address and use a separate table for each host. Only list server aliases confirmed by discovery.
 
@@ -18,11 +18,11 @@ models = ["qwen3.8-flash-next", "qwen4"]
 This route uses direct HTTP to a literal RFC 1918 IPv4 address. It carries prompts and replies in cleartext. Use a trusted LAN with operator-controlled access to the selected interface and port. Check the Mac route and the guest's connection separately. The address filter excludes Tailscale's 100.64/10 space, public destinations, hostnames and loopback. It cannot prove the OS route avoids a subnet router. The guest does not receive target SSH keys or controller API credentials. Private captures are disabled on this transport. A profile can have the matching LAN URL or a loopback placeholder with the same port. The controller resolves the actual destination from the registry.
 
 ```sh
-spark-eval runner doctor --width 1
-spark-eval runner doctor --width 2
-spark-eval runner doctor --width 4
-spark-eval research check -p flash-low
-spark-eval inspect --runner lima --target spark -p flash-low
+brrr runner doctor --width 1
+brrr runner doctor --width 2
+brrr runner doctor --width 4
+brrr research check -p flash-low
+brrr inspect --runner lima --target spark -p flash-low
 ```
 
 Qualify the widths you will actually use, including width 2 for stability. Requalify after a VM reboot, source, fixture, recipe or toolchain change. Full doctor uses real isolated tools, Pi against a mock and both passing and failing grading paths. Before each scored guest job, a quick check repeats the isolation and capacity checks and matches the boot, tool versions and source snapshot to the full check. Inspect performs model discovery without generation. A validation run with `--smoke` bypasses scoring prerequisites and is excluded from selection. Keep the engine under operator control, with its normal memory and GPU guards active.
@@ -49,7 +49,7 @@ Keep launch data free of secrets, paths and raw logs. Once the verified snapshot
   cd .local/launch
   printf 'source="facts.json"\nsource_sha256="%s"\n' "$(shasum -a 256 facts.json | cut -d' ' -f1)" > evidence.toml
 )
-ssh t-spark 'cd ~/git/local/spark-eval && .venv/bin/spark-eval machine' > .local/spark-hardware.json
+ssh t-spark 'cd ~/git/local/maxbrrr && .venv/bin/brrr machine' > .local/spark-hardware.json
 ```
 
 Use a new server inventory whenever the host changes. The Mac records controller architecture and evaluator revision. The Linux client and inference host are separate in each report. Local `--telemetry` sees guest pressure and any supported endpoint metrics. For server restarts, guard stops, request-level cache, draft and budget evidence, use the [service sidecar](sidecar.md). Imported issues block coding promotion. Absent sidecars leave operations unverified. Inventory and the operator snapshot alone do not prove NFS residency, adapter effects or engine correctness.
@@ -59,13 +59,13 @@ Use a new server inventory whenever the host changes. The Mac records controller
 Use the same cache and launch recipe for the two initial trials. Keep the stock harness. Include the same server snapshot and updated evidence on each invocation.
 
 ```sh
-spark-eval run screen -p flash-low --runner lima --target spark --seed 101 --timeout 300 \
+brrr run screen -p flash-low --runner lima --target spark --seed 101 --timeout 300 \
   --evidence .local/launch/evidence.toml --server-spec .local/spark-hardware.json
-spark-eval replay RUN_A -p flash-low --dry-run
-spark-eval replay RUN_A -p flash-low --runner lima --target spark \
+brrr replay RUN_A -p flash-low --dry-run
+brrr replay RUN_A -p flash-low --runner lima --target spark \
   --evidence .local/launch/evidence.toml --server-spec .local/spark-hardware.json
-spark-eval coding compare RUN_A --against RUN_B
-spark-eval assessment report RUN_A RUN_B --citations
+brrr coding compare RUN_A --against RUN_B
+brrr assessment report RUN_A RUN_B --citations
 ```
 
 Use the **collected run ID** in place of each placeholder. Rerun the same input on Flash medium after separately checking that launch. For independent repetitions allocate a fresh bundle per pair. Alternate order when possible. A change to an engine, adapter or harness is an intervention. Keep all other dimensions fixed and read the changed dimensions before interpreting speed. [Replay](replay.md) controls benchmark inputs, including random challenges and the Pi output cap. Adaptive requests, model output and cache state can still change. Check first-request hashes and inspect unexplained differences.
@@ -87,16 +87,16 @@ Try `--harness numbered` and `--harness schema` independently on replays. Use th
 The controller prints a job ID before staging. Keep that ID distinct from the final run ID. A transient systemd user unit owns execution after dispatch. Stopping the Mac CLI can leave the unit running.
 
 ```sh
-spark-eval runner status --id JOB_ID
-spark-eval runner cancel JOB_ID
-spark-eval runner collect JOB_ID
+brrr runner status --id JOB_ID
+brrr runner cancel JOB_ID
+brrr runner collect JOB_ID
 ```
 
 Cancel sends an interrupt to the evaluator so it can finalize partial results. Wait for a terminal state before collection. Collection checks job, run, snapshot, checksums and private recipe before importing. A second identical collection is safe. A lost unit may lack a finalized result. Retain the guest directory under the benchmark user's `~/jobs/JOB_ID` for inspection. Keep raw workspaces there. Preserve the controller's private `.local/replay` and `.local/runner` data with the selected records. Power down with `runner stop` after completion.
 
 ## Selecting reasoning levels
 
-Run `spark-eval research check -p PROFILE` before collecting data. It lists
+Run `brrr research check -p PROFILE` before collecting data. It lists
 the sources, aliases and distinct requests for the reviewed build. Review the
 card, active template, request parser, tool recovery, sampling and output cap
 again whenever they change. The reported allowance comes from the operator.
@@ -134,8 +134,8 @@ the example. Older records without a harness default to stock. Set
 command. A mismatch stops the replay before it schedules a guest job.
 
 ```sh
-spark-eval replay RUN_EXAMPLE --dry-run --harness stock --expect-harness stock
-spark-eval replay RUN_EXAMPLE -p flash-low --runner lima --target spark \
+brrr replay RUN_EXAMPLE --dry-run --harness stock --expect-harness stock
+brrr replay RUN_EXAMPLE -p flash-low --runner lima --target spark \
   --harness stock --expect-harness stock \
   --evidence .local/launch/evidence.toml --server-spec .local/spark-hardware.json
 ```

@@ -1,6 +1,6 @@
 # Hard Python repository tasks
 
-These six jobs start from the original 90 Python source and test files in spark-eval commit `912899d`. They use existing application entry points. The pinned checkout contains no seeded edits, package metadata, fixture downloads or live credentials. The sandbox supplies the locked Python dependencies separately. The agent adds synchronous pytest tests in new files under `tests/`.
+These six jobs start from the original 90 Python source and test files in maxbrrr commit `07673bc`. They use existing application entry points. The pinned checkout contains no seeded edits, package metadata, fixture downloads or live credentials. The sandbox supplies the locked Python dependencies separately. The agent adds synchronous pytest tests in new files under `tests/`.
 
 | ID | Assignment | What the probes distinguish |
 | --- | --- | --- |

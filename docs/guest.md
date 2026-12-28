@@ -69,7 +69,7 @@ connection before any measured job. This route is for **setup only**.
 
 ## Qualification and operation
 
-After a reboot or checkout change run `uv run spark-eval runner doctor` from
+After a reboot or checkout change run `uv run brrr runner doctor` from
 the Mac. For a particular width use the staged checkout via the benchmark SSH
 login and run `.venv/bin/python ops/lima/doctor.py --width 4`, choosing 1, 2
 or 4. Keep the emitted JSON private. The staged directory's `doctor.json`

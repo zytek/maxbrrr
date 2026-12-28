@@ -2,7 +2,7 @@
 
 Use Qwen4 low for the first pass. Give each job a clear boundary and a cheap
 way to prove completion. Reserve xhigh for a second opinion where getting one
-more diagnosis right is worth a wait. The [campaign](../reports/2026-12-27-findings.md)
+more diagnosis right is worth a wait. The [campaign](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-27-findings.md)
 measured small, bounded tasks. The suggested prompts below adapt those lessons
 to day-to-day work. They have not themselves been A/B tested.
 

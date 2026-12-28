@@ -7,13 +7,13 @@ Use these checks between an engine speed test and a Pi run. They measure whether
 Start with the separately operated Qwen4 endpoint. The December launcher at vllm revision `a3a596d` used Marlin, 8 GiB FP8 KV, disk-backed Engram, disabled FlashInfer autotuning, a 262,144-token ceiling, four slots, and native MTP depth 3 with shared indexing and Triton draft MoE. Check those settings against the running service. Client profiles cannot set or verify them. Use [operator evidence](operations.md) where available.
 
 ```bash
-cd ~/git/local/spark-eval
-uv run spark-eval inspect -p vllm-qwen4-dec
-uv run spark-eval run single-coding -p vllm-qwen4-dec --telemetry
-uv run spark-eval run single-repair-quick -p vllm-qwen4-dec --telemetry
-uv run spark-eval run single-repair-standard -p vllm-qwen4-dec --trials 2
-uv run spark-eval run single-repair-full -p vllm-qwen4-dec
-uv run spark-eval run single-repair-variants -p vllm-qwen4-dec
+cd ~/git/local/maxbrrr
+uv run brrr inspect -p vllm-qwen4-dec
+uv run brrr run single-coding -p vllm-qwen4-dec --telemetry
+uv run brrr run single-repair-quick -p vllm-qwen4-dec --telemetry
+uv run brrr run single-repair-standard -p vllm-qwen4-dec --trials 2
+uv run brrr run single-repair-full -p vllm-qwen4-dec
+uv run brrr run single-repair-variants -p vllm-qwen4-dec
 ```
 
 The first two runs reproduce the 7+4 workload. Default request timeout is 600 seconds. Default output ceiling is 8,192 tokens including reasoning. Each campaign starts with an unscored `double` warmup. A wrong warmup answer is recorded and the remaining diagnostics still run. Inspect failures even when troubleshooting low budgets. Exit 1 indicates an unsuccessful or unresolved case, a diagnostic configuration conflict, an unsupported sweep point or a detected service incident. The report survives these outcomes.
@@ -32,8 +32,8 @@ The short December prompts stay byte-stable, so earlier traffic can warm them. L
 ## Sweep one variable
 
 ```bash
-uv run spark-eval sweep reasoning -p vllm-qwen4 --suite single-repair-quick --levels off,low,high,xhigh
-uv run spark-eval sweep budget -p vllm-qwen4 --suite single-repair-quick --limits 2048,4096,8192,16384
+uv run brrr sweep reasoning -p vllm-qwen4 --suite single-repair-quick --levels off,low,high,xhigh
+uv run brrr sweep budget -p vllm-qwen4 --suite single-repair-quick --limits 2048,4096,8192,16384
 ```
 
 Each point creates an independent immutable run. A sweep writes a Markdown index under `reports/sweep-*.md`. The client sends the same fixture order and sampling settings. Only shared long prefixes get new markers. Check observed cache fractions on the frozen short prompts. Missing usage leaves budget compliance unverified. Reported over-cap responses are errors. A length stop can still contain a working implementation.
@@ -52,9 +52,9 @@ Use [telemetry](telemetry.md) with the same options on each side. Both run and s
 ## Context and cache
 
 ```bash
-uv run spark-eval run context-curve -p vllm-qwen4-dec --sizes 1,8,32
-uv run spark-eval run context-curve -p vllm-qwen4-dec --sizes 64,128,192,240 --telemetry
-uv run spark-eval run context-curve -p vllm-qwen4-dec --sizes 50000t,100000t,250 --limit 4096
+uv run brrr run context-curve -p vllm-qwen4-dec --sizes 1,8,32
+uv run brrr run context-curve -p vllm-qwen4-dec --sizes 64,128,192,240 --telemetry
+uv run brrr run context-curve -p vllm-qwen4-dec --sizes 50000t,100000t,250 --limit 4096
 ```
 
 Default targets are 1, 4, 8, 32, 64, 128, 192 and 240 Ki tokens. A trailing `t` selects an exact token target. At each size, place release numbers at the beginning, midpoint and end. Ask for the version tuple on a fresh prefix and a string on reuse. Then solve the same window problem and repair the overlay using deletion rules stated early. All three follow-ups reuse that prefix. This fixed order tests a warm coding workload. The earlier `cold-window` probe covers cold coding. These tasks cannot by themselves determine Pi compaction policy.
@@ -72,16 +72,16 @@ For Pi, first useful action means start of the first tool call that later succee
 ## Import and regrade offline
 
 ```bash
-uv run spark-eval import legacy-vllm --source ~/git/local/vllm
-uv run spark-eval regrade legacy-dec-q4-high-67c6da8cf441 --grader python-v2
-uv run spark-eval regrade all
+uv run brrr import legacy-vllm --source ~/git/local/vllm
+uv run brrr regrade legacy-dec-q4-high-67c6da8cf441 --grader python-v2
+uv run brrr regrade all
 ```
 
 Import reads compact December JSON and matches JSONL groups against the full ordered metadata, including warmup and summaries. No launcher or source script runs. Original IDs derive from the report stem and digest. Reimport can restore missing private bodies when a hash was originally recorded. A group missing during the first import stays unlinked in that record. For a corrected source create an isolated import using a different `--root`. Never overwrite the historical record.
 
 Answer bytes stay under ignored `.local/answers/RUN_ID/`. Regrading verifies SHA-256, uses the installed fixture checks and creates a new run with a parent link. Missing or changed bodies are unresolved. Use original IDs for additional regrades. Batch mode processes all December originals. Import and regrade timestamps refer to processing. Original campaign wall times are unavailable. Original request durations are preserved. Legacy decode values remain estimates. Archived and new protocols cannot promote a raw-speed reference.
 
-The [regraded archive](../reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 configurations and 240 scored attempts. Three missing closing fences account for every changed verdict. [Qwen4 high](../reports/20261223T193958Z-11f02c8a2f0e.md) passed 10 of 11 coding and repair checks. All eleven answers used Markdown. Its long window solution lost the earliest tie. The nine tasks also passed by RadixArk medium took 138.43 versus 217.41 seconds. Output budgets, sampling and speculation differed, and one path task contributed much of the difference. Use this evidence to prioritize experiments.
+The [regraded archive](https://github.com/zytek/maxbrrr-results/blob/main/reports/archive-20261223T193931Z-af0831410b9e.md) contains 24 configurations and 240 scored attempts. Three missing closing fences account for every changed verdict. [Qwen4 high](https://github.com/zytek/maxbrrr-results/blob/main/reports/20261223T193958Z-11f02c8a2f0e.md) passed 10 of 11 coding and repair checks. All eleven answers used Markdown. Its long window solution lost the earliest tie. The nine tasks also passed by RadixArk medium took 138.43 versus 217.41 seconds. Output budgets, sampling and speculation differed, and one path task contributed much of the difference. Use this evidence to prioritize experiments.
 
 ## Live comparison order
 

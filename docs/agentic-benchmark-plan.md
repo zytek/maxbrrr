@@ -2,7 +2,7 @@
 
 For current usage see the [benchmark workflow](benchmark-workflow.md). The original and expansion suites are separate so historical comparisons retain the original task mix. The research record is checked before a scored guest job. Launch details remain operator evidence until independently corroborated.
 
-Implementation plan · 26 December 2026 · Starting revision `b30a829`
+Implementation plan · 26 December 2026 · Starting revision `26837af`
 
 **The decision we need to make** is which combination of model, weights, server, machine, settings and Pi harness to use for a particular kind of coding work. After an update we need to know what got faster, which abilities changed and what became less dependable. The unit of success is a user's job. A working fix, a fully compliant submission and an agent process that exits normally are three different observations.
 
@@ -41,7 +41,7 @@ Keep both an engine-specific upgrade baseline and a preferred setup per use case
 
 ## 2. Explain the grades already recorded
 
-The [December report](../reports/2026-12-25-gb10.html) and [fixture breakdown](gb10-day-results-2026-12-25.md#where-the-single-agent-difference-came-from) are useful acceptance examples. The deeper audit used the original five single-agent runs per setup and private evidence on the Spark. The public CSV alone cannot reproduce every check.
+The [December report](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-gb10.html) and [fixture breakdown](https://github.com/zytek/maxbrrr-results/blob/main/docs/gb10-day-results-2026-12-25.md#where-the-single-agent-difference-came-from) are useful acceptance examples. The deeper audit used the original five single-agent runs per setup and private evidence on the Spark. The public CSV alone cannot reproduce every check.
 
 | Infernix setup | Strict / 80 | After correcting only unambiguous line numbers | If also crediting functional Go fixes missing only a valid regression test |
 |---|---:|---:|---:|
@@ -53,7 +53,7 @@ The last two columns are **post hoc sensitivity checks**. They illustrate how th
 
 ### 2.1 Preserve evidence before changing any grader
 
-1. Add an offline importer for selected saved runs. Start with the 15 original Infernix `full-v1` runs in the [Pi ledger](../reports/2026-12-25-pi.csv), tags `inqdayal`, `inqdaybl`, `inf256bm`, `inf256bl`, `inf256daym`, `inf256dayl`. Filter on original variant and requested seeds 101/202/303/404/505. Match run IDs to the private `.local/night1/results/` on the Spark. Keep the cache-size changes visible. Verify counts, fixture revisions, IDs and hashes before importing. Do not equate profiles that changed between launches.
+1. Add an offline importer for selected saved runs. Start with the 15 original Infernix `full-v1` runs in the [Pi ledger](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-25-pi.csv), tags `inqdayal`, `inqdaybl`, `inf256bm`, `inf256bl`, `inf256daym`, `inf256dayl`. Filter on original variant and requested seeds 101/202/303/404/505. Match run IDs to the private `.local/night1/results/` on the Spark. Keep the cache-size changes visible. Verify counts, fixture revisions, IDs and hashes before importing. Do not equate profiles that changed between launches.
 2. Keep the primary record immutable. Derive a versioned breakdown from `Attempt.checks`, metrics, status, error and flags. No answer text is needed for most fields. Produce the report even if the private archive has expired. Label unavailable reasons as unknown. Use anonymous test records in Git.
 3. For optional regrading, verify the recorded answer or patch hash and matching pristine fixture first. Transfer only the required private evidence to a restricted local store. Regrade static answers offline. Run any generated code only through the existing isolated verifier. Save a separate assessment with source ID, attempt key, source digest, grader version and reason. Never alter original times or scores.
 4. Add a read-only citation diagnostic. Require valid original schema, allowed file, in-scope work and a unique exact stripped source line for each quote. Correct only its line number in memory and rerun the original grader. Distinguish repeated text, missing text, wrong file, and a remaining semantic failure. No fuzzy fixes. A separate prompt variant can test numbered source or ask Pi to validate its own citations.
@@ -188,7 +188,7 @@ Keep the existing 16-case `full-v1`, 17-case confirmation suite and short three-
 
 Include a correct reference solution, known-bad variants and negative controls for every fixture. Test that the base fails for the intended reason and the reference passes repeatedly under the sandbox. Include alternate valid fixes, ambiguous quotes and malformed outputs. Avoid grading prose style via exact string equality where behavior or a structured fact can decide. Keep unambiguous exact strings for identifiers and machine contracts.
 
-Reserve additional **unseen confirmation cases** from actual projects using the [capture workflow](capture.md). Start with a regression in spark-eval, a CLI bug and a change requiring coordination across modules. Keep a development pool separate from the held-out pool. Rotate before sharing solutions or tuning prompts against those cases. The current collector accepts flat files only. Start with flat modules, then add a separately reviewed bounded tree transfer before real nested repositories. Reject unsafe paths and links, limit depth, sizes and counts, preserve original snapshots on failure.
+Reserve additional **unseen confirmation cases** from actual projects using the [capture workflow](capture.md). Start with a regression in maxbrrr, a CLI bug and a change requiring coordination across modules. Keep a development pool separate from the held-out pool. Rotate before sharing solutions or tuning prompts against those cases. The current collector accepts flat files only. Start with flat modules, then add a separately reviewed bounded tree transfer before real nested repositories. Reject unsafe paths and links, limit depth, sizes and counts, preserve original snapshots on failure.
 
 ### 5.2 Persistent change sequence
 
@@ -241,25 +241,25 @@ These are interface sketches. The workflow below assumes reviewed profiles and e
 
 ```sh
 # Before a first scored run, validate the research record and check this launch.
-spark-eval research check --profile flash-low --target spark
-spark-eval preflight --profile flash-low --target spark
+brrr research check --profile flash-low --target spark
+brrr preflight --profile flash-low --target spark
 
 # Freeze a five-repeat workload once. Run one scheduled row on the serving host.
-spark-eval campaign plan full --name dec-reference --repeats 5 --inputs paired
-spark-eval campaign run dec-reference --repeat 1 --profile flash-low --target spark
+brrr campaign plan full --name dec-reference --repeats 5 --inputs paired
+brrr campaign run dec-reference --repeat 1 --profile flash-low --target spark
 
 # After all planned rows and required confirmation checks, select explicitly.
-spark-eval baseline propose interactive-c1 --campaign dec-reference
-spark-eval baseline promote interactive-c1 --proposal PROPOSAL_ID
+brrr baseline propose interactive-c1 --campaign dec-reference
+brrr baseline promote interactive-c1 --proposal PROPOSAL_ID
 
 # After an update, review the changed setup and inspect one exact input replay.
-spark-eval replay RUN_ID --target spark --profile flash-updated --dry-run
-spark-eval replay RUN_ID --target spark --profile flash-updated --change engine-update
-spark-eval compare RUN_ID NEW_RUN_ID
+brrr replay RUN_ID --target spark --profile flash-updated --dry-run
+brrr replay RUN_ID --target spark --profile flash-updated --change engine-update
+brrr compare RUN_ID NEW_RUN_ID
 
 # Reuse the whole reference series for a decision, including unchanged successes.
-spark-eval campaign replay dec-reference --target second --profile flash-other
-spark-eval campaign compare NEW_CAMPAIGN_ID --baseline interactive-c1
+brrr campaign replay dec-reference --target second --profile flash-other
+brrr campaign compare NEW_CAMPAIGN_ID --baseline interactive-c1
 ```
 
 All scored entry points apply review and launch checks automatically. Replaying a full campaign creates a new plan linked to the frozen input set. A proposal validates all attached evidence, including session integrity, relevant held-out confirmation and personal Pi validation for a daily driver. A five-run full suite alone cannot qualify. Return precise missing checks and keep the previous reference until an explicit, atomic promotion.

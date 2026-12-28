@@ -1,6 +1,6 @@
 # Paired full benchmark after Go grader v2
 
-The fresh series uses the [new Go grader](../reports/2026-12-26-go-grader-v2.md).
+The fresh series uses the [new Go grader](https://github.com/zytek/maxbrrr-results/blob/main/reports/2026-12-26-go-grader-v2.md).
 Use the Mac controller and the qualified Lima worker. Use SSH only to
 manage one guarded GB10 service at a time, with weights on NFS. Verify
 the active process, artifact metadata, template, recipe and evidence

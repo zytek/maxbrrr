@@ -2,9 +2,9 @@
 
 This document records the design. Use the [implemented workflow](benchmark-workflow.md) for current commands. The first deployment uses direct LAN HTTP on a private trusted network per the chosen topology. The two-hop SSH route below remains a proposal.
 
-Implementation plan · 26 December 2026 · Starting revision `b30a829`
+Implementation plan · 26 December 2026 · Starting revision `26837af`
 
-**Goal** — from a Mac checkout, run an existing spark-eval suite against either SSH-accessible inference machine, inspect the results locally and repeat the same workload after an update. Use one persistent ARM64 Linux VM for Pi, tools, independent grading and all timed HTTP requests. Keep the existing native Linux workflow.
+**Goal** — from a Mac checkout, run an existing maxbrrr suite against either SSH-accessible inference machine, inspect the results locally and repeat the same workload after an update. Use one persistent ARM64 Linux VM for Pi, tools, independent grading and all timed HTTP requests. Keep the existing native Linux workflow.
 
 This expands [step 4 of the agentic benchmark plan](agentic-benchmark-plan.md#8-implementation-order-and-definition-of-done). All new commands, files and interfaces below are proposals. The first milestone is an offline, end-to-end Pi repair against a simulated endpoint. That milestone needs neither GPU access nor model downloads.
 
@@ -70,13 +70,13 @@ Use [sandbox tests](../tests/test_sandbox.py), [Pi tests](../tests/test_pi.py) a
 
 ```sh
 # Proposed commands, to be implemented
-uv run spark-eval runner create lima
-uv run spark-eval runner doctor --runner lima
-uv run spark-eval inspect --runner lima --target spark -p flash-low
-uv run spark-eval run full --runner lima --target spark -p flash-low
-uv run spark-eval runner collect JOB_ID
-uv run spark-eval replay RUN_ID --runner lima --target second -p flash-other --dry-run
-uv run spark-eval compare RUN_ID NEW_RUN_ID
+uv run brrr runner create lima
+uv run brrr runner doctor --runner lima
+uv run brrr inspect --runner lima --target spark -p flash-low
+uv run brrr run full --runner lima --target spark -p flash-low
+uv run brrr runner collect JOB_ID
+uv run brrr replay RUN_ID --runner lima --target second -p flash-other --dry-run
+uv run brrr compare RUN_ID NEW_RUN_ID
 ```
 
 The example profiles are placeholders. Replay depends on the [input manifest work](agentic-benchmark-plan.md#4-replay-a-particular-run-after-an-update). The first implementation can run ordinary suites and retain v1's fresh-input behavior. Keep the selected runner, inference target and model profile independent.

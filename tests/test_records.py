@@ -385,7 +385,7 @@ def test_pi_budget_losses_and_infrastructure():
     for error in ("pi_length", "pi_timeout", "pi_request_limit"):
         record_error(b, b.attempts[0], error)
         report = history.compare(a, b)
-        assert "lost 1" in report and error in report and "spark-eval recheck" in report
+        assert "lost 1" in report and error in report and "brrr recheck" in report
     record_error(b, b.attempts[0], "pi_setup")
     assert "unresolved 1" in history.compare(a, b)
     b = a.model_copy(deep=True)

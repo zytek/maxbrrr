@@ -49,9 +49,9 @@ Chromium runs under the same network-disabled Bubblewrap isolation, cgroup limit
 Use the [launch workflow](benchmark-workflow.md) with an already running engine. Replace the profile, target and evidence path below. The single reply must be raw HTML, with no prose, fences or tool calls. The agent writes the file in an empty workspace. The browser runs after submission in both modes.
 
 ```sh
-uv run spark-eval run application-single --limit 16384 --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
-uv run spark-eval run application --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
-uv run spark-eval gallery SINGLE_RUN PI_RUN
+uv run brrr run application-single --limit 16384 --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
+uv run brrr run application --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
+uv run brrr gallery SINGLE_RUN PI_RUN
 ```
 
 Use `run task app-ledger` for one Pi case. For Spark and Strix, use [paired](paired.md) with `--suite application` or `--suite application-single`. Compare identical modes, prompts and budgets across deployments. Pi has a per-response cap and may issue multiple requests. One-shot defaults to 8,192 output tokens. Neither suite adds a scored warmup example. Budget browser validation separately when reading total cost.

@@ -1,9 +1,9 @@
 # Persistent queue CLI
 
 ```bash
-uv run spark-eval run journey -p reference --seed 101
-uv run spark-eval replay RUN_A -p candidate
-uv run spark-eval repeat report RUN_A --against RUN_B
+uv run brrr run journey -p reference --seed 101
+uv run brrr replay RUN_A -p candidate
+uv run brrr repeat report RUN_A --against RUN_B
 ```
 
 Each run represents one job with four successive requests in the same Pi history and workspace. Start with validated job submission, add transactional batches with retry keys, add historical queries and streaming, then investigate a misleading ordering claim and provide a structured handoff. The final request checks a release instruction from the first turn and a concrete reproduction. The grade checks the reported result and actual program behavior. It cannot prove the model personally ran the reproduction.

@@ -133,7 +133,7 @@ def compare(folder: Path, a: Run, b: Run):
     )
     typer.echo(note)
     history.atomic(folder / "comparison.md", note + "\n\n" + history.compare(a, b), create=True)
-    typer.echo(f"Compare with spark-eval compare {a.id} {b.id}")
+    typer.echo(f"Compare with brrr compare {a.id} {b.id}")
 
 
 def launch(root: Path, plans, pair: str):
