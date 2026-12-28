@@ -231,3 +231,35 @@ async def test_pi_bridge_injects_route_outside_child(tmp_path, peer, monkeypatch
     assert b"200 OK" in output and SECRET.encode() not in output
     assert json.loads(posts[0])["provider"]["only"] == ["featherless/bf16"]
     assert coverage.validated == 1 and coverage.receipts[0].cost == 0.00052
+
+
+def test_receipt_only_trailer_has_no_payload_time():
+    from maxbrrr.stream import _Stream
+
+    _, p = config.load_profile(Path("."), NAME, None, None)
+    finish = {"choices": [{"index": 0, "delta": {"content": "ok"}, "finish_reason": "stop"}]}
+    trailer = {
+        "choices": [
+            {"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": "stop"}
+        ],
+        "usage": {"prompt_tokens": 12, "completion_tokens": 2, "total_tokens": 14, "cost": 0.0001},
+    }
+    receipt = openrouter.Receipt(p.openrouter)
+    state = _Stream(receipt)
+    state.event(finish, 1, MODEL)
+    state.event(trailer, 2, MODEL)
+    assert state.times == [1] and state.result.text == "ok"
+    assert state.counts["output_tokens"] == 2 and receipt.cost == 0.0001
+    with pytest.raises(ValueError):
+        state.event(trailer, 3, MODEL)
+    for event in (
+        trailer,
+        {**trailer, "usage": None},
+        {**trailer, "choices": finish["choices"]},
+        {**trailer, "choices": [{"delta": {}, "finish_reason": "length"}]},
+        {**trailer, "choices": [{"delta": {"reasoning": "late"}, "finish_reason": "stop"}]},
+    ):
+        state = _Stream(None if event is trailer else openrouter.Receipt(p.openrouter))
+        state.event(finish, 1, MODEL)
+        with pytest.raises(ValueError):
+            state.event(event, 2, MODEL)

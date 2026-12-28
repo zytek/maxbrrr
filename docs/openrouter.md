@@ -38,3 +38,5 @@ The run stays on the same workload and rubric versions for matching. `settings.r
 [Usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting) supplies credits. Compare `openrouter_cost_reports`, `openrouter_model_matches` and `openrouter_provider_matches` to `openrouter_requests`. A partial cost leaves `openrouter_cost_credits` null. Include the warm-up separately when reconciling with billing.
 
 The client retains observable wall times and token counts. Gateway buffering and routing prevent controlled decode attribution. Hosted runs stay exploratory, with controlled timing deltas withheld by `compare` and no local baseline promotion.
+
+Some OpenRouter streams repeat the terminal finish reason in their usage chunk. The parser accepts one matching, payload-free trailer with usage for hosted requests. It includes the cost and token counts while retaining the timestamp of the last generated payload. Late content and contradictory finish reasons remain errors. The same validation applies to Pi tool turns.
