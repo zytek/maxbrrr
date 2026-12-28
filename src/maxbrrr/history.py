@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import efficiency, inventory, quality
+from . import app_cases, efficiency, inventory, quality
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -399,10 +399,19 @@ def report(r: Run) -> str:
                 )
             if detail := r.evidence.get("probe_misses_v1"):
                 out.append(f"Invalid replies · {detail}.")
-    if r.settings.get("grader") == "application-v1":
+    if r.settings.get("grader") in app_cases.GRADERS:
         from .app_cases import DESCRIPTIONS
 
-        out.extend(["", "## Application checks · v1", ""])
+        version = str(r.settings["grader"]).removeprefix("application-")
+        out.extend(["", f"## Application checks · {version}", ""])
+        if budget := r.settings.get("thinking_budget_tokens"):
+            out.append(
+                f"Requested thinking cap · {budget} tokens within {r.settings['limit']} total."
+            )
+        for a in r.attempts:
+            strict = a.outcomes.get("strict_status")
+            if strict and strict != a.status and a.status in ("pass", "fail"):
+                out.append(f"- {a.key} · Strict v1 {strict}, {version} {a.status}.")
         for a in r.attempts:
             if a.status == "pass":
                 continue
@@ -418,7 +427,7 @@ def report(r: Run) -> str:
         from .test_quality import summary as test_summary
 
         out.extend(["", test_summary(r.attempts)])
-    if (pi or r.settings.get("grader") == "application-v1") and any(a.checks for a in r.attempts):
+    if (pi or r.settings.get("grader") in app_cases.GRADERS) and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
         out.extend(["", "## Requirement breakdown · assessment-v1", "", breakdown(project(r))])

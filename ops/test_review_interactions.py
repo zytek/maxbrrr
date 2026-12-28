@@ -53,3 +53,9 @@ async def test_entire_network_interaction():
         pair_first.replace("delete graph[edge]", "graph[edge]=1"),
     ]:
         assert not all((await base.render(faulty.encode(), review.probes(case))).values())
+
+
+def test_live_rules_match_offline_review():
+    for case in app_cases.CASES:
+        offline = review.probes(case) if case in review.RULES else base.probes(case)
+        assert app_cases.reviewed_probes(case) == offline

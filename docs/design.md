@@ -156,6 +156,8 @@ The application suite separates building a working page from navigating a reposi
 
 [Offline application review](application-tasks.md#offline-review-of-application-v1) preserves the v1 run and checks counter formatting and SVG layering using the saved page in the original sandbox. The v3 review also tests two interpretations of empty routes and graph input order. Each derived report names its review version and implementation digest. Unstable reproductions remain unresolved. Review timings stay separate from inference and original grading.
 
+The live application-v2 grader records strict and revised results in one attempt. Repeated renders run inside the same disposable sandbox boundary and contribute to validation time. An optional local one-shot thinking cap is a separate request field, recorded in settings and the replay contract. Changing either the reasoning allowance or the total completion limit starts a new input series.
+
 The [matrix](matrix.md) compares explicitly selected runs. It checks compatibility across every pair before showing a frontier. The objectives are strict completions and campaign time, with an additional peak memory frontier when observations allow it. Leave estimates out of the memory frontier. The [deployment assessment](deployment.md) binds optional operator evidence to a launch, run interval and result digest. Keep evaluator resources separate from service and serving-host observations. A low cost per success can coexist with pressure or incomplete deployment evidence.
 
 ### Client phases v1

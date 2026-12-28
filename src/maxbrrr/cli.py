@@ -13,6 +13,7 @@ from rich.console import Console
 from rich.markdown import Markdown
 
 from . import (
+    app_cases,
     application,
     archive,
     assessment,
@@ -118,6 +119,7 @@ async def execute(
     service=None,
     engine_log=None,
     limit=8192,
+    thinking_budget=None,
     sizes=None,
     level=None,
     sweeping=False,
@@ -133,6 +135,15 @@ async def execute(
     guest_job=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    if thinking_budget is not None and (
+        suite != "application-single"
+        or p.openrouter
+        or (level or p.reasoning) in ("off", "template")
+        or not 0 < thinking_budget < limit
+    ):
+        fail(
+            "Use a positive thinking budget below --limit on local application-single with an explicit reasoning effort."
+        )
     router_key = openrouter.key(p.url) if p.openrouter and suite else None
     if p.openrouter:
         if guest_job or evidence or telemetry or service or engine_log or server_spec:
@@ -239,11 +250,15 @@ async def execute(
         if (
             suite in ("application", "application-single")
             or (suite == "task" and task in application.CASES)
-            or (retry and retry[0].settings.get("grader") == "application-v1")
+            or (retry and retry[0].settings.get("grader") in app_cases.GRADERS)
         ):
-            intended["grader"] = "application-v1"
+            intended["grader"] = app_cases.GRADER
             if suite == "application-single":
                 intended["timing"] = "sse-read-v2"
+                if thinking_budget is not None:
+                    if evidence and observed.get("thinking_budget") != thinking_budget:
+                        fail("The requested thinking budget differs from launch evidence.")
+                    intended["thinking_budget_tokens"] = thinking_budget
             if not await application.preflight():
                 fail(
                     "Application grader unavailable. Install the pinned guest browser with ops/lima/browser.sh."
@@ -587,6 +602,12 @@ def run(
         None, min=1, max=86400, help="Stability duration, default 600"
     ),
     limit: int | None = typer.Option(None, min=1, max=131072),
+    thinking_budget: int | None = typer.Option(
+        None,
+        min=1,
+        max=131071,
+        help="Request a thinking token cap inside --limit for local application-single.",
+    ),
     sizes: str | None = typer.Option(
         None, help="Comma-separated targets in Ki tokens or exact tokens with a t suffix"
     ),
@@ -658,6 +679,7 @@ def run(
         server_spec=server_spec,
         smoke=smoke,
         limit=limit or 8192,
+        thinking_budget=thinking_budget,
         sizes=sizes,
         concurrency=concurrency or 1,
         compact_at=compact_at,

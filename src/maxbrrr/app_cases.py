@@ -4,6 +4,9 @@ Only CASES is presented to the model. The probe expressions are evaluated in
 the disposable browser after the application has loaded, in dictionary order.
 """
 
+GRADER = "application-v2"
+GRADERS = ("application-v1", GRADER)
+
 LEDGER = "app-ledger"
 WAREHOUSE = "app-warehouse"
 SCHEDULER = "app-scheduler"
@@ -518,10 +521,14 @@ const input=(id,v)=>{
 const near=(x,y)=>Number.isFinite(x)&&Math.abs(x-y)<0.0011;
 const fill=id=>visible(id)&&!['none','transparent','rgba(0, 0, 0, 0)'].includes(style(id).fill)&&+style(id).fillOpacity>0;
 """
-_LEDGER_HELP = """
+_COUNTS = "const counts=(a,d,r)=>[text('accepted'),text('duplicates'),text('rejected')].join()=== [a,d,r].join();"
+_LEDGER_HELP = (
+    """
 const row=(id,expected)=>visible(id)&&
  Array.from(get(id).cells,x=>x.textContent.trim()).join('|')===expected;
-const counts=(a,d,r)=>[text('accepted'),text('duplicates'),text('rejected')].join()=== [a,d,r].join();
+"""
+    + _COUNTS
+    + """
 const apply=csv=>{input('csv','id,area,month,amount\\n'+csv);click('apply')};
 const bars=(e,w)=>{
  const a=box('eastBar'),b=box('westBar'),chart=box('bars');
@@ -532,6 +539,7 @@ const bars=(e,w)=>{
  [a,b].every(r=>r.left>=chart.left-1&&r.right<=chart.right+1&&r.top>=chart.top-1&&r.bottom<=chart.bottom+1);
 };
 """
+)
 _WAREHOUSE_HELP = """
 const at=(x,y)=>{
  const id='cell-'+x+'-'+y;
@@ -845,3 +853,57 @@ def probes(case: str) -> dict[str, str]:
         name: "(()=>{try{" + _HELPERS + _EXTRA.get(case, "") + check + "\n}catch{return false}})()"
         for name, (_, check) in _CHECKS[case].items()
     }
+
+
+# The original probes stay available for reporting strict v1 outcomes. Only
+# the named checks below may change under the revised interaction rules.
+REVIEW_CHECKS = {
+    LEDGER: {"challenge_initial", "challenge_empty", "challenge_refunds"},
+    ILLUSTRATION: {"challenge_layering"},
+    WAREHOUSE: {"challenge_walk", "challenge_ship", "control_reset"},
+    NETWORK: {
+        "challenge_shortest",
+        "challenge_add",
+        "challenge_disconnect",
+        "challenge_restore",
+        "challenge_atomic",
+    },
+}
+
+# Keep the entire interaction sequence intact in each fresh browser.
+_COUNTS_WITH_LABEL = r"""
+const counts=(a,d,r)=>['accepted','duplicates','rejected'].every((id,i)=>{
+ const value=String([a,d,r][i]);
+ const label=get(id).innerText.trim().toLowerCase().replace(/\s+/g,' ');
+ return visible(id) && (label===value ||
+   new RegExp('^'+id+' *:? *'+value+'$').test(label) ||
+   new RegExp('^'+value+' *'+id+'$').test(label));
+});
+"""
+_LAYER_WITH_SPOKES = """[-1,1].every(side=>[288,292,296].some(y=>
+ [5,9,13].some(dx=>painted(id,attr(id,'cx')+side*dx,y))))"""
+
+
+def reviewed_probes(case: str) -> dict[str, str]:
+    checks = probes(case)
+    for key in REVIEW_CHECKS.get(case, set()):
+        if case == LEDGER:
+            old, new = _COUNTS, _COUNTS_WITH_LABEL
+        elif case == ILLUSTRATION:
+            old, new = "painted(id,attr(id,'cx'),290)", _LAYER_WITH_SPOKES
+        elif case == NETWORK:
+            if key == "challenge_restore":
+                # Depends on the snapshots produced by earlier actions.
+                continue
+            old = "input('weight',cost);click(a);click(b)"
+            new = "click(a);click(b);input('weight',cost)"
+        elif key == "challenge_walk":
+            old = "+text('remaining')!==8-i"
+            new = "!(text('remaining')===String(8-i)||(i===8&&text('remaining')==='-'))"
+        else:
+            old = "text('remaining')==='0'"
+            new = "['0','-'].includes(text('remaining'))"
+        if checks[key].count(old) != 1:
+            raise ValueError("Unexpected application probe")
+        checks[key] = checks[key].replace(old, new)
+    return checks

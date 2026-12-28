@@ -1,4 +1,4 @@
-# Application tasks v1
+# Application tasks
 
 The six tasks test whether a model can turn a precise product brief into a working offline `index.html`. The same briefs and browser checks apply to single replies and agent workspaces. Each brief specifies the visible controls, DOM identifiers, starting data and synchronous behavior. The page must fit a 1280 × 800 viewport. Only the brief goes to the model.
 
@@ -10,6 +10,18 @@ The six tasks test whether a model can turn a precise product brief into a worki
 | `app-physics` | Advance gravity and damped collisions with adjustable controls and compare against an independent Python calculation | Clamp a wall impact and discard overshoot |
 | `app-network` | Edit weighted SVG edges, recompute shortest paths with tie breaking and restore JSON atomically | Keep the first discovered route |
 | `app-illustration` | Compose a railway scene with specified SVG geometry, foreground layering and day/night controls | Raise one wheel off the rail |
+
+## Live grading and output budgets
+
+The v1 briefs and interaction modes now use the `application-v2` grader. It records `outcomes.strict_status` for the first browser sequence and preserves any changed checks as `outcomes.strict_<check>`. The ordinary status and checks describe the selected sequence. Count labels and wheel spokes are checked using the rules in the offline review below. For an ambiguous graph or warehouse interaction, a fresh alternate sequence must pass completely twice. `outcomes.interaction` identifies such a success. Missing submission checks cannot be recovered by a second browser sequence. Grader time includes every render. The JPEG hashes refer to the selected sequence. Unstable results remain grader errors. Earlier v1 runs keep their original scores and private replay bundles.
+
+For `application-single`, `--limit` covers reasoning and the final HTML together. When a local endpoint accepts `thinking_budget_tokens`, use `--thinking-budget` to hold reasoning fixed while increasing total output space. Choose a positive value below the total cap and supply matching operator evidence for a reviewed launch. The option requires an explicit reasoning effort and applies only to the six scored one-shot requests. Omission retains the engine policy. The requested cap does not prove that the engine honored it. Check response usage, closure markers and engine logs where available. Other suites and OpenRouter reject this option.
+
+```sh
+uv run --frozen brrr run application-single --limit 32768 --thinking-budget 12288 --seed 101 --timeout 600 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
+```
+
+A budget change starts a new series. Replay preserves both limits. When comparing two budgets, verify the saved prompt bytes and matched seed for each case. Use the same scoring rules for both sets and report generation and validation time separately.
 
 ## Reading failures
 
@@ -23,7 +35,7 @@ The checks sample rendered bounds, computed styles, SVG geometry, hit testing an
 
 Run `uv run --offline --frozen pytest tests/test_app_cases.py tests/test_application.py` in the evaluation guest with the pinned browser installed. Ordinary offline checks parse fixture markup and verify the correspondence between prompts, ordered checks, descriptions and mutations. The optional browser tests render every reference and its one-defect variant through the isolated grader. Each reference must pass all checks, and its variant must fail the named requirement. A skipped browser test leaves calibration unverified.
 
-Keep generated pages, logs and screenshots private. Only run generated pages through the disposable sandbox. Changes to briefs, checks or calibration code alter the application fixture digest. Compare runs using matching fixtures and the same interaction mode.
+Keep generated pages, logs and raw captures private. Archive only explicitly reviewed JPEGs matching the attempt hashes. Only run generated pages through the disposable sandbox. Changes to briefs, checks or calibration code alter the application fixture digest. Compare runs using matching fixtures and the same interaction mode.
 
 ## Install the optional browser
 

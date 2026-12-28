@@ -135,7 +135,7 @@ def _card(root: Path, r: Run, a: Attempt) -> str:
         out.append("</ul>")
     elif not a.checks:
         out.append("<p>Check evidence unavailable</p>")
-    if r.settings.get("grader") == "application-v1":
+    if r.settings.get("grader") in app_cases.GRADERS:
         out.append("<section>")
         for name, label in (("before", "Initial render"), ("after", "After interactions")):
             image = _read(folder / (name + ".jpg"), a.outcomes.get(name + "_hash", ""))

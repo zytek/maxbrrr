@@ -209,3 +209,96 @@ async def test_real_pi_application_with_loopback(tmp_path):
     card = (path.parent / "0.html").read_text()
     assert "tool_execution_end  write" in card and "Trial " in card
     assert card.count("data:image/jpeg;base64,") == 2
+
+
+def test_budget_covered_by_replay_contract(tmp_path):
+    from maxbrrr import replay
+    from maxbrrr.domain import Run
+
+    run = Run(
+        profile="test",
+        engine="generic",
+        model="model",
+        evaluator="test",
+        protocol="application-single-v1",
+        settings={
+            "grader": app_cases.GRADER,
+            "timeout_s": 600.0,
+            "limit": 32768,
+            "thinking_budget_tokens": 12288,
+        },
+        attempts=single.plan("application-single", 1, 32768),
+    )
+    bundle = replay.Bundle(entropy="1" * 64, contract=replay._contract(run))
+    args = replay._options(tmp_path, run, bundle)
+    assert args[args.index("--thinking-budget") + 1] == "12288"
+    run.settings["thinking_budget_tokens"] = 13927
+    with pytest.raises(replay.ReplayError):
+        replay._options(tmp_path, run, bundle)
+
+
+@pytest.mark.parametrize("case", [app_cases.WAREHOUSE, app_cases.NETWORK])
+async def test_live_alternate_requires_full_repeated_sequence(case, monkeypatch):
+    strict = {key: True for key in app_cases.probes(case)}
+    original = strict.copy()
+    lost = next(iter(app_cases.REVIEW_CHECKS[case]))
+    original[lost] = False
+    calls = []
+
+    async def observe(html, probes):
+        calls.append(probes)
+        return answers.pop(0), {}
+
+    monkeypatch.setattr(application, "_observe", observe)
+    a = application.plan(case)
+    answers = [original, strict, strict]
+    assert (await application._evaluate(a, b""))[0] == strict
+    assert a.outcomes["strict_status"] == "fail"
+    assert a.outcomes["strict_" + lost] == "fail"
+    assert calls == [
+        app_cases.probes(case),
+        app_cases.reviewed_probes(case),
+        app_cases.reviewed_probes(case),
+    ]
+    b = application.plan(case)
+    answers = [original, strict, original]
+    with pytest.raises(ValueError, match="Unstable"):
+        await application._evaluate(b, b"")
+    answers = [original, {**strict, next(iter(strict)): False}]
+    assert (await application._evaluate(b, b""))[0] == original
+    b.checks["complete_reply"] = False
+    answers = [original]
+    assert (await application._evaluate(b, b""))[0] == original
+
+
+@pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
+@pytest.mark.parametrize("case", list(app_cases.REVIEW_CHECKS))
+async def test_live_review_accepts_valid_variants(tmp_path, case):
+    page = app_cases.reference(case)
+    if case == app_cases.LEDGER:
+        page = page.replace("el(k).textContent=v;", "el(k).textContent=k+': '+v;")
+    elif case == app_cases.ILLUSTRATION:
+        page = page.replace(
+            "</svg>", '<path d="M176 275V335M442 275V335" stroke="#edf" stroke-width="4"/></svg>'
+        )
+    elif case == app_cases.WAREHOUSE:
+        page = page.replace("remaining:path.length", "remaining:path.length||'-'")
+    else:
+        start = page.index("const edge=pair(selected,name)")
+        end = page.index("if(cost===0)", start)
+        page = (
+            page[:start]
+            + """const edge=pair(selected,name);
+        selected='';
+        el('weight').value=graph[edge]||0;
+        el('weight').onchange=()=>{
+        const cost=el('weight').valueAsNumber;"""
+            + page[end:]
+        ).replace("render()\n  };", "render()\n    };\n  };")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "index.html").write_text(page)
+    a = application.plan(case)
+    await application.grade(a, tmp_path, work, tmp_path)
+    assert a.status == "pass" and a.outcomes["strict_status"] == "fail"
+    assert all(a.checks.values())

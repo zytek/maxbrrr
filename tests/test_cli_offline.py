@@ -483,11 +483,38 @@ def test_single_application_suite_runs_offline(peer, tmp_path):
         + event(choices=[], usage={"prompt_tokens": 1024, "completion_tokens": 1200})
         + DONE
     )
-    cli(tmp_path, "run", "application-single", "--limit", "2048", *peer.args)
+    cli(
+        tmp_path,
+        "run",
+        "application-single",
+        "--limit",
+        "2048",
+        "--thinking-budget",
+        "1024",
+        *peer.args,
+    )
     run, report = saved(tmp_path)
-    assert run["settings"]["grader"] == "application-v1" and "Application checks" in report
+    assert run["settings"]["grader"] == "application-v2" and "Application checks" in report
     assert len(peer.posts) == len(run["attempts"]) == 6
+    assert run["settings"]["thinking_budget_tokens"] == 1024
+    assert all(post["thinking_budget_tokens"] == 1024 for post in peer.posts)
     assert all(
         a["status"] == "pass" and a["metrics"]["phase_version"] == 1 for a in run["attempts"]
     )
     assert "app-ledger" in report and "<script>" not in report
+
+
+def test_application_budget_guard(tmp_path, peer):
+    for suite, budget in [("screen", "100"), ("application-single", "2048")]:
+        cli(
+            tmp_path,
+            "run",
+            suite,
+            "--limit",
+            "2048",
+            "--thinking-budget",
+            budget,
+            *peer.args,
+            success=False,
+        )
+    assert not peer.gets and not peer.posts

@@ -17,7 +17,7 @@ from typing import Literal
 import typer
 from pydantic import Field, field_validator
 
-from . import config, history, inventory, replay, research
+from . import app_cases, config, history, inventory, replay, research
 from .domain import Label, Record, Run, digest, identifier
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -74,6 +74,9 @@ class Job(Record):
     telemetry: bool = False
     smoke: bool = False
     limit: int = 8192
+    thinking_budget: int | None = Field(
+        default=None, gt=0, lt=131072, exclude_if=lambda value: value is None
+    )
     sizes: str | None = None
     concurrency: Literal[1, 2, 4, 8] = 1
     compact_at: int | None = None
@@ -233,7 +236,7 @@ def artifacts(r: Run):
         key = history.valid_id(a.key)
         if r.protocol == "sessions-v1":
             yield f".local/tasks/{rid}/{a.case}.trace"
-        elif r.settings.get("grader") == "application-v1":
+        elif r.settings.get("grader") in app_cases.GRADERS:
             for name in (
                 "prompt.txt",
                 "answer.txt",

@@ -81,6 +81,8 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
+    if "thinking_budget_tokens" in run.settings:
+        keys += ("thinking_budget_tokens",)
     from . import stability, workloads
 
     generators = [inspect.getsource(challenge), inspect.getsource(workloads.marker)]
@@ -255,6 +257,8 @@ def _options(root: Path, source: Run, bundle: Bundle):
             args.extend(["--sizes", sizes])
         plan = single.plan(suite, trials, limit, sizes)
         args.extend(["--limit", str(limit), "--trials", str(trials)])
+        if suite == "application-single" and "thinking_budget_tokens" in settings:
+            args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
     elif suite in parallel.SUITES:
         width = int(str(settings["concurrency"]))
         if width not in (1, 2, 4, 8):
