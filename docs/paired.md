@@ -2,6 +2,8 @@
 
 Use `paired` to send two deployments the same workload concurrently. The Mac stages two isolated job directories in one provisioned Lima guest. Separate systemd units handle execution, checkpoints, results and private artifacts. Keep the two engines under operator control. Coordinate the hosts with their users before running.
 
+See the [Qwen4 test plan](qwen4-paired-plan.md) for the reviewed Infernix and Halogen profiles, effort order and readiness checks.
+
 ## Configure the targets
 
 Follow [the guest setup](guest.md) and [the LAN and launch workflow](benchmark-workflow.md). Each target must use a distinct private LAN IPv4 address. This is direct, unauthenticated HTTP on a trusted network. Use the actual interface, port and advertised model names in the Mac's private `.local/targets.toml`. These values illustrate the file format.
@@ -18,7 +20,7 @@ port = 8731
 models = ["halogen-qwen4-35b-a3b"]
 ```
 
-Choose the appropriate profiles for the running engines. A profile may use a loopback placeholder with the matching port. Both targets may select the same profile when ports and model aliases agree. For a local validation profile, for example `profiles/strix-low.toml`, set the actual context and sampling policy.
+Choose the appropriate profiles for the running engines. A profile may use a loopback placeholder with the matching port. Both targets may select the same profile when ports and model aliases agree. The reviewed Halogen and Infernix profiles use loopback placeholders. For an additional local validation profile set the actual context and sampling policy, for example in `profiles/strix-low.toml`.
 
 ```toml
 engine = "generic"
@@ -39,7 +41,7 @@ Use the project environment on the Mac. Start with an offline local check. Remov
 ```sh
 uv run --frozen brrr paired --suite repository-hard --seed 907 --timeout 600 \
   --left-target spark --left-profile infernix-qwen4-low \
-  --right-target strix --right-profile strix-low --smoke --dry-run
+  --right-target strix --right-profile halogen-qwen4-low --smoke --dry-run
 ```
 
 Each fresh pair generates a shared private input recipe, with separate run IDs. For sampled suites `--seed` requests the same seed on both deployments. Omitting it removes both profile seeds. Seed support and determinism are unverified. For greedy speed measurements omit the seed. For individual tasks and tokenizer-dependent context curves use a previous run as the input source.

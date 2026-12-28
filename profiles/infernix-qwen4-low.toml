@@ -1,9 +1,10 @@
 engine = "infernix"
 model = "qwen4"
-url = "http://127.0.0.1:9001/v1"
-review = "qwen4-infernix-82500f47"
-build = "82500f47316b383ca2175419c96b8d64bdb98427"
+build = "cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c"
 weights = "a3907a25a16b38ba82c20ee1e9513c54e7789285"
+url = "http://127.0.0.1:9001/v1"
+review = "qwen4-infernix-cdb0b6a2"
+quantization = "nvfp4-fastq-rht16"
 context = 262144
 speculation = "dflash2"
 cache = "on"
