@@ -55,3 +55,56 @@ uv run brrr gallery SINGLE_RUN PI_RUN
 ```
 
 Use `run task app-ledger` for one Pi case. For Spark and Strix, use [paired](paired.md) with `--suite application` or `--suite application-single`. Compare identical modes, prompts and budgets across deployments. Pi has a per-response cap and may issue multiple requests. One-shot defaults to 8,192 output tokens. Neither suite adds a scored warmup example. Budget browser validation separately when reading total cost.
+
+## Offline review of application-v1
+
+Two v1 checks can reject correct pages. A count card can include its own label, and a decorative spoke can intercept the single wheel hit test. Keep the original result, costs, input digest and captures. For a comparison affected by either issue use `application-review-v2` for every run in both modes on every host. Report the two scores separately.
+
+[The reviewer](../ops/regrade_applications.py) checks the source hash and fixture, then uses the original network-disabled grader to render each eligible ledger and illustration twice. It reproduces the original browser checks and runs the revised probes on a fresh page. The same interactions run in order. All unaffected checks must agree. Submission rules, including completion and raw HTML, still apply.
+
+- Count cards may show the exact integer alone or with the matching label immediately before or after it. Multiple numbers, unrelated labels and incorrect values still fail. The three count checks retain all row and bar assertions.
+- For each wheel, require a visible hit on **both** sides of its center in the overlap with the train body. Sample at horizontal offsets 5, 9 and 13 on each side and at heights 288, 292 and 296 in the SVG. Keep the contrasting fill requirement. This tests exposure at selected points. It cannot verify every pixel.
+
+Run the additional regression tests in the qualified Linux guest with the original v1 source and the pinned browser. Include both Python files from `ops/` when staging these tests. They are separate from the live runner snapshot.
+
+```sh
+uv run --offline --frozen pytest tests/test_app_cases.py tests/test_application.py ops/test_regrade_applications.py
+```
+
+Use a completed Lima job and its original virtual environment. From the evaluator checkout on the Mac, set JOB and RUN to the recorded IDs. Confirm the result and job match. The script runs only in the guest and the generated page enters only the existing isolated renderer.
+
+```sh
+cfg="$HOME/.lima/maxbrrr/ssh.config"
+ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-maxbrrr \
+  "set -eu
+   cd ~/jobs/$JOB
+   script=\$(mktemp)
+   trap 'rm -f -- \"\$script\"' EXIT
+   cat > \"\$script\"
+   .venv/bin/python -I \"\$script\" $RUN" < ops/regrade_applications.py
+```
+
+Review the JSON before saving as `reports/<run-id>.application-review-v2.json` in the archive. Join by run ID, case and trial. Report null verdicts as unresolved. Keep the reviewer SHA-256 consistent across comparisons. Never count the review as a second model attempt. Retain the original cost and exclude offline review duration from model timings.
+
+### Alternative interactions in application-review-v3
+
+Use [application-review-v3](../ops/review_interactions.py) for the Qwen4 campaign. This includes the v2 review above. It separately measures two ambiguities in the original product briefs. Compare it with strict v1 to see how much these interpretations matter.
+
+- The warehouse specifies a dash for empty values. Test a dash or a literal zero only for an empty route. Require every positive remaining distance, legal intermediate step, stock change and move count as before.
+- The graph editor requires a pair of clicks and a numeric weight. It does not specify their order. Test the original weight-first sequence and a separate nodes-first sequence. A page must pass a whole sequence on its own, including save, disconnect, restore and invalid edits.
+
+For both tasks reproduce the original evidence from the saved submission first. Require the initial controls and unaffected checks to agree. Retain all submission checks. Only credit an alternate interaction if the entire alternate sequence passes twice in fresh isolated renders. An inconsistent repeat stays unresolved. V3 combines the v2 and v3 script bytes in that order for the reviewer SHA-256. It produces `reports/<run-id>.application-review-v3.json` with the same fields as v2 plus the evidence value `alternative_reproduced` for newly verified successes.
+
+Run both test modules in the guest with `uv run --offline --frozen pytest tests/test_app_cases.py tests/test_application.py ops/test_regrade_applications.py ops/test_review_interactions.py`. Use the following from the Mac for an individual offline review. Substitute the IDs of a completed job and its run. Review the JSON before archiving it.
+
+```sh
+cfg="$HOME/.lima/maxbrrr/ssh.config"
+COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C ops regrade_applications.py review_interactions.py |
+  ssh -F "$cfg" -o ControlPath=none -o ForwardAgent=no -l benchmark lima-maxbrrr "
+    set -eu
+    cd ~/jobs/$JOB
+    stage=\$(mktemp -d)
+    trap 'rm -f -- \"\$stage/regrade_applications.py\" \"\$stage/review_interactions.py\" && rmdir \"\$stage\"' EXIT
+    tar -xf - -C \"\$stage\"
+    .venv/bin/python -B -E -s \"\$stage/review_interactions.py\" $RUN"
+```
