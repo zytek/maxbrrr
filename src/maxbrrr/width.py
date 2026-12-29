@@ -1,0 +1,356 @@
+"""Plan matched endpoint loads and audit explicit runs without opening private histories."""
+
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from datetime import datetime
+from itertools import permutations
+from pathlib import Path
+from typing import Literal
+
+import typer
+
+from . import history, parallel, quality_budget
+from .domain import WIDTH_LIMITS, WIDTH_PROTOCOLS, Attempt, Run, digest
+
+app = typer.Typer(no_args_is_help=True)
+Series = dict[tuple[int, int], list[Run]]
+
+
+def schedule(suite: str, first: int, count: int):
+    if suite not in WIDTH_LIMITS or not 1 <= count <= 100 or not 0 <= first <= 2**31 - count:
+        raise ValueError("Check suite, first seed and count.")
+    orders = list(permutations(WIDTH_LIMITS[suite]))
+    # Rotate the leading width before reversing the direction of the rotation.
+    if len(orders) == 6:
+        orders = [orders[i] for i in (0, 3, 4, 1, 2, 5)]
+    for i, seed in enumerate(range(first, first + count)):
+        order = orders[i % len(orders)]
+        cases = parallel.panel_cases(suite, seed)
+        for block, w in enumerate(order + order[::-1], 1):
+            yield {
+                "suite": suite,
+                "seed": seed,
+                "block": block,
+                "concurrency": w,
+                "inputs_from_block": None if block == 1 else 1,
+                "groups": [cases[j : j + w] for j in range(0, len(cases), w)],
+            }
+
+
+@app.command()
+def plan(
+    suite: Literal["width-study", "width-panel", "width-holdout"] = "width-panel",
+    first_seed: int = 401,
+    count: int = 6,
+):
+    """Print a counterbalanced JSON plan. Each seed reuses the first run's private inputs."""
+    try:
+        blocks = list(schedule(suite, first_seed, count))
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    typer.echo(json.dumps({"version": "width-plan-v1", "blocks": blocks}, indent=2))
+
+
+def _integer(run: Run, key: str) -> int:
+    value = run.settings.get(key)
+    if type(value) is not int:
+        raise ValueError(f"{run.id} lacks an integer {key}")
+    return value
+
+
+def _identity(run: Run):
+    settings = {k: v for k, v in run.settings.items() if k not in ("concurrency", "seed")}
+    machine = {k: v for k, v in run.machine.items() if k != "captured_at"}
+    evidence = {k: run.evidence.get(k) for k in ("launch_id", "review_digest", "recipe_digest")}
+    if not all(evidence.values()) or not settings.get("snapshot") or not run.evaluator:
+        raise ValueError(f"{run.id} lacks deployment evidence")
+    return digest(
+        [
+            run.protocol,
+            run.profile,
+            run.engine,
+            run.model,
+            run.evaluator,
+            settings,
+            machine,
+            evidence,
+        ]
+    )
+
+
+def _series(runs: list[Run]) -> Series:
+    if not runs or len({r.id for r in runs}) != len(runs):
+        raise ValueError("Supply distinct run IDs for one deployment.")
+    if any(
+        r.protocol not in WIDTH_PROTOCOLS
+        or r.settings.get("quality_budget") != quality_budget.VERSION
+        for r in runs
+    ):
+        raise ValueError("Use only matched quality-v1 width diagnostics.")
+    if len({_identity(r) for r in runs}) != 1:
+        raise ValueError("Separate deployments, protocols, builds, launches or settings.")
+    groups: Series = defaultdict(list)
+    inputs = {}
+    fixtures = {}
+    first = {}
+    for r in runs:
+        seed = _integer(r, "seed")
+        w = _integer(r, "concurrency")
+        suite = r.protocol.removesuffix("-v1")
+        if w not in WIDTH_LIMITS[suite] or [a.case for a in r.attempts] != parallel.panel_cases(
+            suite, seed
+        ):
+            raise ValueError(f"{r.id} has an unexpected width or case order")
+        if any(a.trial != 1 for a in r.attempts):
+            raise ValueError("Unexpected trial index.")
+        key = r.evidence.get("input_digest")
+        if not key or key != inputs.setdefault(seed, key):
+            raise ValueError(f"Missing or different frozen inputs at seed {seed}")
+        for a in r.attempts:
+            if not a.fixture or fixtures.setdefault(a.case, a.fixture) != a.fixture:
+                raise ValueError(f"Missing or changed fixture {a.case}")
+            h = a.outcomes.get("initial_request_hash")
+            if h and (
+                not re.fullmatch("[0-9a-f]{64}", h) or h != first.setdefault((seed, a.case), h)
+            ):
+                raise ValueError(f"Different initial requests at seed {seed} for {a.case}")
+        groups[seed, w].append(r)
+    for (seed, w), rs in groups.items():
+        if len(rs) > 2:
+            raise ValueError(f"Select at most two runs for seed {seed} at C{w}.")
+        rs.sort(key=lambda r: datetime.fromisoformat(r.created))
+    return groups
+
+
+def _grade(r: Run, a: Attempt) -> str:
+    if (
+        r.interrupted
+        or not r.ended
+        or r.conflicts
+        or history.incidents(r)
+        or not a.outcomes.get("initial_request_hash")
+        or not a.metrics.get("requests")
+        or a.status not in ("pass", "fail")
+        or a.error == "session_leak"
+        or {"over_cap", "unconfirmed_load"}.intersection(a.flags)
+    ):
+        return "unresolved"
+    return a.status
+
+
+def _timed(r: Run) -> bool:
+    return bool(
+        r.duration_s
+        and math.isfinite(r.duration_s)
+        and r.duration_s > 0
+        and parallel.valid_queue(r)
+        and all(_grade(r, a) != "unresolved" for a in r.attempts)
+    )
+
+
+def _change(x: str, y: str) -> str:
+    if "unresolved" in (x, y):
+        return "unresolved"
+    if x == y:
+        return "both_" + x
+    return "gain" if y == "pass" else "loss"
+
+
+def _counts(pairs):
+    c = Counter(pairs)
+    return {k: c[k] for k in ("gain", "loss", "both_pass", "both_fail", "unresolved")}
+
+
+def _retry_cost(first: Run, second: Run, width: int) -> float | None:
+    # Preserve complete groups and charge a successful neighbour again if necessary.
+    spans = []
+    for i in range(0, len(second.attempts), width):
+        wall = [a.metrics.get("validated_s") for a in second.attempts[i : i + width]]
+        if any(v is None or not math.isfinite(v) or v <= 0 for v in wall):
+            return None
+        spans.append(max(v for v in wall if v is not None))
+    total = sum(spans)
+    if not second.duration_s or abs(total - second.duration_s) > max(1.0, 0.02 * second.duration_s):
+        return None
+    return (
+        sum(
+            t
+            for i, t in enumerate(spans)
+            if any(a.status == "fail" for a in first.attempts[i * width : (i + 1) * width])
+        )
+        * second.duration_s
+        / total
+    )
+
+
+def _retries(groups: Series, seeds: list[int], start: int, retry: int):
+    result = []
+    for i in (0, 1):
+        kept = rescued = attempts = 0
+        first_wall = extra = 0.0
+        for seed in seeds:
+            a, b = groups[seed, start][i], groups[seed, retry][1 - i]
+            cost = _retry_cost(a, b, retry)
+            if cost is None:
+                return None
+            first_wall += a.duration_s or 0
+            extra += cost
+            for x, y in zip(a.attempts, b.attempts, strict=True):
+                attempts += 1
+                kept += x.status == "pass"
+                rescued += x.status == "fail" and y.status == "pass"
+        result.append(
+            {
+                "initial_repeat": i + 1,
+                "cases": attempts,
+                "first_pass": kept,
+                "recovered": rescued,
+                "retained": kept + rescued,
+                "first_s": first_wall,
+                "extra_s": extra,
+                "total_s": first_wall + extra,
+            }
+        )
+    return result if seeds else None
+
+
+def _comparison(groups: Series, seeds: list[int], w: int):
+    by_case = defaultdict(list)
+    switches = []
+    timed = []
+    for seed in seeds:
+        left = groups.get((seed, 1), [])
+        right = groups.get((seed, w), [])
+        # Missing blocks cannot be aligned to a repeat by position alone.
+        if len(left) != 2 or len(right) != 2:
+            continue
+        for a, b in zip(left, right, strict=True):
+            if _timed(a) and _timed(b):
+                timed.append((a, b))
+        for i, attempt in enumerate(left[0].attempts):
+            outcomes = [
+                _change(_grade(a, a.attempts[i]), _grade(b, b.attempts[i]))
+                for a, b in zip(left, right, strict=True)
+            ]
+            by_case[attempt.case].extend(outcomes)
+            if outcomes[0] == outcomes[1] and outcomes[0] in ("gain", "loss"):
+                switches.append({"seed": seed, "case": attempt.case, "change": outcomes[0]})
+    quality = _counts(v for case in by_case.values() for v in case)
+    n = sum(quality.values()) - quality["unresolved"]
+    timing = None
+    if timed:
+
+        def totals(index):
+            wall = sum(t[index].duration_s or 0 for t in timed)
+            passes = sum(a.status == "pass" for t in timed for a in t[index].attempts)
+            output = [a.metrics.get("output_tokens") for t in timed for a in t[index].attempts]
+            return {
+                "wall_s": wall,
+                "passes": passes,
+                "passes_per_hour": 3600 * passes / wall,
+                "aggregate_output_tps": None
+                if None in output
+                else sum(v for v in output if v is not None) / wall,
+            }
+
+        a, b = totals(0), totals(1)
+        timing = {
+            "queue_pairs": [[x.id, y.id] for x, y in timed],
+            "serial": a,
+            "loaded": b,
+            "saving_pct": 100 * (1 - b["wall_s"] / a["wall_s"]),
+        }
+    return {
+        "concurrency": w,
+        "resolved": n,
+        "quality": quality,
+        "delta_pp": 100 * (quality["gain"] - quality["loss"]) / n if n else None,
+        "by_case": {k: _counts(v) for k, v in by_case.items()},
+        "stable_switches": switches,
+        "timing": timing,
+    }
+
+
+def report(runs: list[Run]):
+    groups = _series(runs)
+    seeds = sorted({seed for seed, _ in groups})
+    widths = WIDTH_LIMITS[runs[0].protocol.removesuffix("-v1")]
+    missing = [
+        {"seed": s, "concurrency": w, "missing": 2 - len(groups.get((s, w), []))}
+        for s in seeds
+        for w in widths
+        if len(groups.get((s, w), [])) != 2
+    ]
+    complete = [
+        s
+        for s in seeds
+        if all(
+            len(groups.get((s, w), [])) == 2 and all(_timed(r) for r in groups[s, w])
+            for w in widths
+        )
+    ]
+    widths_out = []
+    for w in widths:
+        rs = [r for s in seeds for r in groups.get((s, w), [])]
+        status = Counter(_grade(r, a) for r in rs for a in r.attempts)
+        repeat = _counts(
+            _change(_grade(a, x), _grade(b, y))
+            for s in seeds
+            if len(groups.get((s, w), [])) == 2
+            for a, b in [groups[s, w]]
+            for x, y in zip(a.attempts, b.attempts, strict=True)
+        )
+        overlaps = [a.metrics.get("client_overlap_s") for r in rs for a in r.attempts]
+        widths_out.append(
+            {
+                "concurrency": w,
+                "attempts": sum(status.values()),
+                "passes": status["pass"],
+                "failures": status["fail"],
+                "unresolved": status["unresolved"],
+                "repeats": repeat,
+                "overlapped": sum(v is not None and v > 0 for v in overlaps),
+                "missing_overlap": overlaps.count(None),
+            }
+        )
+    return {
+        "version": "width-report-v1",
+        "protocol": runs[0].protocol,
+        "deployment": _identity(runs[0]),
+        "runs": [
+            {
+                "id": r.id,
+                "seed": _integer(r, "seed"),
+                "concurrency": _integer(r, "concurrency"),
+                "timing_eligible": _timed(r),
+                "warmup_passes": r.evidence.get("probe_passes"),
+            }
+            for r in runs
+        ],
+        "missing": missing,
+        "widths": widths_out,
+        "comparisons": [_comparison(groups, seeds, w) for w in widths if w != 1],
+        "simulated_validator_retries": {
+            "complete_seeds": complete,
+            "strategies": [
+                {"start": w, "retry": v, "estimates": _retries(groups, complete, w, v)}
+                for w in widths
+                for v in sorted({1, w})
+            ],
+        },
+    }
+
+
+@app.command("report")
+def show(ctx: typer.Context, ids: list[str], archive: Path | None = None):
+    """Compare explicit runs for one deployment. Retry costs assume perfect rejection of failures."""
+    try:
+        result = report([history.read(archive or ctx.obj, rid) for rid in ids])
+        output = json.dumps(result, indent=2, allow_nan=False)
+    except (OSError, ValueError, TypeError) as exc:
+        raise typer.BadParameter(
+            "Check run IDs, matching settings, fixture order and input evidence."
+        ) from exc
+    typer.echo(output)

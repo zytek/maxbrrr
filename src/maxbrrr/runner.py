@@ -18,7 +18,7 @@ import typer
 from pydantic import Field, field_validator
 
 from . import app_cases, config, history, inventory, quality_budget, replay, research
-from .domain import Label, Record, Run, digest, identifier
+from .domain import WIDTH_PROTOCOLS, Label, Record, Run, digest, identifier
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
 PROJECT = Path(__file__).resolve().parents[2]
@@ -252,7 +252,7 @@ def artifacts(r: Run):
             ):
                 yield f".local/tasks/{rid}/{key}/{name}"
         elif r.settings.get("timing") == "pi-json-v1":
-            if r.protocol == "width-study-v1":
+            if r.protocol in WIDTH_PROTOCOLS:
                 for name in ("first.wire.json", "last.wire.json", "turns.json"):
                     yield f".local/tasks/{rid}/{key}/{name}"
             names = (

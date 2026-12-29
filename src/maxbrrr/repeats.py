@@ -7,7 +7,7 @@ from typing import Literal
 import typer
 
 from . import history, quality, reliability, single, tasks, workloads
-from .domain import Attempt, Run
+from .domain import WIDTH_LIMITS, Attempt, Run
 
 app = typer.Typer(no_args_is_help=True)
 MAX_SEED = 2**31 - 1
@@ -16,7 +16,7 @@ SUITES = (
     "task",
     "parallel-agent",
     "mixed-agent",
-    "width-study",
+    *WIDTH_LIMITS,
     "tool-decisions",
     "agent-probe",
     "sessions",

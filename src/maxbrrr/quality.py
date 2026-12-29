@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from statistics import median
 
-from .domain import Attempt, Run
+from .domain import WIDTH_PROTOCOLS, Attempt, Run
 
 
 def ratio(a: int, b: int) -> str:
@@ -105,6 +105,7 @@ def paired(
             "diagnostic-v1",
             "parallel-agent-v1",
             "mixed-agent-v1",
+            *WIDTH_PROTOCOLS,
         ):
             out.append(
                 f"{case} — first loss. Schedule two diagnostic trials on each available profile with `brrr recheck {x.id} {y.id} --side candidate` or `--side reference`."

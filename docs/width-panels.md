@@ -1,0 +1,50 @@
+# Compare one, two and four coding agents per endpoint
+
+Choose C1 for a clean speed reference. Test C2 and C4 separately when the decision is whether extra throughput justifies latency, retries and reliability changes. Keep the existing staged campaign intact. These small panels are diagnostics. They cannot qualify another workload or automatically change a baseline.
+
+## Freeze the decision and the deployment
+
+Write down the deployment, suite, effort, seed range, unacceptable regressions, latency deadline and acceptable loss in validated success before looking at outcomes. Capture the evaluator revision, guest snapshot and resources, Pi version and harness, model and tokenizer revisions, quantization, engine build, launch ID, sampling, cache, slots, speculation, reasoning and reply allowances. Use the same reviewed profile and operator launch throughout a series. Do not mix engine upgrades in one report.
+
+The two new panels each cover eight tasks. `width-panel-v1` repeats the diagnostic fixtures. `width-holdout-v1` uses the other eight tasks of the 16-case core, including clean reviews. The latter is held out from the first panel, though historical pilot runs may already include those tasks. Reserve fresh seeds. The older `width-study-v1` contract stays at C1/C2.
+
+```sh
+uv run --frozen brrr width plan --suite width-panel --first-seed 401 --count 6
+uv run --frozen brrr width plan --suite width-holdout --first-seed 501 --count 6
+```
+
+A six-seed series has 36 queues and 288 attempts. Each of the six possible orders of C1, C2, C4 appears once in the first half of a block. Reverse that order for the second half. Each width gets two observations of each case per seed. The seed fixes the ordering. C2 pairs and C4 quartets wait for the slowest member before the next group. This controls peer assignment. A continuously refilled queue can have different timing.
+
+## Collect
+
+Use an idle local endpoint, the private target registry and an operator-supplied launch snapshot. The evaluator never starts an inference engine. Follow [Lima setup and qualification](operations.md). Qualify all three widths and reserve the guest for one endpoint for the whole series. Do not pair two hosts on the same four-worker guest at C4. Run each block as a fresh job. Do not infer server-side batch membership from HTTP overlap.
+
+Use the first run ID of each seed as the input source for every remaining block of that seed. Follow the actual order printed by the plan. For the first seed these commands illustrate the first two blocks. Supply current operator evidence on each invocation.
+
+```sh
+uv run --frozen brrr --root "$RESULTS" run width-panel --runner lima --target "$TARGET" \
+  --profile "$PROFILE" --evidence "$EVIDENCE" --server-spec "$SERVER_SPEC" --seed 401 --concurrency 1
+uv run --frozen brrr --root "$RESULTS" run width-panel --runner lima --target "$TARGET" \
+  --profile "$PROFILE" --evidence "$EVIDENCE" --server-spec "$SERVER_SPEC" --seed 401 --concurrency 2 --inputs "$FIRST_ID"
+```
+
+Keep each original attempt. On interruption, preserve the incomplete queue and identify any replacement as a new run. If a launch changes or private inputs are unavailable, start a separate series. Retain the selected run IDs, selection reasons and excluded attempts alongside the report. Never commit private inputs, logs, traces, workspaces, model text or patches.
+
+## Read the evidence
+
+```sh
+uv run --frozen brrr width report --archive "$RESULTS" "${RUN_IDS[@]}"
+```
+
+Pass explicit IDs for a single deployment and protocol. The offline JSON report uses only sanitized records. The report checks deployment identity, fixture order, input digests and recorded first-request hashes. A seed alone cannot reproduce a prompt. Repeats are ordered by creation time. Missing blocks are reported, and comparisons require two runs of each compared width for a seed. Entirely absent seeds can only be detected by checking the saved plan. A missing first-request hash makes the attempt unresolved. Different recorded initial requests require investigation.
+
+- **Quality.** Keep individual grades. Report within-width disagreement, paired gains and losses, cases that switch in the same direction twice and unresolved attempts. A pending review leaves its peers' grades intact. The denominator for the percentage-point change is resolved paired attempts. Repeated matches are dependent. Report fixture and seed sensitivity and investigate critical losses before making deployment claims.
+- **Speed.** Compare queue wall seconds, aggregate output per wall second and validated successes per hour only on matched valid queue pairs. Both queues drop out of timing if either is invalid. The report lists the exact IDs used. Also inspect the latency of individual jobs and the fraction of requests actually overlapping. Partial warm-up success can change cache state even when launch verification succeeds.
+- **Retry cost.** The simulated policy assumes a validator identifies failed attempts perfectly and retains successes. It charges the second run's entire fixed group whenever one member failed. A C1 fallback pays for individual retries. Group durations use the slowest validated attempt normalized to measured wall time. Both repeat orders are reported, using only seeds with two valid runs at every requested width. Missing or inconsistent timing leaves the estimate absent. This retrospective estimate omits additional launch overhead. It cannot establish that an agent knows when to retry.
+- **Practical guardrails.** Check public output structure, cited source lines, editable scope and executable tests before asking for a second pass. Record the trigger, fresh or resumed context, prompt, fallback effort and budget, extra time, recovered failures and broken passes. Compare with a generic self-check and a fresh attempt. Use new tasks or seeds to test a rule chosen by inspecting failures.
+
+Use [blind adjudication](adjudication.md) for disputed answers. A separate GPT review can classify failure mechanisms and suggest new tests. Save the reviewer version, rubric, evidence references, uncertainty and rationale as a separate annotation. Never overwrite the original grade or give the solver hidden grader feedback. If an issue is confirmed, version the affected scoring or measurement contract and bridge the old and new methods with matched reruns.
+
+## After an update
+
+Repeat the relevant short controls before a full campaign. Compare within-deployment width effects first. For an engine change, replay the previous inputs where compatible and keep both launch records. For a model change preserve workload, allowances and grading, and disclose changed templates and tokenization. A confirmed task-specific change warrants a fresh seed panel and an unaffected control. Do not rerun only failed attempts to replace earlier results. Record observations, sources and applicability in the results repository's model or engine findings. See [research and published practice](concurrency-reliability-research.md).

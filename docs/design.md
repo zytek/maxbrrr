@@ -195,3 +195,7 @@ Hosted runs record `reasoning_stream=text-details-v2`. Validated reasoning text 
 For this panel the Pi bridge stores the first and last outbound body (each at most 512 KiB) and a hash per request in the private job directory. This happens after process timing, outside the tool workspace. A large body is omitted and its digest remains. No headers are stored. No ordinary suite opts in. The independent `peer-probe-v1` replay client parses responses without executing any generated tools. It reports client-side concurrency and Unicode character differences, with no inference about server slot membership.
 
 For vLLM the trusted bridge translates the canonical thinking allowance to `thinking_token_budget` after applying shorter compaction limits. The same translation is applied to direct requests. Check effective behavior independently before comparing deployments.
+
+### Three-width confirmation
+
+The [width panels](width-panels.md) extend the fixed-group experiment through separate `width-panel-v1` and `width-holdout-v1` protocols. They reuse the existing isolation, quality limits, replay contract, per-attempt scoring and client timing. The new confirmation fixtures are disjoint from the initial panel. Only panel workloads may carry matched private entropy between widths. A missing grade cannot erase a sibling grade. Matched throughput and retrospective validator retry estimates use narrower, explicitly recorded sets. No schedule automatically adopts a faster setting.
