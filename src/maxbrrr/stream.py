@@ -148,6 +148,7 @@ def _actionable(call: dict) -> bool:
 class _Stream:
     def __init__(self, receipt: openrouter.Receipt | None = None) -> None:
         self.receipt = receipt
+        self.usage_trailer = False
         self.result = Response()
         self.phase = phases.Payload()
         self.times: list[float] = []
@@ -267,9 +268,27 @@ class _Stream:
         payload = False
         if choices:
             choice = _object(choices[0])
-            if choice.get("index", 0) != 0 or self.result.finish is not None:
+            if choice.get("index", 0) != 0:
                 raise ValueError
             finish = _fragment(choice.get("finish_reason"))
+            if self.result.finish is not None:
+                # OpenRouter can repeat the finish on its final accounting chunk.
+                # It must carry no generated data and must not extend payload time.
+                delta = _optional_object(choice.get("delta"))
+                if (
+                    not self.receipt
+                    or self.usage_trailer
+                    or finish != self.result.finish
+                    or not isinstance(event.get("usage"), dict)
+                    or not event["usage"]
+                    or set(delta) - {"role", "content"}
+                    or delta.get("role") not in (None, "assistant")
+                    or delta.get("content") not in (None, "")
+                ):
+                    raise ValueError
+                self.usage_trailer = True
+                self.usage(event, False)
+                return
             if choice.get("delta") is None and not finish:
                 raise ValueError
             payload = self.delta(_optional_object(choice.get("delta")), arrival)

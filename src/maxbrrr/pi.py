@@ -67,7 +67,7 @@ def _provider(context: int, cap: int) -> dict:
     }
 
 
-def _request(raw: bytes, fixed: dict) -> dict:
+def _request(raw: bytes, fixed: dict, *, hosted: bool = False) -> dict:
     """The socket is visible to tools. Rebuild text-only requests on the trusted side."""
     body = json.loads(raw)
     if body["model"] != "controlled" or body["stream"] is not True:
@@ -97,13 +97,30 @@ def _request(raw: bytes, fixed: dict) -> dict:
             "tool_call_id",
             "reasoning_content",
             "reasoning",
+            "reasoning_details",
             "name",
         }:
             raise ValueError
         # Pi mirrors the provider's reasoning field on subsequent tool turns.
-        reasoning_keys = {"reasoning", "reasoning_content"}.intersection(msg)
+        reasoning_keys = {"reasoning", "reasoning_content", "reasoning_details"}.intersection(msg)
         if reasoning_keys and (msg["role"] != "assistant" or len(reasoning_keys) != 1):
             raise ValueError
+        if "reasoning_details" in msg:
+            # OpenRouter's text-only reasoning blocks are echoed after tool calls.
+            details = msg["reasoning_details"]
+            if not hosted or not isinstance(details, list) or not details:
+                raise ValueError
+            for part in details:
+                if (
+                    not isinstance(part, dict)
+                    or set(part) != {"type", "text", "format", "index"}
+                    or part["type"] != "reasoning.text"
+                    or not isinstance(part["text"], str)
+                    or not isinstance(part["format"], str)
+                    or type(part["index"]) is not int
+                    or part["index"] < 0
+                ):
+                    raise ValueError
         for key in ("tool_call_id", "reasoning_content", "reasoning", "name"):
             if key in msg and not isinstance(msg[key], str):
                 raise ValueError
@@ -259,7 +276,7 @@ async def _bridge(
             n = int.from_bytes(await reader.readexactly(4), "big")
             if n > 8 * 1024**2:
                 raise ValueError
-            data = _request(await reader.readexactly(n), fixed)
+            data = _request(await reader.readexactly(n), fixed, hosted=coverage.route is not None)
             modified = coverage.treatment.apply(data)
             receipt = None
             if coverage.route:

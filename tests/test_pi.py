@@ -478,3 +478,28 @@ def test_long_bash_commands_keep_a_test_flag_without_retaining_the_suffix():
         result = pi._summarize(sandbox.Result(1, data, b"", timed_out=True), 0, 3)
         assert result.metrics["timeout_open_tests_v1"] == expected
         event.pop("testCommandV1", None)
+
+
+def test_hosted_text_reasoning_echo_only():
+    part = {"type": "reasoning.text", "format": "unknown", "index": 0, "text": "prior step"}
+    assistant = {"role": "assistant", "content": "answer", "reasoning_details": [part]}
+
+    def raw(message):
+        return json.dumps({"model": "controlled", "stream": True, "messages": [message]}).encode()
+
+    assert pi._request(raw(assistant), {}, hosted=True) == {"messages": [assistant]}
+    with pytest.raises(ValueError):
+        pi._request(raw(assistant), {})
+    for changes in ({"role": "user"}, {"reasoning": "duplicate"}, {"reasoning_details": None}):
+        with pytest.raises(ValueError):
+            pi._request(raw(assistant | changes), {}, hosted=True)
+    for invalid in (
+        {"type": "reasoning.encrypted"},
+        {"url": "file:///x"},
+        {"text": {}},
+        {"format": []},
+        {"index": True},
+        {"index": -1},
+    ):
+        with pytest.raises(ValueError):
+            pi._request(raw(assistant | {"reasoning_details": [part | invalid]}), {}, hosted=True)
