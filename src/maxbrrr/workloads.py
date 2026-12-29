@@ -165,6 +165,8 @@ async def request(
             )
     except TimeoutError:
         result = Response(error="timeout", metrics={"elapsed_s": perf_counter() - start})
+    if excess := quality_budget.reasoning_excess(payload, result.metrics):
+        result.metrics["max_reply_reasoning_excess"] = excess
     if not result.error and quality_budget.direct_overrun(payload, result.metrics):
         result.error = "over_cap"
     if receipt:

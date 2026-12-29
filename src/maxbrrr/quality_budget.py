@@ -69,15 +69,15 @@ def direct_overrun(request: dict, counts: dict) -> bool:
 
 def exceeds_reply(request: dict, counts: dict) -> bool:
     """Compare reported single-reply usage only. Absent usage is not a measured zero."""
-    return any(
-        type(request.get(cap)) is int
-        and counts.get(field) is not None
-        and counts[field] > request[cap]
-        for cap, field in (
-            ("max_tokens", "output_tokens"),
-            ("thinking_budget_tokens", "reasoning_tokens"),
-        )
-    )
+    cap = request.get("max_tokens")
+    return type(cap) is int and (counts.get("output_tokens") or 0) > cap
+
+
+def reasoning_excess(request: dict, counts: dict) -> int:
+    # Forced-close tokens can be included by the engine. Preserve the reply and
+    # require independent verification before accepting it as a matched budget.
+    cap = request.get("thinking_budget_tokens")
+    return max(0, (counts.get("reasoning_tokens") or 0) - cap) if type(cap) is int else 0
 
 
 def previous(suite: str, agent: bool) -> dict[str, int]:
@@ -103,6 +103,12 @@ def track(run: Run):
         and "limit" not in run.conflicts
     ):
         run.conflicts.append("limit")
+    for a in run.attempts:
+        if a.metrics.get("max_reply_reasoning_excess"):
+            if "reasoning_count_excess" not in a.flags:
+                a.flags.append("reasoning_count_excess")
+            if "reasoning_count_excess" not in run.conflicts:
+                run.conflicts.append("reasoning_count_excess")
     agent = "pi_request_limit" in run.settings
     old = previous(run.protocol.removesuffix("-v1"), agent)
     limits: dict[str, Value] = dict(old)

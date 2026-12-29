@@ -184,6 +184,6 @@ The archive keeps original catalog claims separate from dated findings. A findin
 
 ### Reply validation and reasoning events
 
-New unified runs record `reply_validation=usage-v2`. A reported completion or reasoning count above its actual per-call ceiling invalidates that attempt and marks a limit conflict. Missing counters cannot establish enforcement. Record requested Pi thinking allowances by request ordinal so an attested compaction request can be checked against its smaller cap. Retain all earlier histories as recorded.
+New unified runs record `reply_validation=usage-v2`. A reported total above the reply ceiling invalidates the response. A reasoning count above its request records the peak excess and a configuration conflict while preserving the answer and grade. Some engines include forced-close control tokens. Inspect independent evidence before comparing budgets. Missing counters cannot establish enforcement. Record requested Pi thinking allowances by request ordinal so an attested compaction request can be checked against its smaller cap. Retain all earlier histories as recorded.
 
 Hosted runs record `reasoning_stream=text-details-v2`. Validated reasoning text details contribute to payload timing and session leak detection. Duplicate representations in one event count once and inconsistent or unsupported encodings fail validation. Do not mix those timing records with older hosted measurements.

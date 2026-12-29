@@ -209,6 +209,8 @@ async def _validate_response(
             if raw.strip() == "[DONE]":
                 state.discard_stale_counts()
                 if peaks is not None:
+                    if excess := quality_budget.reasoning_excess(request, state.counts):
+                        peaks["reasoning_excess"] = max(excess, peaks.get("reasoning_excess", 0))
                     for key in ("output_tokens", "reasoning_tokens"):
                         count = state.counts[key]
                         if count is not None:

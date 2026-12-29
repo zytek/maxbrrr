@@ -147,7 +147,7 @@ def test_original_runs_unchanged():
 
 
 @pytest.mark.parametrize("output,thinking", [(32769, 5), (32768, 24577)])
-async def test_reported_reply_overruns_are_invalid(monkeypatch, output, thinking):
+async def test_reply_overruns_and_control_tokens(monkeypatch, output, thinking):
     from maxbrrr import workloads
     from maxbrrr.config import Profile
     from maxbrrr.stream import Response
@@ -164,7 +164,11 @@ async def test_reported_reply_overruns_are_invalid(monkeypatch, output, thinking
             response = await workloads.request(http, p, a, body, 10)
     r = record("tool-decisions", False, [a])
     quality_budget.track(r)
-    assert response.error == "over_cap" and a.status == "error" and "limit" in r.conflicts
+    if output > 32768:
+        assert response.error == "over_cap" and a.status == "error" and "limit" in r.conflicts
+    else:
+        assert response.error is None and "reasoning_count_excess" in r.conflicts
+        assert a.metrics["max_reply_reasoning_excess"] == 1
     usage = {
         "completion_tokens": output,
         "completion_tokens_details": {"reasoning_tokens": thinking},
@@ -173,9 +177,11 @@ async def test_reported_reply_overruns_are_invalid(monkeypatch, output, thinking
     blocks = httpx.Response(
         200, content="data: " + json.dumps(event) + "\n\ndata: [DONE]\n\n"
     ).aiter_bytes()
-    assert (
-        await pi._validate_response(
-            blocks, dict(body, model="m", thinking_budget_tokens=24576), None
-        )
-        == "pi_over_cap"
+    peaks = {}
+    error = await pi._validate_response(
+        blocks, dict(body, model="m", thinking_budget_tokens=24576), None, peaks=peaks
     )
+    if output > 32768:
+        assert error == "pi_over_cap"
+    else:
+        assert error is None and peaks["reasoning_excess"] == 1
