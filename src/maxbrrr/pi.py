@@ -170,6 +170,7 @@ async def _validate_response(
     *,
     start: float = 0,
     payloads: list[phases.Payload] | None = None,
+    peaks: dict[str, int] | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
     from .stream import _events, _Failure, _Stream
@@ -187,8 +188,13 @@ async def _validate_response(
     try:
         async for raw, arrival, _ in _events(blocks, start):
             if raw.strip() == "[DONE]":
+                state.discard_stale_counts()
+                if peaks is not None:
+                    for key in ("output_tokens", "reasoning_tokens"):
+                        count = state.counts[key]
+                        if count is not None:
+                            peaks[key] = max(peaks.get(key, 0), count)
                 if missing is not None:
-                    state.discard_stale_counts()
                     for key in (
                         "input_tokens",
                         "output_tokens",
@@ -238,6 +244,7 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
 @dataclass
 class _Coverage:
     validated: int = 0
+    peaks: dict[str, int] = field(default_factory=dict)
     payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
@@ -278,6 +285,7 @@ async def _bridge(
                     coverage.missing,
                     start=started_at,
                     payloads=coverage.payloads,
+                    peaks=coverage.peaks,
                 ):
                     return error
                 coverage.validated += 1
@@ -555,6 +563,10 @@ def _summarize(
             for key in coverage.missing:
                 metrics[key] = None
     if coverage:
+        for key, peak in coverage.peaks.items():
+            metrics[f"max_reply_{key}"] = peak
+            if key in coverage.missing or sent is None or coverage.validated != len(sent):
+                metrics[f"max_reply_{key}_incomplete"] = 1
         metrics.update(coverage.treatment.metrics(answer, finish))
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
@@ -579,7 +591,7 @@ async def run_pi(
     forbidden: str | None = None,
     review: bool = False,
     python_tests: bool = False,
-    repository_c2: bool = False,
+    unified: bool = False,
 ) -> PiResult:
     from . import test_quality
 
@@ -588,12 +600,13 @@ async def run_pi(
         or set(sampling or {}) - _SAMPLING
     ):
         raise ValueError("invalid Pi profile")
-    from . import repository_budget
+    from . import quality_budget
 
-    budget = repository_budget.resolve(reasoning, timeout) if repository_c2 else None
-    if budget:
-        repository_budget.check_context(budget, context)
-    cap = budget.output if budget else min(16384, context // 4)
+    if unified:
+        quality_budget.check_context(context)
+        if timeout != quality_budget.TIMEOUT:
+            raise ValueError("Invalid quality deadline.")
+    cap = quality_budget.OUTPUT if unified else min(16384, context // 4)
     fixed = {
         "model": model,
         "stream": True,
@@ -602,8 +615,8 @@ async def run_pi(
         "chat_template_kwargs": {"enable_thinking": reasoning != "off"},
         **(sampling or {}),
     }
-    if budget:
-        fixed["thinking_budget_tokens"] = budget.thinking
+    if unified and reasoning != "off":
+        fixed["thinking_budget_tokens"] = quality_budget.THINKING
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
     session = (
@@ -624,7 +637,7 @@ async def run_pi(
     sent: list[bytes] = []
 
     async def record(request: httpx.Request):
-        if len(sent) >= (budget.requests if budget else _MAX_REQUESTS):
+        if len(sent) >= (quality_budget.REQUESTS if unified else _MAX_REQUESTS):
             raise _RequestLimit
         sent.append(hashlib.sha256(request.content).digest())
 

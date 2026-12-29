@@ -91,6 +91,7 @@ def lab(tmp_path, monkeypatch):
                     guest_job=job,
                     inputs=job.inputs,
                     timeout=job.timeout,
+                    unified=job.unified,
                     seed=job.seed,
                     unseeded=job.unseeded,
                     smoke=job.smoke,
@@ -143,7 +144,7 @@ def lab(tmp_path, monkeypatch):
     return invoke, jobs, calls, fails
 
 
-FRESH = ["--suite", "agent-probe", "--smoke", "--seed", "0", "--timeout", "75"]
+FRESH = ["--original", "--suite", "agent-probe", "--smoke", "--seed", "0", "--timeout", "75"]
 
 
 def test_parallel_and_repeat(lab, tmp_path):
@@ -320,3 +321,20 @@ def test_paired_repository_c2_uses_matching_profile_deadlines(lab, tmp_path):
     assert invoke(*args).exit_code == 0
     assert invoke(*args, "--timeout", "600").exit_code == 2
     assert not calls
+
+
+def test_unified_paired_probe_and_replay(lab, tmp_path):
+    invoke, jobs, calls, _ = lab
+    result = invoke("--suite", "agent-probe", "--smoke", "--seed", "101")
+    assert result.exit_code == 0, (result.exception, result.output)
+    a, b = jobs.values()
+    assert a.unified and b.unified and a.timeout == b.timeout == 1200
+    rid = (runner.jobdir(tmp_path, a.id) / "collected").read_text()
+    run = history.read(tmp_path, rid)
+    assert run.settings["quality_budget"] == "quality-v1"
+    assert all(row.cap == 32768 for row in run.attempts)
+    calls.clear()
+    jobs.clear()
+    result = invoke("--inputs", rid)
+    assert result.exit_code == 0, (result.exception, result.output)
+    assert all(job.unified and job.limit == 32768 for job in jobs.values())

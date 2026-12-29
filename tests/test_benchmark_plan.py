@@ -65,30 +65,27 @@ class Plans(unittest.TestCase):
             [Job("repository-hard", i, "xhigh", 2) for i in (102, 103)],
         )
 
-    def test_versioned_hard_budgets(self):
+    def test_versioned_quality_budgets(self):
         old = plan("extended", original=True)
         self.assertTrue(all(j.concurrency == 1 for j in old))
-        for job in plan("extended"):
+        self.assertTrue(all("quality_budget" not in j.specification() for j in old))
+        for job in plan("extended") + plan("load"):
             spec = job.specification()
-            if job.suite != "repository-hard":
-                self.assertIn(job, old)
-                continue
-            self.assertEqual(spec["repository_budget"], "repository-c2-v1")
-            expected = (
-                (1200, 96, 32768, 24576) if job.effort == "xhigh" else (600, 64, 16384, 12288)
-            )
-            self.assertEqual(
-                tuple(
-                    spec[k]
-                    for k in (
-                        "timeout_s",
-                        "pi_request_limit",
-                        "pi_output_limit",
-                        "thinking_budget_tokens",
-                    )
-                ),
-                expected,
-            )
+            self.assertEqual(spec["quality_budget"], "quality-v1")
+            self.assertEqual(spec["timeout_s"], 1200)
+            self.assertEqual(spec["max_tokens_per_reply"], 32768)
+            self.assertEqual(spec["thinking_budget_tokens"], 24576)
+            if job.suite in (
+                "application-single",
+                "single-repair-quick",
+                "agent-probe",
+                "tool-decisions",
+            ):
+                self.assertIsNone(spec["pi_request_limit"])
+                self.assertEqual(spec["limit"], 32768)
+            else:
+                self.assertEqual(spec["pi_request_limit"], 96)
+                self.assertEqual(spec["pi_output_limit"], 32768)
 
     def test_load_separate_and_ordered(self):
         jobs = plan("load")
@@ -113,7 +110,7 @@ class Plans(unittest.TestCase):
             ("agent-probe", 90, 2048, None),
             ("single-repair-quick", 600, 8192, None),
         ):
-            spec = Job(suite, 101, "high").specification()
+            spec = Job(suite, 101, "high", original=True).specification()
             self.assertEqual(
                 (spec["timeout_s"], spec["max_tokens_per_reply"], spec["pi_request_limit"]),
                 (timeout, cap, requests),
@@ -138,12 +135,16 @@ class Results(unittest.TestCase):
                 "settings": {
                     "seed": 101,
                     "reasoning": job.effort,
-                    "timeout_s": 600,
+                    "timeout_s": 1200,
+                    "pi_output_limit": 32768,
+                    "pi_request_limit": 96,
+                    "thinking_budget_tokens": 24576,
+                    "quality_budget": "quality-v1",
                     "concurrency": 1,
                     "seed_override": True,
                 },
                 "evidence": {"recipe_digest": "recipe", "input_digest": "same"},
-                "attempts": [{"case": str(i), "cap": 16384, "status": "fail"} for i in range(16)],
+                "attempts": [{"case": str(i), "cap": 32768, "status": "fail"} for i in range(16)],
             }
             path.write_text(json.dumps(record))
 
@@ -153,14 +154,40 @@ class Results(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_results(self.jobs, paths)
 
+    def test_selected_usage_by_suite(self):
+        path = self.paths[0]
+        record = json.loads(path.read_text())
+        for a, flag in zip(record["attempts"][:3], [0, 1, None], strict=True):
+            a.update(
+                status="pass",
+                metrics={"previous_limits_exceeded": flag, "previous_time_exceeded": 0},
+            )
+        path.write_text(json.dumps(record))
+        summary = {}
+        self.assertEqual(check_results(self.jobs, self.paths, by_suite=summary), 18)
+        self.assertEqual(
+            summary["full"],
+            {
+                "seconds": 18,
+                "attempts": 32,
+                "passed": 3,
+                "passed_in_time": 3,
+                "within": 1,
+                "exceeded": 1,
+                "unknown": 1,
+            },
+        )
+
     def test_reject_incompatible_results(self):
         path = self.paths[1]
         original = path.read_text()
         for field, key, value in (
-            ("settings", "timeout_s", 1200),
+            ("settings", "timeout_s", 600),
             ("settings", "concurrency", 2),
-            ("settings", "pi_request_limit", 96),
-            ("settings", "pi_output_limit", 32768),
+            ("settings", "pi_request_limit", 64),
+            ("settings", "pi_output_limit", 16384),
+            ("settings", "thinking_budget_tokens", 12288),
+            ("settings", "quality_budget", None),
             ("evidence", "recipe_digest", "changed"),
             ("evidence", "input_digest", "other"),
             ("attempts", "cap", 8192),

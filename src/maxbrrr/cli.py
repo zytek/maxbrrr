@@ -30,10 +30,10 @@ from . import (
     matrix,
     paired,
     parallel,
+    quality_budget,
     reliability,
     repeats,
     replay,
-    repository_budget,
     research,
     sessions,
     sidecar,
@@ -131,14 +131,16 @@ async def execute(
     inputs=None,
     harness="stock",
     guest_job=None,
+    unified=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
     c2 = suite == "repository-hard" and concurrency == 2
     if suite == "repository-hard" and concurrency not in (1, 2):
         fail("Repository-hard supports C1 and C2.")
-    budget = repository_budget.resolve(p.reasoning, timeout, trials) if c2 else None
-    if budget:
-        timeout = budget.timeout
+    if unified:
+        timeout, limit = quality_budget.TIMEOUT, quality_budget.OUTPUT
+    if c2 and (not unified or trials not in (None, 1)):
+        fail("Repository C2 requires one trial and unified limits.")
     if guest_job:
         p.url = guest_job.endpoint.url
     if harness not in treatments.VARIANTS or (
@@ -176,7 +178,9 @@ async def execute(
             intended.update(mapped_effort=review.modes[mode], mapping="reviewed", adapter=p.adapter)
             observed.update(review_digest=digest(review.model_dump()))
             if evidence:
-                research.launch_evidence(evidence, p, review, observed, mode, suite=suite)
+                research.launch_evidence(
+                    evidence, p, review, observed, mode, suite=suite, unified=unified
+                )
         if seed is not None or unseeded:
             intended["seed_override"] = True
         intended["timing"] = (
@@ -251,9 +255,15 @@ async def execute(
             suite == "task" and task in tasks.SUITES["repository-hard"]
         ):
             intended["grader"] = "repository-hard-v1"
-        if budget:
-            repository_budget.check_context(budget, observed.get("context") or p.context)
-            intended.update(budget.settings())
+        if unified:
+            agent = intended["timing"] == "pi-json-v1"
+            if agent:
+                quality_budget.check_context(observed.get("context") or p.context)
+            intended.update(
+                quality_budget.settings(agent=agent, thinking=intended["reasoning"] != "off")
+            )
+            if c2:
+                intended["concurrency"] = 2
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
         if telemetry or service or engine_log:
@@ -344,6 +354,8 @@ async def execute(
             attempts = workloads.probe_plan()
         else:
             attempts = tasks.select(root, suite, task, trials)
+        if unified:
+            quality_budget.configure_probes(suite, attempts)
         if parent:
             history.read(root, parent)
         if review and not smoke and suite is not None and problems:
@@ -411,6 +423,7 @@ async def execute(
                     from .telemetry import monitor
 
                     await stack.enter_async_context(monitor(r, http, p, service, engine_log))
+                stack.enter_context(quality_budget.direct_requests(unified))
                 start = time.perf_counter()
                 if suite in parallel.SUITES or c2:
                     await parallel.run(root, r, http, p, timeout, save, concurrency)
@@ -442,6 +455,7 @@ async def execute(
         finally:
             if r.duration_s is None:
                 r.duration_s = time.perf_counter() - start
+            quality_budget.track(r)
             history.finish(root, r)
         if sweeping:
             return r
@@ -489,9 +503,7 @@ def dispatch(*args, **kwargs):
     except (ValueError, KeyError, OSError) as exc:
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
-            "Repository C2 requires one trial and low, high or xhigh effort.",
-            "Repository C2 timeout must match the selected effort.",
-            "Insufficient context for the repository C2 reply allowance.",
+            "Insufficient context for the unified Pi reply allowance.",
             "review identity changed",
             "unsupported effort",
             "sampling differs from reviewed recipe",
@@ -559,6 +571,9 @@ def run(
     target: str | None = None,
     inputs: str | None = None,
     harness: str = "stock",
+    unified: bool = typer.Option(
+        True, "--unified/--original", help="Use shared quality limits or legacy suite settings."
+    ),
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     seed: int | None = typer.Option(
@@ -625,6 +640,13 @@ def run(
         (seed is not None or unseeded) and suite not in repeats.SUITES
     ):
         fail("Use either --seed or --unseeded on sampled workloads only.")
+    unified = unified and suite not in quality_budget.DIAGNOSTICS and not (padding or compact_at)
+    if unified and (
+        timeout not in (None, quality_budget.TIMEOUT) or limit not in (None, quality_budget.OUTPUT)
+    ):
+        fail("Use --original for custom timeouts or output limits.")
+    if suite == "repository-hard" and concurrency == 2 and not unified:
+        fail("Repository C2 requires unified limits.")
     if change:
         change = safe_alias(change)
     dispatch(
@@ -641,8 +663,9 @@ def run(
         target=target,
         seed=seed,
         unseeded=unseeded,
-        timeout=timeout
-        if suite == "repository-hard" and concurrency == 2
+        unified=unified,
+        timeout=quality_budget.TIMEOUT
+        if unified
         else timeout or (600.0 if coding or suite == "journey" else 90.0),
         change=change,
         parent=parent,
@@ -653,7 +676,7 @@ def run(
         engine_log=engine_log,
         server_spec=server_spec,
         smoke=smoke,
-        limit=limit or 8192,
+        limit=quality_budget.OUTPUT if unified else limit or 8192,
         sizes=sizes,
         concurrency=concurrency or 1,
         compact_at=compact_at,
@@ -834,6 +857,7 @@ def recheck(
         change="diagnostic",
         parent=original.id,
         retry=(original, losses),
+        unified=original.settings.get("quality_budget") == quality_budget.VERSION,
         service=service,
         engine_log=engine_log,
         server_spec=server_spec,

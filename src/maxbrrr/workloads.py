@@ -7,7 +7,7 @@ from time import perf_counter
 
 import httpx
 
-from . import replay
+from . import quality_budget, replay
 from .config import Profile
 from .domain import Attempt, Run, digest
 from .stream import Response, stream
@@ -145,6 +145,7 @@ async def request(
     cancel_after_payload: bool = False,
 ) -> Response:
     payload = {**body, "model": p.model, "stream": True, "stream_options": {"include_usage": True}}
+    quality_budget.apply_direct(payload)
     req = http.build_request("POST", p.url + "/chat/completions", json=payload)
     import hashlib
 

@@ -2,13 +2,13 @@
 
 import json
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
 import typer
 
-from . import repository_budget
+from . import quality_budget
 
 STAGES = ("triage", "qualification", "recommended", "extended")
 PROBES = ("agent-probe", "tool-decisions", "sessions")
@@ -44,36 +44,37 @@ class Job:
     seed: int
     effort: str
     concurrency: int = 1
+    original: bool = False
 
     def queue_row(self):
         return [self.suite, self.concurrency, self.seed, self.effort]
 
     def specification(self):
-        if self.suite == "repository-hard" and self.concurrency == 2:
-            budget = repository_budget.resolve(self.effort)
-            return {
-                **asdict(self),
-                **budget.settings(),
-                "attempts": ATTEMPTS[self.suite],
-                "max_tokens_per_reply": budget.output,
-                "required_grader": "repository-hard-v1",
-                "reason": "Two independent workers measure throughput. Matched per-reply caps keep both hosts comparable. Xhigh extends time and request limits after frequent budget stops.",
-            }
-        if self.suite in APPS:
-            cap = 32768
-        elif self.suite == "single-repair-quick":
-            cap = 8192
-        elif self.suite in ("agent-probe", "tool-decisions"):
-            cap = 2048
-        else:
-            cap = 16384
-        return {
-            **asdict(self),
+        agent = self.suite not in DIRECT
+        spec = {
+            "suite": self.suite,
+            "seed": self.seed,
+            "effort": self.effort,
+            "concurrency": self.concurrency,
             "attempts": ATTEMPTS[self.suite],
-            "timeout_s": 90 if self.suite in PROBES else 600,
-            "max_tokens_per_reply": cap,
-            "pi_request_limit": None if self.suite in DIRECT else 64,
             "required_grader": "application-v2" if self.suite in APPS else None,
+        }
+        if self.original:
+            old = quality_budget.previous(self.suite, agent)
+            return {
+                **spec,
+                "timeout_s": old["time"],
+                "max_tokens_per_reply": old["output"],
+                "pi_request_limit": old.get("requests"),
+            }
+        if self.suite == "repository-hard":
+            spec["required_grader"] = "repository-hard-v1"
+        return {
+            **spec,
+            "pi_request_limit": None,
+            **quality_budget.settings(agent=agent),
+            "max_tokens_per_reply": quality_budget.OUTPUT,
+            "reason": "Use the same allowances across efforts and deployments. Report usage beyond staged-v1 limits.",
         }
 
 
@@ -105,19 +106,21 @@ def campaign_jobs(original):
     for seed, order in ORDER.items():
         for suite in CORE:
             for effort in order:
-                yield Job(suite, seed, effort)
+                yield Job(suite, seed, effort, original=original)
         if seed <= 103:
-            yield Job("application-single", seed, "high")
-            yield Job("application", seed, "xhigh")
+            yield Job("application-single", seed, "high", original=original)
+            yield Job("application", seed, "xhigh", original=original)
             for effort in order:
-                yield Job("repository-hard", seed, effort, 1 if original else 2)
+                yield Job("repository-hard", seed, effort, 1 if original else 2, original)
 
 
 def plan(stage="qualification", after=None, *, original=False):
     if stage == "load":
         if after is not None:
             raise ValueError("load is independent of campaign stages")
-        return [Job("mixed-agent", 101, effort, c) for c in (2, 4) for effort in ORDER[101]]
+        return [
+            Job("mixed-agent", 101, effort, c, original) for c in (2, 4) for effort in ORDER[101]
+        ]
     start = STAGES.index(after) + 1 if after else 0
     stop = STAGES.index(stage) + 1
     if start >= stop:
@@ -130,9 +133,9 @@ def plan(stage="qualification", after=None, *, original=False):
     ]
 
 
-def check_results(jobs, paths):
+def check_results(jobs, paths, *, by_suite=None):
     """Check coverage of explicit, schema-validated records. Never select by latest run."""
-    missing = set(jobs)
+    missing = {tuple(j.queue_row()): j for j in jobs}
     seen = set()
     deployment = None
     inputs = {}
@@ -141,11 +144,11 @@ def check_results(jobs, paths):
         run = json.loads(path.read_text())
         settings, evidence = run["settings"], run["evidence"]
         suite = run["protocol"].removesuffix("-v1")
-        job = Job(suite, settings["seed"], settings["reasoning"], settings["concurrency"])
-        if job not in missing or run["id"] in seen or run["protocol"] != suite + "-v1":
+        key = (suite, settings["concurrency"], settings["seed"], settings["reasoning"])
+        if key not in missing or run["id"] in seen or run["protocol"] != suite + "-v1":
             raise ValueError(f"{path.name} is duplicate or outside the plan")
         seen.add(run["id"])
-        missing.remove(job)
+        job = missing.pop(key)
         spec = job.specification()
         attempts = run["attempts"]
         if (
@@ -168,13 +171,13 @@ def check_results(jobs, paths):
         cap_setting = "limit" if suite in DIRECT else "pi_output_limit"
         if settings.get(cap_setting, spec["max_tokens_per_reply"]) != spec["max_tokens_per_reply"]:
             raise ValueError(f"{path.name} has a different configured output cap")
-        if settings.get("repository_budget") != spec.get("repository_budget"):
-            raise ValueError(f"{path.name} has a different repository policy")
-        if "repository_budget" in spec and any(
+        if settings.get("quality_budget") != spec.get("quality_budget"):
+            raise ValueError(f"{path.name} has a different quality policy")
+        if "quality_budget" in spec and any(
             settings.get(k) != v
-            for k, v in repository_budget.resolve(job.effort).settings().items()
+            for k, v in quality_budget.settings(agent=suite not in DIRECT).items()
         ):
-            raise ValueError(f"{path.name} has different C2 budgets")
+            raise ValueError(f"{path.name} has different quality budgets")
         if spec["required_grader"] and settings.get("grader") != spec["required_grader"]:
             raise ValueError(f"{path.name} has a different grader")
         for a in attempts:
@@ -205,6 +208,28 @@ def check_results(jobs, paths):
         if not digest or inputs.setdefault(key, digest) != digest:
             raise ValueError(f"{path.name} has missing or mismatched replay inputs")
         seconds += run["duration_s"]
+        if by_suite is not None and not job.original:
+            row = by_suite.setdefault(
+                suite,
+                {
+                    "attempts": 0,
+                    "passed": 0,
+                    "passed_in_time": 0,
+                    "within": 0,
+                    "exceeded": 0,
+                    "unknown": 0,
+                    "seconds": 0.0,
+                },
+            )
+            row["seconds"] += run["duration_s"]
+            row["attempts"] += len(attempts)
+            for a in attempts:
+                if a["status"] == "pass":
+                    metrics = a.get("metrics", {})
+                    row["passed"] += 1
+                    row["passed_in_time"] += metrics.get("previous_time_exceeded") == 0
+                    flag = metrics.get("previous_limits_exceeded")
+                    row[{0: "within", 1: "exceeded"}.get(flag, "unknown")] += 1
     if missing:
         raise ValueError(f"Missing {len(missing)} planned runs")
     return seconds
@@ -229,8 +254,12 @@ def command(
         if check:
             if output == "queue":
                 raise ValueError("A result check cannot emit a queue.")
-            seconds = check_results(jobs, check)
-            typer.echo(json.dumps({"runs": len(jobs), "measured_hours": round(seconds / 3600, 3)}))
+            by_suite = {}
+            seconds = check_results(jobs, check, by_suite=by_suite)
+            summary = {"runs": len(jobs), "measured_hours": round(seconds / 3600, 3)}
+            if by_suite:
+                summary["previous_limits_by_suite"] = by_suite
+            typer.echo(json.dumps(summary))
             return
     except (ValueError, KeyError, TypeError, OSError) as exc:
         raise typer.BadParameter(str(exc)) from None
@@ -240,7 +269,7 @@ def command(
     typer.echo(
         json.dumps(
             {
-                "version": "staged-v1" if original else "staged-v2",
+                "version": "staged-v1" if original else "staged-v3",
                 "stage": stage,
                 "after": after,
                 "runs": len(jobs),

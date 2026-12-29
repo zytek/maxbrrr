@@ -58,7 +58,7 @@ uv run brrr run speed --profile ninfer-qwen4 --change draft-on
 
 Discovery uses the model listing and optional per-engine runtime metadata. NInfer exposes model capacity, cache formats, prefix reuse and speculative backend settings at `/monitor/info`. Hibana exposes the base revision, profile, W3 status, cache formats, draft and acceptance settings at `/get_server_info`. The W3 identity is hashed and a warning is recorded as a fallback conflict. The Hibana Qwen4 profile targets its pinned `7d83fac3` revision. The card field identifies the source of the sampling recommendation. Use `on` or `off` for prefix reuse and `off` or the explicit backend name for speculation when applicable. Aliases alone cannot verify weights. Profile conflicts are visible in saved reports and block trusted promotion. For ad hoc Pi runs, a context window must be available from discovery or a profile. No automatic retry changes context, tools, sampling or the workload. Launch any deliberate fallback as a separate run with `--parent RUN_ID` and a short `--change` label.
 
-Speed and stability request temperature zero and disabled thinking. The December profiles follow the [archived policies](diagnostics.md#sweep-one-variable). Other Qwen4 profiles request high effort for other suites and use thinking parameters from the pinned [RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) and [NInfer](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer/tree/c2c71ee14785204f649d88cf44e292bbbc1ed898) cards. NInfer maps Qwen4 medium to high. Check the effective effort on each engine. For custom experiments set `policy = "custom"` and edit the sampling table. A profile without sampling fields leaves those settings to the provider. The Pi output cap and compaction reserve use the smaller of 16,384 tokens or one quarter of the effective window.
+Speed and stability request temperature zero and disabled thinking. The December profiles follow the [archived policies](diagnostics.md#sweep-one-variable). Other Qwen4 profiles request high effort for other suites and use thinking parameters from the pinned [RadixArk](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/tree/b5e5f103d0413640b83981af5b9cb932fd0e6d53) and [NInfer](https://huggingface.co/neroued/Qwen4-35B-A3B-NInfer/tree/c2c71ee14785204f649d88cf44e292bbbc1ed898) cards. NInfer maps Qwen4 medium to high. Check the effective effort on each engine. For custom experiments set `policy = "custom"` and edit the sampling table. A profile without sampling fields leaves those settings to the provider. The default Pi output cap and compaction reserve are 32,768 tokens. The [quality policy](staged-benchmarks.md#shared-quality-allowance) requires a window of at least 131,072 tokens for Pi.
 
 ## Choose a run
 
@@ -81,7 +81,7 @@ Use `uv run brrr run SUITE --profile PROFILE`. The time targets in [workloads](w
 | `confirmation` | Core cases plus a [pinned regression](../fixtures/repairs/real-maxbrrr-comparison-fix/README.md), at least two trials each. Default 34 attempts per side. |
 | `stability` | Default 600 seconds. Cancel on first payload, check recovery, overlap two requests, validate a tool call and repeat. Recovery prompt `ready-v2` explicitly requests READY without punctuation. Earlier runs used an ambiguous period and are kept separate. An invalid reply alone does not establish a service outage. Set `--seconds` to adjust. |
 
-See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Defaults are 90 s for HTTP and session probes and 600 s for coding. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
+See [diagnostics](diagnostics.md) for sweeps, telemetry, offline importing and regrading. Use `--trials N` for repeated standalone and Pi coding campaigns. `--timeout` applies per generation request or Pi process. Quality runs default to 1,200 s. Use `--original` for the older suite defaults or custom deadlines. Independent grading has a separate time budget. Cold Go builds can take materially longer than the repair. Compare Pi settlement and total validation time separately. Exit codes are 0 for successful completion, 1 for unsuccessful cases or a missing selected reference, and 2 for input or setup errors at command level. Inspect the JSON for per-case setup errors.
 
 For comparisons across server launches, see [repeat schedules, seed overrides and offline reports](repeats.md). Each scheduled run has its own wall time and result ID.
 
@@ -153,8 +153,8 @@ Use a full checkout containing the pinned revision in the [repository plan](repo
 
 ```bash
 uv run brrr tasks
-uv run brrr run task repo-go-match -p PROFILE --timeout 300 --seed 907
-uv run brrr run repository -p PROFILE --timeout 300 --seed 907
+uv run brrr run task repo-go-match -p PROFILE --seed 907
+uv run brrr run repository -p PROFILE --seed 907
 uv run brrr replay ORIGINAL_RUN_ID -p OTHER_PROFILE
 ```
 
@@ -169,8 +169,8 @@ Use a full checkout, a provisioned Linux guest, the project lock including devel
 On the Mac, use the [paired workflow](paired.md) for two machines. For a single deployment or a debugging run, substitute the configured target and profile below. These examples use exploratory validation. Follow the [launch workflow](benchmark-workflow.md) for scored runs.
 
 ```sh
-uv run --frozen brrr run repository-hard -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
-uv run --frozen brrr run task repo-go-fpat -p PROFILE --runner lima --target TARGET --timeout 600 --seed 907 --smoke
+uv run --frozen brrr run repository-hard -p PROFILE --runner lima --target TARGET --seed 907 --smoke
+uv run --frozen brrr run task repo-go-fpat -p PROFILE --runner lima --target TARGET --seed 907 --smoke
 uv run --frozen brrr failures RUN_ID
 uv run --frozen brrr failures LEFT_ID RIGHT_ID --as-json
 uv run --frozen brrr compare LEFT_ID RIGHT_ID

@@ -15,8 +15,8 @@ from maxbrrr import (
     intervals,
     paired,
     pi,
+    quality_budget,
     replay,
-    repository_budget,
     tasks,
     test_quality,
 )
@@ -25,8 +25,8 @@ from maxbrrr import (
 @pytest.mark.parametrize(
     "effort,deadline,cap,thinking,requests",
     [
-        ("low", 600, 16384, 12288, 64),
-        ("high", 600, 16384, 12288, 64),
+        ("low", 1200, 32768, 24576, 96),
+        ("high", 1200, 32768, 24576, 96),
         ("xhigh", 1200, 32768, 24576, 96),
     ],
 )
@@ -72,7 +72,7 @@ async def test_fixed_pi_budget(tmp_path, monkeypatch, effort, deadline, cap, thi
         context=262144,
         reasoning=effort,
         timeout=deadline,
-        repository_c2=True,
+        unified=True,
     )
 
 
@@ -97,7 +97,7 @@ def test_cli_runs_two_isolated_jobs_and_replays(tmp_path, monkeypatch):
 
     async def run(work, prompt, **kwargs):
         nonlocal active, peak
-        assert kwargs["timeout"] == 1200 and kwargs["repository_c2"]
+        assert kwargs["timeout"] == 1200 and kwargs["unified"]
         assert work.is_dir() and work not in seen
         seen.add(work)
         active += 1
@@ -159,4 +159,4 @@ def test_cli_runs_two_isolated_jobs_and_replays(tmp_path, monkeypatch):
 
 def test_reject_short_context():
     with pytest.raises(ValueError):
-        repository_budget.check_context(repository_budget.resolve("xhigh"), 65536)
+        quality_budget.check_context(65536)

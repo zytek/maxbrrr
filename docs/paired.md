@@ -37,7 +37,7 @@ A profile declaration alone cannot verify the server's behavior. Check both depl
 Use the project environment on the Mac. Start with an offline local check. Remove `--dry-run` to run a validation pair on the already running engines.
 
 ```sh
-uv run --frozen brrr paired --suite repository-hard --seed 907 --timeout 600 \
+uv run --frozen brrr paired --suite repository-hard --seed 907 --concurrency 2 \
   --left-target spark --left-profile infernix-qwen4-low \
   --right-target strix --right-profile strix-low --smoke --dry-run
 ```

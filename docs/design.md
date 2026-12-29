@@ -158,6 +158,8 @@ Tool execution uses the union of completed tool intervals. The existing tool dur
 
 The [private gallery](operations.md#review-a-run-privately) reads fixed artifact names. It never loads an application in the reviewing browser. Candidate text is escaped, images are embedded as JPEG and the page disallows scripts and network access. The gallery is a review aid and cannot change a score or adjudication.
 
-## Repository budgets and concurrency
+## Quality budgets and concurrency
 
-The [staged plan](staged-benchmarks.md) separates repository-c2-v1 from the historical serial plan. The workload and grader are unchanged. Width, deadline, request count and reply and thinking budgets are part of the frozen replay contract. The queue measures HTTP overlap and elapsed time through grading. Concurrent changes to serving configuration remain outside the evaluator.
+The [staged plan](staged-benchmarks.md) uses `staged-v3` with `quality-v1` across direct and Pi workloads. Historical runs retain their own contracts. The workload and grader are unchanged. Width, deadline, request count and reply and thinking budgets are part of the frozen replay contract. The queue measures HTTP overlap and elapsed time through grading. Concurrent changes to serving configuration remain outside the evaluator.
+
+For each completed attempt, record the old limits and compare direct request time or Pi process wall time before grading. Count forwarded Pi calls, including compactions. Take maxima from the final valid usage of each streamed response. Summing a conversation would overstate per-reply usage. An incomplete maximum can establish an overrun. It cannot establish compliance. The diagnostic flags never change a grade or imply that an earlier cutoff would have reproduced the observed trajectory.

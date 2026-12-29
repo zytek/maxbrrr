@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import efficiency, inventory, quality, repository_budget
+from . import efficiency, inventory, quality, quality_budget
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -306,7 +306,7 @@ def summary(r: Run):
 
 
 def recipe_changes(run: Run, label: str = "") -> list[str]:
-    notes = repository_budget.changes(run)
+    notes = quality_budget.changes(run)
     if not notes:
         return []
     return ["## Recipe changes" + label, "", *(f"- {note}" for note in notes), ""]
@@ -549,7 +549,7 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
             "timing",
             "usage",
             "budget_s",
-            *repository_budget.KEYS,
+            *quality_budget.KEYS,
             "recovery_prompt",
             "padding_k",
             "bridge",

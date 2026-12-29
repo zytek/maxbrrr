@@ -1,6 +1,6 @@
 # Qualify a deployment before the long comparison
 
-Use `staged-v2` for a new model, engine or recipe. Each stage adds work to the same frozen comparison. The qualification target is about two hours of measured work on the original Qwen4 deployments. A slower model can take longer. Finish the selected jobs and retain failures.
+Use `staged-v3` for a new model, engine or recipe. Each stage adds work to the same frozen comparison. The qualification target is about two hours of measured work on the original Qwen4 deployments. A slower model can take longer. Finish the selected jobs and retain failures.
 
 ## Generate the next queue
 
@@ -15,11 +15,11 @@ uv run brrr plan --stage load
 
 The default is the complete qualification round. Use `--stage triage` for an earlier checkpoint, then `--stage qualification --after triage`. Without `--after`, campaign stages include all preceding work. The queue order keeps earlier stages as exact prefixes. Only use `--after` for a fully completed stage on the same recipe. For a partial run, resume the original manifest from its controller checkpoints.
 
-For a controller that consumes the campaign's four-column JSON queue, generate the same selection with `--format queue`. Each row is `[suite, concurrency, seed, effort]`. Alternatively, iterate over `plan(stage, after)` from `maxbrrr.benchmark_plan` and use each job's `specification()`. Keep a copy of the full manifest. The compact queue omits budgets and grader settings. The controller must apply them, including the 32K app overrides. Do not feed it to a controller that hardcodes different caps. Never redirect output into a running campaign's plan.
+For a controller that consumes the campaign's four-column JSON queue, generate the same selection with `--format queue`. Each row is `[suite, concurrency, seed, effort]`. Alternatively, iterate over `plan(stage, after)` from `maxbrrr.benchmark_plan` and use each job's `specification()`. Keep a copy of the full manifest. The compact queue omits budgets and grader settings. The controller must apply them, including the shared quality limits. Do not feed it to a controller that hardcodes different caps. Never redirect output into a running campaign's plan.
 
 ## Choose a stage
 
-**Counts are per deployment. All hours below are historical C1 estimates from the original selection, available with `--original`. The current C2 policy has no measured runtime yet.** Hours sum recorded suite time, including failed attempts and in-run grading. Setup, pauses, separate load checks and confirmation are additional. Historical measurements use the December 29 Qwen4 snapshot with Spark DRY 0.8. The original OpenRouter reference only covers the first two stages.
+**Counts are per deployment. All hours below are historical C1 estimates from the original selection, available with `--original`. The current C2 and unified budget policy has no measured runtime yet.** Hours sum recorded suite time, including failed attempts and in-run grading. Setup, pauses, separate load checks and confirmation are additional. Historical measurements use the December 29 Qwen4 snapshot with Spark DRY 0.8. The original OpenRouter reference only covers the first two stages.
 
 | Stage | Runs | Attempts | Spark hours | Strix hours | Hosted hours |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -35,7 +35,7 @@ For a controller that consumes the campaign's four-column JSON queue, generate t
 - **Extended** adds xhigh hard repositories for 102 and 103. Use this when comparing new model families or when xhigh on long tasks matters. Confirm close or unstable choices with 104 and 105 on both sides, a fresh launch and an independent fixture. Keep adaptive results separately labeled.
 - **Load** runs mixed-agent at C2 then C4 on seed 101 at all three efforts. Check capacity across hosts before each width and verify actual overlap. Use a matched C1 mixed-agent control for a scaling study. Serial full uses the same fixtures in another order.
 
-Freeze inputs once per suite, seed, width and budget. Replay the same bundle across efforts and comparable deployments. Recheck fixture hashes and effective budgets. Timeouts apply per request or Pi process, including each journey stage. A Pi request limit applies per process. The 32K application-v2 jobs require the separate campaign evaluator with those capabilities. The base application-v1 runner cannot substitute for them. The planner emits the required contract and rejects incompatible grades or caps. Record any separate thinking cap. If a target cannot honor a setting, create a separately labeled comparison with common supported settings. Treat hosted processing and spend as separate operator decisions.
+Freeze inputs once per suite, seed, width and budget. Replay the same bundle across efforts and comparable deployments. Recheck fixture hashes and effective budgets. Timeouts apply per request or Pi process, including each journey stage. A Pi request limit applies per process. Application-v2 jobs require the campaign grader integrated with this budget policy. The base application-v1 runner cannot substitute for them. The planner emits the required contract and rejects incompatible grades or caps. Record any separate thinking cap. If a target cannot honor a setting, create a separately labeled comparison with common supported settings. Treat hosted processing and spend as separate operator decisions.
 
 ## Check coverage offline
 
@@ -46,11 +46,11 @@ uv run brrr plan --stage qualification .local/selected/*.json
 uv run pytest tests/test_benchmark_plan.py
 ```
 
-The check compares exact schedule coverage, attempt counts, completion, deadlines, recorded caps, app grader, deployment fields and replay digests across efforts. It reports measured hours. A missing explicit request limit assumes the evaluator's default. Check the full cumulative plan again after promotion. Review the evaluator revision, actual engine settings, per-case fixtures, launch evidence, service failures and hosted routing separately. The check neither selects baselines nor certifies quality.
+The check compares exact schedule coverage, attempt counts, completion, deadlines, recorded caps, app grader, deployment fields and replay digests across efforts. It reports measured hours. For new selections, `previous_limits_by_suite` also gives seconds, attempts, passes, passes within the previous deadline and a split of those passes by previous limits (within, exceeded or unknown). Only the original selection can infer a missing Pi request limit from the historical default. Check the full cumulative plan again after promotion. Review the evaluator revision, actual engine settings, per-case fixtures, launch evidence, service failures and hosted routing separately. The check neither selects baselines nor certifies quality.
 
 ## Repository C2 and matched allowances
 
-The staged plan schedules every repository-hard job at C2, including qualification. An explicit run without a width retains historical C1 behavior. These commands illustrate a new campaign on already configured endpoints.
+The staged plan schedules every repository-hard job at C2, including qualification. A direct run without a width uses C1 and the same new ceilings. These commands illustrate a new campaign on already configured endpoints.
 
 ```sh
 uv run brrr run repository-hard --concurrency 2 --seed 101 -p spark-xhigh
@@ -61,14 +61,38 @@ uv run brrr paired --suite repository-hard --concurrency 2 --seed 101 \
 
 Substitute reviewed profile names and evidence files. Qualify four guest workers for a paired C2 run. The two workers on each host draw from one 12-task queue. Each task has a fresh workspace, test tree and agent. Journey turns remain sequential. The separate mixed-agent load schedule still uses C2 and C4.
 
-| Repository C2 effort | Seconds per task | Pi requests per task | Total tokens per reply | Thinking tokens within total |
-| --- | ---: | ---: | ---: | ---: |
-| low and high | 600 | 64 | 16,384 | 12,288 |
-| xhigh | 1,200 | 96 | 32,768 | 24,576 |
+## Shared quality allowance
 
-Identical request ceilings on both machines allow a fair comparison at a given effort. Thinking uses part of the total. Less thinking leaves more room for answers and tool calls. The client can reduce tool-free compaction requests and scales down their thinking allowance too. Verify that each serving engine accepts and honors `thinking_budget_tokens` before drawing conclusions. A small context fails closed. Keep at least 65,536 tokens for low/high or 131,072 for xhigh.
+Use the same reviewed launch for every effort and quality suite. The default `run` and `paired` commands record `quality-v1`. Every scored probe, tool decision, session step, repair, coding task, journey stage, repository task and application uses these ceilings, including mixed-agent C2/C4.
 
-The change combines extra xhigh time and requests with more room per reply. It tests a deployment policy. It cannot isolate the effect of effort alone. Original repository failures were dominated by request and time stops, with no recorded length stops in the matched four-seed analysis. Keep the 16K C1 results as historical evidence. For an isolated comparison, run a separately labeled experiment holding all other variables fixed.
+| Scope | Maximum |
+| --- | ---: |
+| Direct request or Pi process, excluding independent grading | 1,200 seconds |
+| Model requests per Pi process, including compactions | 96 |
+| Total tokens per reply | 32,768 |
+| Thinking tokens within that total when enabled | 24,576 |
+
+The ceilings leave at least 8,192 tokens for visible output and tools if thinking reaches its cap and the engine honors both requests. They do not force a minimum response length. Pi requires at least 131,072 context tokens and may reduce a tool-free compaction request, scaling the thinking ceiling accordingly. Check server support for `thinking_budget_tokens` independently. Keep unsupported routes and observed mismatches visible. A hosted provider may ignore the field or reject a request.
+
+Speed, foreground, stability, context curves, explicit padding or compaction diagnostics, sweeps and the unscored preflight retain their own protocols. Use `run --original` or `paired --original` for prior suite defaults or custom limits. Replay restores the original policy automatically. Use the pinned evaluator for historical C2 experiments. Start a fresh series when changing allowances.
+
+### Reading previous limits
+
+The report, comparison and matrix separate passing attempts within previous limits, those exceeding at least one, and those with insufficient evidence. Read the time-only pass count even if token usage is unavailable. Each overrun names the attempt and dimensions. A journey row represents one stage. Score the complete journey separately.
+
+| Historical comparison | Seconds | Total per reply |
+| --- | ---: | ---: |
+| Agent probe and tool decisions | 90 | 2,048 |
+| Sessions | 90 | 16,384 |
+| Standalone coding and repairs | 600 | 8,192 |
+| Selected 32K application arms | 600 | 32,768 |
+| Other Pi tasks, including hard repositories | 600 | 16,384 |
+
+Pi previously allowed 64 requests per process. For a known historical thinking limit that differs by suite, include an optional top-level `previous_thinking_budgets` map in the hashed launch evidence, for example `{"single-repair-quick": 6144}` for the original Spark experiment. Use values from the actual comparison deployment. Otherwise use the reviewed probe allowance or the attested launch allowance when compatible with the previous total. Missing evidence stays unknown.
+
+Result evidence stores `previous_<dimension>_limit`. Attempt metrics store `previous_<dimension>_exceeded` for time, requests, output and reasoning as applicable. A value of 1 means strictly over, 0 means at or below and null means unknown. `previous_limits_exceeded` combines these flags. Compare the largest individual response, including reasoning, with the old total. Grading and setup outside the measured request or process do not count against that deadline. These are observed overruns. They leave the score intact and cannot predict how a capped run would have behaved.
+
+The historical 53–56% reduction comes from scheduling fewer jobs, especially hard repositories and app variants. It includes no C2 gain. Longer attempts and the larger Pi compaction reserve can change runtime and behavior. Measure the qualification round before forecasting a new deployment.
 
 ## Disclosing departures from the reviewed recipe
 

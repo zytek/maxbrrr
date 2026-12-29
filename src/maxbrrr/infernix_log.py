@@ -171,7 +171,7 @@ def summary(run: Run, before: bytes, after: bytes):
     """Check preliminary calls separately, then balance every Pi job."""
     effort = run.settings.get("mapped_effort")
     cap = run.settings.get("pi_output_limit")
-    budget = run.evidence.get("thinking_budget")
+    budget = run.settings.get("thinking_budget_tokens", run.evidence.get("thinking_budget"))
     if (
         run.protocol not in ("screen-v1", "full-v1")
         or run.engine != "infernix"

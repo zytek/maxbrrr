@@ -51,14 +51,14 @@ def test_snapshot_identity(tmp_path):
     }
     facts.update({k: config.settings(p, False, 90)[k] for k in config.CRITICAL})
 
-    def verify(suite=None):
+    def verify(suite=None, unified=False):
         raw = json.dumps(facts).encode()
         path = tmp_path / "snapshot.toml"
         path.write_text(f'source="facts.json"\nsource_sha256="{hashlib.sha256(raw).hexdigest()}"')
         (tmp_path / "facts.json").write_bytes(raw)
         observed = {"model": p.model}
         config.attest(path, p, observed)
-        research.launch_evidence(path, p, review, observed, "low", suite=suite)
+        research.launch_evidence(path, p, review, observed, "low", suite=suite, unified=unified)
         return observed
 
     assert verify()["launch_id"] == "lab01"
@@ -71,6 +71,10 @@ def test_snapshot_identity(tmp_path):
     assert verify()["baseline_dry_multiplier"] == 0.8
     with pytest.raises(ValueError):
         verify("tool-decisions")
+    probe = verify("agent-probe", unified=True)
+    assert probe["thinking_budget"] == 12288 and probe["previous_reasoning_limit"] == 1536
+    facts["previous_thinking_budgets"] = {"single-repair-quick": 6144}
+    assert verify("single-repair-quick", unified=True)["previous_reasoning_limit"] == 6144
     facts["thinking_budget"] = 1536
     assert verify("tool-decisions")["thinking_budget"] == 1536
     with pytest.raises(ValueError):

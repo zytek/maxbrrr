@@ -17,7 +17,7 @@ Every run records [hardware and software inventory](docs/systems.md). Use `uv ru
 
 Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
 
-Use `uv run brrr plan` to print a [staged qualification plan](docs/staged-benchmarks.md) without contacting a model. It includes a two-worker repository run and matched local budgets.
+Use `uv run brrr plan` to print a [staged qualification plan](docs/staged-benchmarks.md) without contacting a model. It includes two-worker hard repositories. Quality runs use the same ceilings at every effort and report which attempts exceeded their previous limits.
 
 ## Evaluate working applications and deployment cost
 

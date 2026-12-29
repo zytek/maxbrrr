@@ -262,10 +262,10 @@ def test_speed_queues_use_observed_overlap_without_agent_preflight(tmp_path):
 
 
 def test_recipe_changes_are_visible_in_tables_and_comparisons():
-    from maxbrrr import repository_budget
+    from maxbrrr import quality_budget
 
     a, b = row(1), row(2)
-    a.run.settings.update(repository_budget.resolve("xhigh").settings(), reasoning="xhigh")
+    a.run.settings.update(quality_budget.settings(agent=True), reasoning="xhigh")
     a.run.evidence.update(
         thinking_budget=13927,
         baseline_dry_multiplier=0.8,
