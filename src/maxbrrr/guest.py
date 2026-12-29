@@ -20,7 +20,7 @@ def collect(root, r):
             raise ValueError("linked artifact")
         if not path.exists():
             continue
-        if name.endswith((".prompt", "/prompt.txt", "/application.txt", ".jpg")):
+        if name.endswith((".prompt", "/prompt.txt", "/application.txt", ".jpg", ".wire.json")):
             optional.append(name)
         else:
             files[name] = regular(path)

@@ -12,7 +12,7 @@ from . import intervals, quality_budget, single, tasks, workloads
 from .config import Profile
 from .domain import Attempt, Run, digest
 
-SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "foreground")
+SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "width-study", "foreground")
 WIDTHS = (1, 2, 3, 4, 8)
 
 # These suites have independent cases. Their normal fixture order is preserved.
@@ -20,6 +20,7 @@ FLEXIBLE = ("full", "expansion", "application", "application-single")
 QUALITY_WIDTHS = {**{suite: (1, 2, 3, 4) for suite in FLEXIBLE}, "repository-hard": (1, 2)}
 SCORED = {suite + "-v1": suite for suite in QUALITY_WIDTHS} | {
     "mixed-agent-v1": "full",
+    "width-study-v1": "full",
     "application-single-v1": "application",
 }
 
@@ -32,9 +33,27 @@ def is_queue(run: Run) -> bool:
     )
 
 
-def plan(root: Path, suite: str, width: int):
+STUDY = (
+    "go-labels-investigation",
+    "python-frames-investigation",
+    "bash-count-investigation",
+    "typescript-routes-review",
+    "bash-manifest-fix",
+    "python-pagination-fix",
+    "bash-dispatch-review",
+    "typescript-config-fix",
+)
+
+
+def plan(root: Path, suite: str, width: int, seed=None):
     if width not in WIDTHS:
         raise ValueError("invalid width")
+    if suite == "width-study":
+        if width not in (1, 2) or type(seed) is not int:
+            raise ValueError("The diagnostic panel requires an explicit seed and C1 or C2.")
+        available = {a.case: a for a in tasks.select(root, "full", None, 1)}
+        # Deterministic order and pairings independent of host, width and completion time.
+        return [available[k] for k in sorted(STUDY, key=lambda k: digest([seed, k]))]
     if suite == "mixed-agent":
         # Identical submitted work at every width, interleaved by language and kind.
         rows = tasks.select(root, "full", None, 1)
@@ -178,6 +197,11 @@ async def run(
                     # Dispatch background streams first, without waiting for any output.
                     await asyncio.sleep(0)
                     group.create_task(job(batch[-1]))
+        elif r.protocol == "width-study-v1":
+            for i in range(0, len(r.attempts), width):
+                async with asyncio.TaskGroup() as group:
+                    for a in r.attempts[i : i + width]:
+                        group.create_task(job(a))
         else:
             async with asyncio.TaskGroup() as group:
                 for _ in range(width):
@@ -205,7 +229,7 @@ async def run(
 def _scored_queue(r: Run) -> bool:
     # Failed answers and exhausted budgets consume real queue time. Missing execution
     # or a broken grader cannot establish a valid throughput measurement.
-    expected = tasks.SUITES[SCORED[r.protocol]]
+    expected = STUDY if r.protocol == "width-study-v1" else tasks.SUITES[SCORED[r.protocol]]
     return (
         len(r.attempts) == len(expected)
         and {a.case for a in r.attempts} == set(expected)

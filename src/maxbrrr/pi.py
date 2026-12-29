@@ -270,6 +270,7 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
 
 @dataclass
 class _Coverage:
+    engine: str = "generic"
     validated: int = 0
     route: openrouter.Route | None = None
     receipts: list[openrouter.Receipt] = field(default_factory=list)
@@ -299,9 +300,12 @@ async def _bridge(
             if n > 8 * 1024**2:
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed, hosted=coverage.route is not None)
+            from . import quality_budget
+
             modified = coverage.treatment.apply(data)
             if "thinking_budget_tokens" in data:
                 coverage.requested[coverage.validated + 1] = data["thinking_budget_tokens"]
+            quality_budget.wire_budget(data, coverage.engine)
             receipt = None
             if coverage.route:
                 data = coverage.route.payload(data)
@@ -637,6 +641,8 @@ async def run_pi(
     output_limit: int = 16384,
     thinking_budget: int | None = None,
     unified: bool = False,
+    engine: str = "generic",
+    diagnostic_dir: Path | None = None,
 ) -> PiResult:
     from . import test_quality
 
@@ -690,11 +696,21 @@ async def run_pi(
     # fmt: on
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     sent: list[bytes] = []
+    samples: dict[str, bytes] = {}
+    if diagnostic_dir is not None and (route or api_key):
+        raise ValueError("Diagnostic capture requires a credential-free local target.")
 
     async def record(request: httpx.Request):
         if len(sent) >= (quality_budget.REQUESTS if unified else _MAX_REQUESTS):
             raise _RequestLimit
         sent.append(hashlib.sha256(request.content).digest())
+        if diagnostic_dir is not None:
+            # Keep two bounded snapshots, never headers, outside the sandbox.
+            if len(sent) == 1 and len(request.content) <= 512 * 1024:
+                samples["first"] = request.content
+            samples.pop("last", None)
+            if len(request.content) <= 512 * 1024:
+                samples["last"] = request.content
 
     async with httpx.AsyncClient(
         trust_env=False, headers=headers, timeout=timeout, event_hooks={"request": [record]}
@@ -710,7 +726,9 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            coverage = _Coverage(route=route, treatment=harness.Treatment(review=review))
+            coverage = _Coverage(
+                engine=engine, route=route, treatment=harness.Treatment(review=review)
+            )
             bridge = asyncio.create_task(_bridge(listener, http, url, fixed, coverage, forbidden))
             try:
                 start = time.monotonic_ns()
@@ -731,4 +749,12 @@ async def run_pi(
                 bridge_error = None
                 with suppress(asyncio.CancelledError):
                     bridge_error = await bridge
+    if diagnostic_dir is not None:
+        from . import history
+
+        for label, raw in samples.items():
+            history.atomic(diagnostic_dir / f"{label}.wire.json", raw.decode(), create=True)
+        history.atomic(
+            diagnostic_dir / "turns.json", json.dumps([h.hex() for h in sent]), create=True
+        )
     return _summarize(result, start, elapsed, bridge_error, sent, coverage)

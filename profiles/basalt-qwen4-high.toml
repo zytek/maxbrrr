@@ -1,0 +1,13 @@
+engine = "generic"
+model = "qwen4"
+build = "basalt-0.12.0-arm64"
+weights = "e986e975935d96b01f491dd9f9bf4ca9dce112d5"
+url = "http://127.0.0.1:9001/v1"
+review = "qwen4-basalt-0120"
+quantization = "nvfp4"
+context = 131072
+speculation = "dflash2"
+cache = "on"
+reasoning = "high"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

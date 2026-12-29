@@ -146,6 +146,7 @@ async def request(
 ) -> Response:
     payload = {**body, "model": p.model, "stream": True, "stream_options": {"include_usage": True}}
     quality_budget.apply_direct(payload)
+    quality_budget.wire_budget(payload, p.engine)
     receipt = openrouter.Receipt(p.openrouter) if p.openrouter else None
     if p.openrouter:
         payload = p.openrouter.payload(payload)

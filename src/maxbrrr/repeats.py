@@ -16,6 +16,7 @@ SUITES = (
     "task",
     "parallel-agent",
     "mixed-agent",
+    "width-study",
     "tool-decisions",
     "agent-probe",
     "sessions",

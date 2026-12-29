@@ -197,3 +197,38 @@ async def test_probe_shapes_keep_values_private_and_do_not_change_scoring(monkey
     assert "private-generated-value" not in str(data)
     assert workloads._probe_shape("edit-a", Response(finish="stop")) == "no_call"
     assert workloads._probe_shape("resume-a", Response(finish="length")) == "length"
+
+
+def test_request_only_allowance_exclusive_to_study(tmp_path):
+    _, p = config.load_profile(ROOT, "vllm-qwen4-high", None, None)
+    review = research.read(ROOT, p)
+    facts = {
+        "launch_id": "lab01",
+        "template_sha256": review.template_sha256,
+        "recipe": {"slots": 4},
+        "adapter": "off",
+        "reasoning": "high",
+        "thinking_budget_source": "request-only",
+    }
+    raw = json.dumps(facts).encode()
+    (tmp_path / "facts.json").write_bytes(raw)
+    path = tmp_path / "evidence.toml"
+    path.write_text('source="facts.json"')
+    observed = {
+        "operator_source": hashlib.sha256(raw).hexdigest(),
+        **{"operator_" + k: "attested" for k in config.CRITICAL},
+    }
+    for suite, unified in (("full", True), ("width-study", False)):
+        with pytest.raises(ValueError):
+            research.launch_evidence(
+                path, p, review, observed, "high", suite=suite, unified=unified
+            )
+    research.launch_evidence(path, p, review, observed, "high", suite="width-study", unified=True)
+    assert (
+        "thinking_budget" not in observed and observed["thinking_budget_source"] == "request-only"
+    )
+    review.thinking_budget = 100
+    with pytest.raises(ValueError):
+        research.launch_evidence(
+            path, p, review, observed, "high", suite="width-study", unified=True
+        )
