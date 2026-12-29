@@ -75,7 +75,8 @@ Use `uv run brrr run SUITE --profile PROFILE`. The time targets in [workloads](w
 | `single-repair` | Quick four. Add `-standard`, `-full` or `-variants` for alternative sets. |
 | `context-curve` | Two retrievals, one implementation and one repair per active size. |
 | `agent-probe` | Six scripted API turns. A and B request data, propose edits and recall their own values. Tool execution is simulated. |
-| `parallel-speed`, `parallel-agent`, `foreground` | [Fixed queues and foreground latency](concurrency.md) with `--concurrency 1, 2, 4 or 8` selected individually. |
+| `full`, `expansion`, `application`, `application-single` | One trial at C1 through C4 with the shared quality budget. See [scheduling strategies](staged-benchmarks.md#choose-a-scheduling-strategy). |
+| `parallel-speed`, `parallel-agent`, `foreground` | [Fixed queues and foreground latency](concurrency.md) with `--concurrency 1, 2, 3, 4 or 8` selected individually. |
 | `sessions` | Five real Pi invocations. Two sessions read different files, B does unrelated work and both resume from isolated session histories. |
 | `task TASK_ID` | One selected task. List IDs with `uv run brrr tasks`. |
 | `quality` | Two repairs and a clean Go review. Run agent-probe alongside it for exact tool checks. |

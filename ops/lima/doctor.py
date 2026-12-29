@@ -167,7 +167,7 @@ async def overlap(width, quick):
 
 def qualify():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--width", type=int, choices=[1, 2, 4], default=1)
+    parser.add_argument("--width", type=int, choices=[1, 2, 3, 4], default=1)
     parser.add_argument("--quick", action="store_true", help="omit cold Go builds and pytest")
     args = parser.parse_args()
     checks = {}

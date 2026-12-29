@@ -175,6 +175,21 @@ class Results(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "DRY"):
                     check_results(self.jobs[:1], [path])
 
+    def test_loaded_time_is_separate_and_requires_overlap(self):
+        record = json.loads(self.paths[1].read_text())
+        record["settings"]["concurrency"] = 2
+        jobs = [self.jobs[0], Job("full", 101, self.jobs[1].effort, 2)]
+        self.paths[1].write_text(json.dumps(record))
+        with self.assertRaises(ValueError):
+            check_results(jobs, self.paths)
+        record["evidence"]["client_peak"] = 2
+        self.paths[1].write_text(json.dumps(record))
+        summary = {}
+        self.assertEqual(check_results(jobs, self.paths, by_suite=summary, split_width=True), 18)
+        self.assertEqual(
+            {k: v["seconds"] for k, v in summary.items()}, {"full/C1": 9, "full/C2": 9}
+        )
+
     def test_selected_usage_by_suite(self):
         path = self.paths[0]
         record = json.loads(path.read_text())

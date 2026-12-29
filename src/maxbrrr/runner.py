@@ -82,7 +82,7 @@ class Job(Record):
         default=None, gt=0, lt=131072, exclude_if=lambda value: value is None
     )
     sizes: str | None = None
-    concurrency: Literal[1, 2, 4, 8] = 1
+    concurrency: Literal[1, 2, 3, 4, 8] = 1
     compact_at: int | None = None
     padding: int = 0
     harness: Label = "stock"
@@ -491,8 +491,8 @@ def cancel(ctx: typer.Context, id: str):
 
 
 def qualification(prefix: str, width: int, *, quick: bool):
-    if width not in (1, 2, 4):
-        raise replay.ReplayError("Lima supports one, two or four workers.")
+    if width not in (1, 2, 3, 4):
+        raise replay.ReplayError("Lima supports one to four workers.")
     raw = ssh(
         prefix
         + f"uv run --offline --frozen python ops/lima/doctor.py --width {width} "

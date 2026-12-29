@@ -140,13 +140,13 @@ async def execute(
     unified=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
-    c2 = suite == "repository-hard" and concurrency == 2
-    if suite == "repository-hard" and concurrency not in (1, 2):
-        fail("Repository-hard supports C1 and C2.")
+    queued = suite in parallel.QUALITY_WIDTHS and concurrency != 1
+    if queued and concurrency not in parallel.QUALITY_WIDTHS[suite]:
+        fail("Unsupported quality queue width.")
     if unified:
         timeout, limit = quality_budget.TIMEOUT, quality_budget.OUTPUT
-    if c2 and (not unified or trials not in (None, 1)):
-        fail("Repository C2 requires one trial and unified limits.")
+    if queued and (not unified or trials not in (None, 1)):
+        fail("Concurrent quality runs require one trial and unified limits.")
     if unified and (pi_app_limit is not None or thinking_budget is not None):
         fail("Use --original for custom application budgets.")
     if unified and p.openrouter:
@@ -312,8 +312,8 @@ async def execute(
             intended.update(
                 quality_budget.settings(agent=agent, thinking=intended["reasoning"] != "off")
             )
-            if c2:
-                intended["concurrency"] = 2
+            if queued:
+                intended["concurrency"] = concurrency
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
         if p.openrouter:
@@ -490,7 +490,7 @@ async def execute(
                     await stack.enter_async_context(monitor(r, http, p, service, engine_log))
                 stack.enter_context(quality_budget.direct_requests(unified))
                 start = time.perf_counter()
-                if suite in parallel.SUITES or c2:
+                if suite in parallel.SUITES or queued:
                     await parallel.run(root, r, http, p, timeout, save, concurrency)
                 elif suite in single.SUITES:
                     await single.run(root, r, http, p, timeout, save)
@@ -527,7 +527,7 @@ async def execute(
         display(history.report(r))
         if not r.attempts or any(a.status != "pass" for a in r.attempts) or history.incidents(r):
             raise typer.Exit(1)
-        if (suite in (*single.SUITES, *parallel.SUITES, "sessions") or c2) and r.conflicts:
+        if (suite in (*single.SUITES, *parallel.SUITES, "sessions") or queued) and r.conflicts:
             raise typer.Exit(1)
 
 
@@ -689,14 +689,17 @@ def run(
         fail("--sizes applies to context-curve and --limit to standalone suites only.")
     if suite == "single-repair":
         suite = "single-repair-quick"
-    if suite == "repository-hard":
-        if concurrency not in (None, 1, 2) or (concurrency == 2 and trials not in (None, 1)):
-            fail("Use repository-hard at C1 or one trial at C2.")
+    if suite in parallel.QUALITY_WIDTHS:
+        widths = parallel.QUALITY_WIDTHS[suite]
+        if concurrency is not None and (
+            concurrency not in widths or (concurrency > 1 and trials not in (None, 1))
+        ):
+            fail(f"Use {suite} at widths {widths} with one trial per concurrent job.")
     elif concurrency is not None and (
-        suite not in parallel.SUITES or concurrency not in (1, 2, 4, 8)
+        suite not in parallel.SUITES or concurrency not in parallel.WIDTHS
     ):
         fail(
-            "Use --concurrency 1, 2, 4 or 8 with parallel-speed, parallel-agent, mixed-agent or foreground."
+            "Use --concurrency 1, 2, 3, 4 or 8 with parallel-speed, parallel-agent, mixed-agent or foreground."
         )
     coding = suite in (*tasks.SUITES, "task", *single.SUITES, *parallel.SUITES)
     if (
@@ -720,8 +723,8 @@ def run(
         timeout not in (None, quality_budget.TIMEOUT) or limit not in (None, quality_budget.OUTPUT)
     ):
         fail("Use --original for custom timeouts or output limits.")
-    if suite == "repository-hard" and concurrency == 2 and not unified:
-        fail("Repository C2 requires unified limits.")
+    if suite in parallel.QUALITY_WIDTHS and (concurrency or 1) > 1 and not unified:
+        fail("Concurrent quality runs require unified limits.")
     if change:
         change = safe_alias(change)
     dispatch(

@@ -342,3 +342,22 @@ def test_unified_paired_probe_and_replay(lab, tmp_path):
     result = invoke("--inputs", rid)
     assert result.exit_code == 0, (result.exception, result.output)
     assert all(job.unified and job.limit == 32768 for job in jobs.values())
+
+
+@pytest.mark.parametrize("suite", ["full", "expansion", "application", "application-single"])
+def test_paired_flexible_queue_width(lab, suite):
+    invoke, _, calls, _ = lab
+    args = ["--suite", suite, "--seed", "102", "--smoke", "--dry-run", "--concurrency"]
+    assert invoke(*args, "2").exit_code == 0
+    assert invoke(*args, "3").exit_code == 2
+    assert invoke(*args, "2", "--original").exit_code == 2
+    assert not calls
+
+
+@pytest.mark.parametrize("suite", ["parallel-speed", "mixed-agent"])
+def test_paired_load_width(lab, suite):
+    invoke, _, calls, _ = lab
+    args = ["--suite", suite, "--smoke", "--dry-run", "--concurrency"]
+    assert invoke(*args, "2").exit_code == 0
+    assert invoke(*args, "3").exit_code == 2
+    assert not calls

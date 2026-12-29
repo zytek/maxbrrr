@@ -18,6 +18,32 @@ The default is the complete qualification round. Use `--stage triage` for an ear
 
 For a controller that consumes the campaign's four-column JSON queue, generate the same selection with `--format queue`. Each row is `[suite, concurrency, seed, effort]`. Alternatively, iterate over `plan(stage, after)` from `maxbrrr.benchmark_plan` and use each job's `specification()`. Keep a copy of the full manifest. The compact queue omits budgets and grader settings. The controller must apply them, including the shared quality limits. Do not feed it to a controller that hardcodes different caps. Never redirect output into a running campaign's plan.
 
+## Choose a scheduling strategy
+
+The default `--strategy planned` preserves staged-v3. The other strategies emit staged-v4 with explicit widths and the same grading and quality allowances. Keep the chosen strategy and overrides fixed across hosts, efforts, promotions, resume and coverage checks. These commands produce plans offline.
+
+```sh
+uv run brrr plan --stage baseline --strategy hybrid
+uv run brrr plan --stage baseline --strategy hybrid --suite-width expansion=2 --suite-width application=2
+uv run brrr plan --stage recommended --strategy serial
+uv run brrr plan --stage recommended --strategy parallel --workers 3
+```
+
+| Strategy | Full, expansion and both app modes | Hard repositories |
+|---|---|---|
+| planned | C1 | C2 plus the baseline C1 control |
+| hybrid | Full at C1 for 101–103, then C2 for 104–105. Expansion and both app modes default to C1. | Same as planned |
+| serial | C1 at every seed | C1 |
+| parallel | C2 at every seed, or force C3 or C4 with `--workers` | C2 |
+
+Hybrid accepts one `--suite-width NAME=N` per suite for `full`, `expansion`, `application` and `application-single`, with N from 1 through 4. Overrides apply after the serial controls, seeds 101–103 for full and 101 for the other three suites. Set `full=1` to hold coding work serial. Choose widths from an explicitly identified earlier pilot. The planner never consults changing history while a queue runs.
+
+Probes, tool decisions, quick repairs, sessions and journeys stay serial. Dedicated mixed-agent load tests always retain their C2/C4 widths, including the six at the end of baseline. Use the extended stage or earlier for a purely serial run. Forced strategies omit the additional hard C1 control from baseline, leaving 138 jobs and 1,047 attempts. The standalone load plan and historical `--original` plan require the default strategy.
+
+Use the width in each row with `run --concurrency` or `paired --concurrency` on supported suites. Omit the option for serial-only suites. Keep one suite active per endpoint. Qualify the combined guest width for paired jobs. Two C2 jobs fit the four-worker Lima guest. Run C3 and C4 separately by host. A paired C1 run measures one stream per endpoint and still shares the guest. Keep standalone timing controls separate.
+
+For staged-v4 the coverage check splits measured time and prior-limit counts by suite and width. Compare timing within a width. Use the serial controls for latency, then report passes, timeouts, tokens and validated tasks per hour separately for each loaded group. Confirm a suspected regression by running the same seed at C1 and keeping both records. Fixed-deadline failures under load are part of the result. Do not combine different widths to satisfy a same-width repeat or baseline requirement.
+
 ## Choose a stage
 
 **Counts are per deployment. All hours below are historical C1 estimates from the original selection, available with `--original`. The current C2 and unified budget policy has no measured runtime yet.** Hours sum recorded suite time, including failed attempts and in-run grading. Setup, pauses, separate load checks and confirmation are additional. Historical measurements use the December 29 Qwen4 snapshot with Spark DRY 0.8. The original OpenRouter reference only covers the first two stages.

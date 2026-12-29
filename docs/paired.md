@@ -44,6 +44,8 @@ uv run --frozen brrr paired --suite repository-hard --seed 907 --concurrency 2 \
   --right-target strix --right-profile halogen-qwen4-low --smoke --dry-run
 ```
 
+The width is per endpoint. Use C1 or C2 for fresh full, expansion, application, application-single, repository-hard and load queues. A pair at C2 reserves all four guest workers. Qualify widths 2 and 4 for that pair. Use one host at a time for C3 and C4.
+
 Each fresh pair generates a shared private input recipe, with separate run IDs. For sampled suites `--seed` requests the same seed on both deployments. Omitting it removes both profile seeds. Seed support and determinism are unverified. For greedy speed measurements omit the seed. For individual tasks and tokenizer-dependent context curves use a previous run as the input source.
 
 Both jobs must stage successfully before either starts. A quick guest capacity and sandbox check runs at the combined worker width even in validation mode. Validation runs remain excluded from promotion.
@@ -65,7 +67,7 @@ To reuse either collected run's exact recipe on two new deployments, replace `--
 
 ## Read and recover results
 
-The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. For quality-v1 repository-hard C2 and mixed-agent queues, count each verified success and divide by the entire queue time including failures. A 1 exit code can represent a complete measurement with a missed task. Collect the result and check coverage before advancing. An interrupted or unresolved queue, a missing worker overlap or a service incident cannot establish throughput. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
+The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. For quality-v1 graded queues, count each verified success and divide by the entire queue time including failures. A 1 exit code can represent a complete measurement with a missed task. Collect the result and check coverage before advancing. An interrupted or unresolved queue, a missing worker overlap or a service incident cannot establish throughput. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
 
 If one job loses connectivity the other can finish. No failed job is automatically resubmitted. Interrupting the controller can leave both guest units running. Use the [recovery commands](benchmark-workflow.md#recover-a-disconnected-job) for each job ID. Check `brrr runner status --id JOB_ID` before retrying. Collect any finalized results independently.
 

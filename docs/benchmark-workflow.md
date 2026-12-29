@@ -20,6 +20,7 @@ This route uses direct HTTP to a literal RFC 1918 IPv4 address. It carries promp
 ```sh
 brrr runner doctor --width 1
 brrr runner doctor --width 2
+brrr runner doctor --width 3
 brrr runner doctor --width 4
 brrr research check -p flash-low
 brrr inspect --runner lima --target spark -p flash-low

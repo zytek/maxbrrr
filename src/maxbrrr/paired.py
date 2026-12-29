@@ -222,8 +222,14 @@ def command(
 ):
     """Run a fresh --suite or replay --inputs RUN concurrently on two LAN hosts via Lima."""
     try:
-        if concurrency is not None and (inputs or suite != "repository-hard" or concurrency != 2):
-            raise replay.ReplayError("Use --concurrency 2 with fresh repository-hard jobs only.")
+        if concurrency is not None and (
+            inputs
+            or suite not in (*parallel.QUALITY_WIDTHS, *parallel.SUITES)
+            or concurrency not in (1, 2)
+        ):
+            raise replay.ReplayError(
+                "Use C1 or C2 for fresh quality queues or load tests. Replays inherit the saved width."
+            )
         if inputs:
             if suite is not None or timeout is not None or seed is not None or smoke or original:
                 raise replay.ReplayError(
@@ -233,8 +239,8 @@ def command(
         elif suite:
             options = fresh_options(suite, seed, timeout, smoke, original)
             if concurrency == 2:
-                if original:
-                    raise replay.ReplayError("Repository C2 requires unified limits.")
+                if original and suite in parallel.QUALITY_WIDTHS:
+                    raise replay.ReplayError("Concurrent quality runs require unified limits.")
                 options.update(concurrency=2)
         else:
             raise replay.ReplayError("Choose --suite or --inputs RUN.")

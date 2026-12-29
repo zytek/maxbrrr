@@ -77,7 +77,7 @@ async def simulate(tmp_path, suite, width):
     return r
 
 
-@pytest.mark.parametrize("width", [1, 2, 4, 8])
+@pytest.mark.parametrize("width", [1, 2, 3, 4, 8])
 async def test_fixed_queue(tmp_path, width):
     r = await simulate(tmp_path, "parallel-speed", width)
     assert len(r.attempts) == 16 and parallel.valid_queue(r)
@@ -138,8 +138,8 @@ async def test_invalid_load_excludes_generic_timing(tmp_path):
 def test_mixed_queue_keeps_identical_work_across_widths():
     from maxbrrr import tasks
 
-    queues = [campaign("mixed-agent", width).attempts for width in (1, 2, 4)]
-    assert queues[0] == queues[1] == queues[2]
+    queues = [campaign("mixed-agent", width).attempts for width in (1, 2, 3, 4)]
+    assert queues[0] == queues[1] == queues[2] == queues[3]
     assert sorted(a.case for a in queues[0]) == sorted(tasks.CORE)
     for i in range(0, 16, 4):
         batch = queues[0][i : i + 4]

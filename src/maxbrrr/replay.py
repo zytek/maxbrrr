@@ -245,8 +245,18 @@ def _options(root: Path, source: Run, bundle: Bundle):
     settings = source.settings
     args = ["run", suite]
     trials = max((a.trial for a in source.attempts), default=1)
-    if suite in (*single.SUITES, *tasks.SUITES, "task") and not 1 <= trials <= 20:
-        raise ReplayError("Invalid trial count.")
+    if suite in (*single.SUITES, *tasks.SUITES, "task"):
+        if not 1 <= trials <= 20:
+            raise ReplayError("Invalid trial count.")
+        width = settings.get("concurrency", 1)
+        if width != 1:
+            if (
+                width not in parallel.QUALITY_WIDTHS.get(suite, ())
+                or trials != 1
+                or not settings.get("quality_budget")
+            ):
+                raise ReplayError("Invalid quality queue width, trials or policy.")
+            args.extend(["--concurrency", str(width)])
     if suite in tasks.SUITES or suite == "task":
         case = source.attempts[0].case if suite == "task" else None
         if case:
@@ -261,10 +271,6 @@ def _options(root: Path, source: Run, bundle: Bundle):
                 args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])
-        if suite == "repository-hard" and settings.get("concurrency") == 2:
-            if trials != 1 or not settings.get("quality_budget"):
-                raise ReplayError("Repository C2 requires one trial and unified limits.")
-            args.extend(["--concurrency", "2"])
     elif suite in single.SUITES:
         limit = int(str(settings["limit"]))
         sizes = None
@@ -281,7 +287,7 @@ def _options(root: Path, source: Run, bundle: Bundle):
             args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
     elif suite in parallel.SUITES:
         width = int(str(settings["concurrency"]))
-        if width not in (1, 2, 4, 8):
+        if width not in parallel.WIDTHS:
             raise ReplayError("Invalid concurrency.")
         plan = parallel.plan(root, suite, width)
         args.extend(["--concurrency", str(width)])

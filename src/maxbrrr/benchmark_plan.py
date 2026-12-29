@@ -2,14 +2,19 @@
 
 import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
 
 import typer
 
-from . import quality_budget
+from . import parallel, quality_budget
 
+# Keep three serial draws for the full suite. The paired width pilot showed
+# repeat losses under load, so loaded repetitions form a separate sample.
+HYBRID_CONTROLS = {
+    suite: (101, 102, 103) if suite == "full" else (101,) for suite in parallel.FLEXIBLE
+}
 STAGES = ("triage", "qualification", "recommended", "extended", "baseline")
 PROBES = ("agent-probe", "tool-decisions", "sessions")
 CORE = (*PROBES, "single-repair-quick", "expansion", "full", "journey")
@@ -114,7 +119,7 @@ def campaign_jobs(original):
                 yield Job("repository-hard", seed, effort, 1 if original else 2, original)
 
 
-def plan(stage="qualification", after=None, *, original=False):
+def _planned(stage, after=None, *, original=False):
     if stage == "load":
         if after is not None:
             raise ValueError("load is independent of campaign stages")
@@ -129,7 +134,7 @@ def plan(stage="qualification", after=None, *, original=False):
         if original:
             raise ValueError("The paired Qwen4 baseline requires quality-v1.")
         # Additional coverage for the local reference. Preserve every earlier stage as a prefix.
-        jobs = plan("extended")
+        jobs = _planned("extended")
         selected = set(jobs)
         for seed in range(101, 104):
             for suite in APPS:
@@ -138,8 +143,8 @@ def plan(stage="qualification", after=None, *, original=False):
                     if extra not in selected:
                         jobs.append(extra)
         jobs.append(Job("repository-hard", 101, "high", 1))
-        jobs.extend(plan("load"))
-        return jobs[len(plan(after)) :] if after else jobs
+        jobs.extend(_planned("load"))
+        return jobs[len(_planned(after)) :] if after else jobs
     return [
         job
         for part in STAGES[start:stop]
@@ -148,7 +153,64 @@ def plan(stage="qualification", after=None, *, original=False):
     ]
 
 
-def check_results(jobs, paths, *, by_suite=None):
+def schedule(strategy, workers=None, overrides=()):
+    """Freeze a policy before dispatch. Never infer widths from the latest result."""
+    if strategy not in ("planned", "serial", "hybrid", "parallel"):
+        raise ValueError("Unknown scheduling strategy.")
+    if workers is not None and (strategy != "parallel" or workers not in (2, 3, 4)):
+        raise ValueError("--workers requires --strategy parallel and width 2, 3 or 4.")
+    if overrides and strategy != "hybrid":
+        raise ValueError("--suite-width requires --strategy hybrid.")
+    if strategy == "parallel":
+        return {name: workers or 2 for name in parallel.FLEXIBLE}
+    widths = dict.fromkeys(parallel.FLEXIBLE, 1)
+    if strategy == "hybrid":
+        widths["full"] = 2
+    seen = set()
+    for entry in overrides or ():
+        name, _, raw = entry.partition("=")
+        if name not in widths or name in seen or raw not in ("1", "2", "3", "4"):
+            raise ValueError(
+                "Specify each of full, expansion, application or application-single once as SUITE=1..4."
+            )
+        widths[name] = int(raw)
+        seen.add(name)
+    return widths
+
+
+def plan(
+    stage="qualification",
+    after=None,
+    *,
+    original=False,
+    strategy="planned",
+    workers=None,
+    overrides=(),
+):
+    jobs = _planned(stage, after, original=original)
+    widths = schedule(strategy, workers, overrides)
+    if strategy == "planned":
+        return jobs
+    if original or stage == "load":
+        raise ValueError("Historical and dedicated load plans have fixed widths.")
+    selected = []
+    for job in jobs:
+        # The load probes always measure the two prescribed widths. In forced modes
+        # the extra C1 hard control would duplicate or contradict the chosen arm.
+        if job.suite == "repository-hard" and strategy in ("serial", "parallel"):
+            if job.concurrency == 1:
+                continue
+            if strategy == "serial":
+                job = replace(job, concurrency=1)
+        if job.suite in widths and not (
+            strategy == "hybrid" and job.seed in HYBRID_CONTROLS[job.suite]
+        ):
+            job = replace(job, concurrency=widths[job.suite])
+        selected.append(job)
+    return selected
+
+
+def check_results(jobs, paths, *, by_suite=None, split_width=False):
     """Check coverage of explicit, schema-validated records. Never select by latest run."""
     missing = {tuple(j.queue_row()): j for j in jobs}
     seen = set()
@@ -229,7 +291,7 @@ def check_results(jobs, paths, *, by_suite=None):
         seconds += run["duration_s"]
         if by_suite is not None and not job.original:
             row = by_suite.setdefault(
-                suite,
+                f"{suite}/C{job.concurrency}" if split_width else suite,
                 {
                     "attempts": 0,
                     "passed": 0,
@@ -262,6 +324,17 @@ def command(
     original: bool = typer.Option(
         False, "--original", help="Use the historical staged-v1 C1 selection."
     ),
+    strategy: Literal["planned", "serial", "hybrid", "parallel"] = typer.Option(
+        "planned", help="Schedule independent cases. Dedicated load probes stay fixed."
+    ),
+    workers: int | None = typer.Option(
+        None, help="Forced parallel width (2, 3 or 4). Hard repositories cap at 2."
+    ),
+    suite_width: list[str] | None = typer.Option(
+        None,
+        "--suite-width",
+        help="Hybrid override after serial controls (101–103 for full, 101 elsewhere). Repeat SUITE=WIDTH for full, expansion, application or application-single.",
+    ),
     output: Literal["manifest", "queue"] = typer.Option("manifest", "--format"),
     check: list[Path] | None = typer.Argument(
         None, help="Explicit selected result paths to check instead of emitting a plan."
@@ -271,13 +344,33 @@ def command(
     try:
         if after is not None and after not in STAGES:
             raise ValueError("Choose a preceding campaign stage.")
-        jobs = plan(stage, after, original=original)
+        jobs = plan(
+            stage,
+            after,
+            original=original,
+            strategy=strategy,
+            workers=workers,
+            overrides=suite_width,
+        )
+        metadata = (
+            {}
+            if strategy == "planned"
+            else {
+                "strategy": strategy,
+                "suite_widths": schedule(strategy, workers, suite_width),
+                "serial_control_seeds": HYBRID_CONTROLS if strategy == "hybrid" else {},
+                "hard_widths": sorted(
+                    {j.concurrency for j in jobs if j.suite == "repository-hard"}
+                ),
+                "load_widths": [2, 4] if stage == "baseline" else [],
+            }
+        )
         if check:
             if output == "queue":
                 raise ValueError("A result check cannot emit a queue.")
             by_suite = {}
-            seconds = check_results(jobs, check, by_suite=by_suite)
-            summary = {"runs": len(jobs), "measured_hours": round(seconds / 3600, 3)}
+            seconds = check_results(jobs, check, by_suite=by_suite, split_width=bool(metadata))
+            summary = {**metadata, "runs": len(jobs), "measured_hours": round(seconds / 3600, 3)}
             if by_suite:
                 summary["previous_limits_by_suite"] = by_suite
             typer.echo(json.dumps(summary))
@@ -290,7 +383,8 @@ def command(
     typer.echo(
         json.dumps(
             {
-                "version": "staged-v1" if original else "staged-v3",
+                "version": "staged-v4" if metadata else "staged-v1" if original else "staged-v3",
+                **metadata,
                 "stage": stage,
                 "after": after,
                 "runs": len(jobs),

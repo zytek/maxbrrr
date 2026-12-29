@@ -153,7 +153,7 @@ def _verified(run: Run, blocked: bool):
     if (
         parallel.is_queue(run)
         and type(width) is int
-        and width in (1, 2, 4, 8)
+        and width in parallel.WIDTHS
         and width <= len(run.attempts)
         and type(run.evidence.get("client_peak")) is int
         and parallel.valid_queue(run)
