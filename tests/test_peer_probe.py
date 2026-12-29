@@ -63,10 +63,8 @@ def serve(monkeypatch):
     def install(handler):
         monkeypatch.setattr(
             peer_probe.config,
-            "client",
-            lambda timeout: httpx.AsyncClient(
-                transport=httpx.MockTransport(handler), trust_env=False
-            ),
+            "transport",
+            lambda: httpx.MockTransport(handler),
         )
 
     install(lambda req: pytest.fail("unexpected request"))
@@ -258,3 +256,9 @@ def test_cli_rejects_nonlocal_or_credentialed_url(url, serve, tmp_path, capsys):
 async def test_invalid_settings_before_dispatch(options, serve):
     with pytest.raises(ValueError):
         await anext(peer_probe.probe(BASE, TARGET, seed=0, **options))
+
+
+def test_no_ambient_key(monkeypatch):
+    monkeypatch.setenv("MAXBRRR_API_KEY", "simulated-credential")
+    with pytest.raises(ValueError, match="credential-free"):
+        peer_probe._endpoint(BASE)

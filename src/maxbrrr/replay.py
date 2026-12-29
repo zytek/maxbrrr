@@ -82,6 +82,9 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
+    if run.protocol == "width-study-v1":
+        # Width is the treatment. Every other workload keeps its original contract.
+        keys = tuple(k for k in keys if k != "concurrency") + ("seed",)
     if run.settings.get("quality_budget"):
         keys += quality_budget.KEYS
     elif "thinking_budget_tokens" in run.settings:

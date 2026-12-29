@@ -164,6 +164,12 @@ async def execute(
         fail(
             "Use a positive thinking budget below the reply cap on local app suites with an explicit reasoning effort."
         )
+    if suite == "width-study":
+        from .peer_probe import _endpoint
+
+        if not unified or p.openrouter or p.api_key():
+            fail("The diagnostic panel requires local, credential-free quality-v1 runs.")
+        _endpoint(guest_job.endpoint.url if guest_job else p.url)
     router_key = openrouter.key(p.url) if p.openrouter and suite else None
     if p.openrouter:
         if guest_job or evidence or telemetry or service or engine_log or server_spec:
@@ -395,12 +401,6 @@ async def execute(
                 fail("Diagnostic case has changed.")
         elif suite in parallel.SUITES:
             intended["concurrency"] = concurrency
-            if suite == "width-study" and (not unified or p.openrouter or p.api_key()):
-                fail("The diagnostic panel requires local, credential-free quality-v1 runs.")
-            if suite == "width-study":
-                from .peer_probe import _endpoint
-
-                _endpoint(p.url)
             attempts = parallel.plan(root, suite, concurrency, intended.get("seed"))
         elif suite in single.SUITES:
             attempts = single.plan(suite, trials or 1, limit, sizes)

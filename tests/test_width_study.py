@@ -80,3 +80,30 @@ async def test_vllm_allowances(monkeypatch):
                 10,
             )
     assert seen["thinking_token_budget"] == 24576 and "thinking_budget_tokens" not in seen
+
+
+async def test_study_inputs_match_across_widths(tmp_path):
+    from maxbrrr import history, replay
+
+    def trial(width, seed):
+        return Run(
+            profile="a",
+            model="m",
+            engine="generic",
+            evaluator="test",
+            settings={"seed": seed, "concurrency": width},
+            protocol="width-study-v1",
+            attempts=parallel.plan(Path("."), "width-study", width, seed),
+        )
+
+    source = trial(1, 301)
+    profile = Profile(model="m", url="http://127.0.0.1/v1")
+    async with httpx.AsyncClient() as client:
+        with await replay.prepare(tmp_path, source, None, client, profile):
+            marker = workloads.marker(source.attempts[0].key)
+        history.finish(tmp_path, source)
+        second = trial(2, 301)
+        with await replay.prepare(tmp_path, second, source.id, client, profile):
+            assert workloads.marker(second.attempts[0].key) == marker
+        with pytest.raises(replay.ReplayError):
+            await replay.prepare(tmp_path, trial(2, 302), source.id, client, profile)

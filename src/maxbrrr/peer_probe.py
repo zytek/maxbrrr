@@ -5,6 +5,7 @@ import asyncio
 import ipaddress
 import json
 import math
+import os
 from collections.abc import AsyncIterator
 from hashlib import sha256
 from pathlib import Path
@@ -32,6 +33,8 @@ _METRICS = (
 
 
 def _endpoint(url: str) -> str:
+    if os.environ.get("MAXBRRR_API_KEY"):
+        raise ValueError("This diagnostic requires a credential-free endpoint.")
     base = httpx.URL(url)
     from .runner import Target
 
@@ -161,7 +164,9 @@ async def probe(
     if peer is not None:
         bodies["peer"] = _prepare(peer, seed)
     reference = None
-    async with config.client(timeout_s) as client:
+    async with httpx.AsyncClient(
+        timeout=timeout_s, transport=config.transport(), trust_env=False
+    ) as client:
         for repeat in range(1, repeats + 1):
             for kind in _MODES if mode == "all" else (mode,):
                 now = perf_counter()
