@@ -224,3 +224,11 @@ For a fixed-turn control use `uv run --frozen python -m maxbrrr.peer_probe --url
 For the width study only, a review without a known launch allowance may explicitly declare `thinking_budget_source = "request-only"` in the operator snapshot and omit the launch budget. This records the actual request allowance without inventing a historical server default. A pinned launch allowance still requires verification. Treat enforcement as unknown until proven separately.
 
 For C4 comparisons use the [three-width procedure](width-panels.md), with `brrr width plan`, a reviewed endpoint, private input replay and `brrr width report`. Do not change the original two-width study in place. The same credential, wire capture and request-only evidence restrictions apply to all three diagnostic protocols.
+
+### Flash Next on Halogen 0.27.0
+
+Use the versioned `halogen-flash-0270-medium` profile for a first coding panel, `halogen-flash-0270-off` for the greedy throughput control, and separate low and xhigh profiles for effort studies. The launch must match [the Flash Next review](../research/flash-halogen-0270.toml), including its explicit 24,576-token thinking allowance. Confirm the reported default, active template, weights, MTP overlay, cache mode, context, pool and slots before dispatch. The medium setting on this model is distinct from high on Qwen4. The newer Qwen4 review is separate from all 0.24.2 results.
+
+The Halogen v2 Flash Next pack includes a large memory-mapped lookup table. Record whether it lives locally or on a network mount. A warm file cache, prompt cache reuse and KV capacity have different effects. Report startup separately and record missing evidence. The evaluator never selects a launcher or changes server state.
+
+Use a separate run ID for each model and each load level. When only one four-worker guest is available, alternate whole blocks and reserve the guest for a single endpoint during a scored queue. Keep each workload's elapsed seconds and setup time separate. Use the same frozen inputs where compatible. A difference between Strix Flash Next and Spark Qwen4 changes both model and deployment and cannot establish a hardware effect.
