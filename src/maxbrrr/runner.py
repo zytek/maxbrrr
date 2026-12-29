@@ -74,6 +74,9 @@ class Job(Record):
     telemetry: bool = False
     smoke: bool = False
     limit: int = 8192
+    pi_app_limit: Literal[16384, 32768] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     thinking_budget: int | None = Field(
         default=None, gt=0, lt=131072, exclude_if=lambda value: value is None
     )

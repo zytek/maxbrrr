@@ -347,7 +347,10 @@ async def agent(
             a.status = "error"
             a.error = "missing_toolchain"
             continue
-        a.cap = min(16384, ctx // 4)
+        app = r.protocol == "application-v1"
+        cap = r.settings.get("pi_output_limit") if app else None
+        a.cap = min(32768 if cap == 32768 else 16384, ctx // 4)
+        budget = r.settings.get("thinking_budget_tokens") if app else None
         a.cache = "fresh"
         prompt = f"Trial {marker(a.key)}.\n" + prompt
         (folder / "prompt.txt").write_text(prompt)
@@ -364,6 +367,8 @@ async def agent(
             route=p.openrouter,
             sampling=dict(p.sampling),
             python_tests=python_tests,
+            output_limit=a.cap,
+            thinking_budget=budget if type(budget) is int else None,
         )
         a.metrics.update(result.metrics)
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")

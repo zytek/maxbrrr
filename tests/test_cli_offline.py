@@ -518,3 +518,9 @@ def test_application_budget_guard(tmp_path, peer):
             success=False,
         )
     assert not peer.gets and not peer.posts
+
+
+def test_pi_app_limit_restricted(tmp_path, peer):
+    for suite, limit in [("screen", 32768), ("application", 65536), ("application-single", 32768)]:
+        cli(tmp_path, "run", suite, "--pi-app-limit", str(limit), *peer.args, success=False)
+    assert not peer.gets and not peer.posts

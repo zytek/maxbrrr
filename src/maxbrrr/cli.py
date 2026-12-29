@@ -120,6 +120,7 @@ async def execute(
     engine_log=None,
     limit=8192,
     thinking_budget=None,
+    pi_app_limit=None,
     sizes=None,
     level=None,
     sweeping=False,
@@ -135,14 +136,16 @@ async def execute(
     guest_job=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    if pi_app_limit is not None and (suite != "application" or pi_app_limit not in (16384, 32768)):
+        fail("--pi-app-limit requires application and either 16384 or 32768.")
     if thinking_budget is not None and (
-        suite != "application-single"
+        suite not in ("application-single", "application")
         or p.openrouter
         or (level or p.reasoning) in ("off", "template")
-        or not 0 < thinking_budget < limit
+        or not 0 < thinking_budget < ((pi_app_limit or 16384) if suite == "application" else limit)
     ):
         fail(
-            "Use a positive thinking budget below --limit on local application-single with an explicit reasoning effort."
+            "Use a positive thinking budget below the reply cap on local app suites with an explicit reasoning effort."
         )
     router_key = openrouter.key(p.url) if p.openrouter and suite else None
     if p.openrouter:
@@ -241,8 +244,16 @@ async def execute(
             if harness != "stock":
                 intended["harness_digest"] = treatments.fingerprint(harness)
             ctx_limit = observed.get("context") or p.context
+            if (
+                suite == "application"
+                and (pi_app_limit or thinking_budget)
+                and type(ctx_limit) is not int
+            ):
+                fail("An explicit Pi application budget requires a known context.")
             if type(ctx_limit) is int:
-                intended["pi_output_limit"] = min(16384, ctx_limit // 4)
+                if pi_app_limit and pi_app_limit > ctx_limit // 4:
+                    fail("Pi app limit exceeds one quarter of model context.")
+                intended["pi_output_limit"] = min(pi_app_limit or 16384, ctx_limit // 4)
             intended["pi_version"] = config.pi_version()
             intended["tools"] = "read-bash-edit-write"
             intended["controlled"] = True
@@ -255,10 +266,14 @@ async def execute(
             intended["grader"] = app_cases.GRADER
             if suite == "application-single":
                 intended["timing"] = "sse-read-v2"
-                if thinking_budget is not None:
-                    if evidence and observed.get("thinking_budget") != thinking_budget:
-                        fail("The requested thinking budget differs from launch evidence.")
-                    intended["thinking_budget_tokens"] = thinking_budget
+            if thinking_budget is not None:
+                if evidence and observed.get("thinking_budget") != thinking_budget:
+                    fail("The requested thinking budget differs from launch evidence.")
+                if suite == "application" and thinking_budget >= int(
+                    str(intended["pi_output_limit"])
+                ):
+                    fail("The thinking budget must fit within the Pi reply cap.")
+                intended["thinking_budget_tokens"] = thinking_budget
             if not await application.preflight():
                 fail(
                     "Application grader unavailable. Install the pinned guest browser with ops/lima/browser.sh."
@@ -602,11 +617,14 @@ def run(
         None, min=1, max=86400, help="Stability duration, default 600"
     ),
     limit: int | None = typer.Option(None, min=1, max=131072),
+    pi_app_limit: int | None = typer.Option(
+        None, help="Pi application tokens per reply, 16384 (default) or 32768."
+    ),
     thinking_budget: int | None = typer.Option(
         None,
         min=1,
         max=131071,
-        help="Request a thinking token cap inside --limit for local application-single.",
+        help="Request a thinking token cap inside the reply cap for local app suites.",
     ),
     sizes: str | None = typer.Option(
         None, help="Comma-separated targets in Ki tokens or exact tokens with a t suffix"
@@ -680,6 +698,7 @@ def run(
         smoke=smoke,
         limit=limit or 8192,
         thinking_budget=thinking_budget,
+        pi_app_limit=pi_app_limit,
         sizes=sizes,
         concurrency=concurrency or 1,
         compact_at=compact_at,

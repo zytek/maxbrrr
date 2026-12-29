@@ -142,7 +142,8 @@ async def test_one_shot_with_simulated_endpoint_and_replay(tmp_path):
 
 
 @pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
-async def test_real_pi_application_with_loopback(tmp_path):
+@pytest.mark.parametrize("large", [False, True])
+async def test_real_pi_application_with_loopback(tmp_path, large):
     import asyncio
     import json
 
@@ -188,7 +189,7 @@ async def test_real_pi_application_with_loopback(tmp_path):
     async with await asyncio.start_server(serve, "127.0.0.1", 0) as server:
         profile = config.Profile(
             url=f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/v1",
-            context=65536,
+            context=131072,
             model="model",
             reasoning="low",
         )
@@ -201,7 +202,14 @@ async def test_real_pi_application_with_loopback(tmp_path):
             settings={"grader": "application-v1", "timing": "pi-json-v1"},
             attempts=tasks.select(tmp_path, "application", case, 1),
         )
+        if large:
+            run.settings.update(pi_output_limit=32768, thinking_budget_tokens=12288)
         await tasks.agent(tmp_path, run, profile, 20, lambda: None)
+        assert all(req["max_tokens"] == (32768 if large else 16384) for req in requests)
+        assert all(
+            req.get("thinking_budget_tokens") == (12288 if large else None) for req in requests
+        )
+        assert run.attempts[0].cap == (32768 if large else 16384)
     a = run.attempts[0]
     assert len(requests) == 2 and a.status == "pass", (a.error, a.checks)
     assert a.metrics["phase_requests"] == 2
@@ -302,3 +310,30 @@ async def test_live_review_accepts_valid_variants(tmp_path, case):
     await application.grade(a, tmp_path, work, tmp_path)
     assert a.status == "pass" and a.outcomes["strict_status"] == "fail"
     assert all(a.checks.values())
+
+
+def test_pi_app_budget_contract(tmp_path):
+    from maxbrrr import replay
+    from maxbrrr.domain import Run
+
+    run = Run(
+        profile="test",
+        engine="generic",
+        model="model",
+        evaluator="test",
+        protocol="application-v1",
+        settings={
+            "grader": app_cases.GRADER,
+            "timeout_s": 600.0,
+            "pi_output_limit": 32768,
+            "thinking_budget_tokens": 12288,
+        },
+        attempts=tasks.select(tmp_path, "application", None, 1),
+    )
+    bundle = replay.Bundle(entropy="1" * 64, contract=replay._contract(run))
+    args = replay._options(tmp_path, run, bundle)
+    assert args[args.index("--thinking-budget") + 1] == "12288"
+    assert args[args.index("--pi-app-limit") + 1] == "32768"
+    run.settings["pi_output_limit"] = 16384
+    with pytest.raises(replay.ReplayError):
+        replay._options(tmp_path, run, bundle)

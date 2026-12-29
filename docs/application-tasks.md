@@ -120,3 +120,9 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C ops regrade_applications.py review_i
     tar -xf - -C \"\$stage\"
     .venv/bin/python -B -E -s \"\$stage/review_interactions.py\" $RUN"
 ```
+
+## Pi application reply allowance
+
+Use `run application --pi-app-limit 32768` for a separate larger-output experiment. The default remains 16,384 tokens per model reply, capped at a quarter of the context. An explicit limit requires enough context. The 64-request ceiling and the task deadline still apply across turns. Use `--limit` for application-single.
+
+On a local engine that supports it, `--thinking-budget` can hold the reasoning allowance fixed inside either app limit. The Pi bridge sets this value on each request. OpenRouter cannot use this local control. Record requested effort and reported reasoning separately, since a larger completion cap may also change the provider's reasoning allowance. Compare parent and child under a separate change label. A changed cap requires a new input contract, even when the prompts, seeds and fixtures match.

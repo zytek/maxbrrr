@@ -603,6 +603,8 @@ async def run_pi(
     forbidden: str | None = None,
     review: bool = False,
     python_tests: bool = False,
+    output_limit: int = 16384,
+    thinking_budget: int | None = None,
 ) -> PiResult:
     from . import test_quality
 
@@ -611,7 +613,12 @@ async def run_pi(
         or set(sampling or {}) - _SAMPLING
     ):
         raise ValueError("invalid Pi profile")
-    cap = min(16384, context // 4)
+    cap = min(output_limit, context // 4)
+    if not 0 < output_limit <= 32768 or (
+        thinking_budget is not None
+        and (route or reasoning == "off" or not 0 < thinking_budget < cap)
+    ):
+        raise ValueError("invalid Pi budget")
     fixed = {
         "model": model,
         "stream": True,
@@ -620,6 +627,8 @@ async def run_pi(
         "chat_template_kwargs": {"enable_thinking": reasoning != "off"},
         **(sampling or {}),
     }
+    if thinking_budget is not None:
+        fixed["thinking_budget_tokens"] = thinking_budget
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
     session = (

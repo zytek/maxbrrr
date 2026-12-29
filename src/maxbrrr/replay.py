@@ -176,7 +176,9 @@ async def prepare(
 
     if run.settings.get("timing") == "pi-json-v1":
         ctx = run.evidence.get("context") or profile.context
-        if type(ctx) is int:
+        if type(ctx) is int and (
+            run.protocol != "application-v1" or "pi_output_limit" not in run.settings
+        ):
             run.settings["pi_output_limit"] = min(16384, ctx // 4)
     contract = _contract(run)
     if inputs:
@@ -247,6 +249,11 @@ def _options(root: Path, source: Run, bundle: Bundle):
             if len(members) > 1:
                 case = tasks.pack_id(members)
             args.append(case)
+        if suite == "application":
+            if settings.get("pi_output_limit") == 32768:
+                args.extend(["--pi-app-limit", "32768"])
+            if "thinking_budget_tokens" in settings:
+                args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])
     elif suite in single.SUITES:
