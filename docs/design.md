@@ -157,3 +157,7 @@ A completed direct stream records durations from request dispatch to first paylo
 Tool execution uses the union of completed tool intervals. The existing tool duration sum remains available. Recovery measures time from the first recognized failing test's completion to Pi settlement. It can include another test, a model request or both. It does not imply the defect was fixed. Validation runs separately. Do not add overlapping phases, or use these durations to infer tokens per second. The phase version is independent of the existing timing protocol. Older records keep their original boundaries and have no inferred phase data.
 
 The [private gallery](operations.md#review-a-run-privately) reads fixed artifact names. It never loads an application in the reviewing browser. Candidate text is escaped, images are embedded as JPEG and the page disallows scripts and network access. The gallery is a review aid and cannot change a score or adjudication.
+
+## Repository budgets and concurrency
+
+The [staged plan](staged-benchmarks.md) separates repository-c2-v1 from the historical serial plan. The workload and grader are unchanged. Width, deadline, request count and reply and thinking budgets are part of the frozen replay contract. The queue measures HTTP overlap and elapsed time through grading. Concurrent changes to serving configuration remain outside the evaluator.

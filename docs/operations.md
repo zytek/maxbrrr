@@ -197,3 +197,7 @@ Start at the first failed requirement. Review the [application interactions](app
 Missing artifacts are normal for older or interrupted runs. Answers, patches, submitted pages and screenshots require matching recorded digests. Prompts and grader logs are local context without independent verification. Standalone prompts omit long synthetic prefixes above 16,384 characters. The gallery omits linked files, text and images over 1 MiB and traces over 8 MiB. The timeline is capped at 500 events. Lima gives the original records and diagnostics priority over optional prompts, submitted source and screenshots when collecting a large run. A warning means optional files remain in the private guest job. Preserve the job until review is complete.
 
 For serving-host measurements, use the [deployment export](deployment.md). The [matrix](matrix.md) shows whether the selected runs support a comparison. Neither command changes historical results or promotes a baseline.
+
+## Staged qualification
+
+See the [campaign guide](staged-benchmarks.md) for offline selection, repository C2, matched limits, effective engine checks and recipe disclosures.

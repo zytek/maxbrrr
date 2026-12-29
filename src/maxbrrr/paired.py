@@ -103,6 +103,8 @@ def plan(root: Path, destinations, options):
         )
     ):
         raise replay.ReplayError("Source or replay changed during preparation.")
+    if a.timeout != b.timeout:
+        raise replay.ReplayError("Paired jobs require matching task deadlines.")
     if a.concurrency > 2:
         raise replay.ReplayError("Two targets share at most four qualified guest workers.")
     return plans
@@ -203,6 +205,7 @@ def command(
     inputs: str | None = None,
     seed: int | None = typer.Option(None, min=0, max=repeats.MAX_SEED),
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
+    concurrency: int | None = None,
     smoke: bool = False,
     left_evidence: Path | None = None,
     right_evidence: Path | None = None,
@@ -212,6 +215,8 @@ def command(
 ):
     """Run a fresh --suite or replay --inputs RUN concurrently on two LAN hosts via Lima."""
     try:
+        if concurrency is not None and (inputs or suite != "repository-hard" or concurrency != 2):
+            raise replay.ReplayError("Use --concurrency 2 with fresh repository-hard jobs only.")
         if inputs:
             if suite is not None or timeout is not None or seed is not None or smoke:
                 raise replay.ReplayError(
@@ -220,6 +225,8 @@ def command(
             options = replay_options(ctx.obj, inputs)
         elif suite:
             options = fresh_options(suite, seed, timeout, smoke)
+            if concurrency == 2:
+                options.update(concurrency=2, timeout=timeout)
         else:
             raise replay.ReplayError("Choose --suite or --inputs RUN.")
         pair = "paired-" + identifier()

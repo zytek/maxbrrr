@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import efficiency, inventory, quality
+from . import efficiency, inventory, quality, repository_budget
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -305,6 +305,13 @@ def summary(r: Run):
     )
 
 
+def recipe_changes(run: Run, label: str = "") -> list[str]:
+    notes = repository_budget.changes(run)
+    if not notes:
+        return []
+    return ["## Recipe changes" + label, "", *(f"- {note}" for note in notes), ""]
+
+
 def report(r: Run) -> str:
     from . import phases
 
@@ -315,6 +322,7 @@ def report(r: Run) -> str:
         "",
         f"Model `{r.model}` · elapsed {fmt(r.duration_s)} s",
         "",
+        *recipe_changes(r),
         "| Case | Outcome | " + " | ".join(columns.values()) + " | Stop | Notes |",
         "|---|---|" + "---:|" * len(columns) + "---|---|",
     ]
@@ -410,7 +418,9 @@ def report(r: Run) -> str:
         out.append(f"\nGeneration seed request · {seed}. Effective server seed unverified.")
     if r.parent:
         out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
-    if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "mixed-agent-v1", "foreground-v1"):
+    from .parallel import is_queue
+
+    if is_queue(r):
         from .parallel import summary as parallel_summary
 
         out.extend(["", parallel_summary(r)])
@@ -539,6 +549,7 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
             "timing",
             "usage",
             "budget_s",
+            *repository_budget.KEYS,
             "recovery_prompt",
             "padding_k",
             "bridge",
@@ -561,12 +572,9 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
 def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> dict[str, list[str]]:
     """One timing policy for the CLI, Markdown and offline charts."""
     invalid_queue = False
-    if x.protocol == y.protocol and x.protocol in (
-        "parallel-speed-v1",
-        "parallel-agent-v1",
-        "mixed-agent-v1",
-        "foreground-v1",
-    ):
+    from .parallel import is_queue
+
+    if x.protocol == y.protocol and is_queue(x) and is_queue(y):
         from .parallel import valid_queue
 
         invalid_queue = not (valid_queue(x) and valid_queue(y))
@@ -613,6 +621,8 @@ def compare(x: Run, y: Run) -> str:
         "A " + summary(x),
         "B " + summary(y),
         "",
+        *recipe_changes(x, " · A"),
+        *recipe_changes(y, " · B"),
         "## Changed dimensions",
         "",
     ]
@@ -637,12 +647,9 @@ def compare(x: Run, y: Run) -> str:
         )
     if any(r.settings.get("purpose") == "validation" for r in (x, y)):
         out.append("Validation only. Excluded from benchmark conclusions.")
-    if x.protocol == y.protocol and x.protocol in (
-        "parallel-speed-v1",
-        "parallel-agent-v1",
-        "mixed-agent-v1",
-        "foreground-v1",
-    ):
+    from .parallel import is_queue
+
+    if x.protocol == y.protocol and is_queue(x) and is_queue(y):
         from .parallel import summary as parallel_summary
 
         out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])

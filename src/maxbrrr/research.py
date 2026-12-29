@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import tomllib
 from pathlib import Path
 
@@ -146,6 +147,19 @@ def launch_evidence(
             "artifact_manifest",
         ):
             observed["recipe_" + key] = recipe[key]
+    if "dry_multiplier" in recipe or "baseline_dry_multiplier" in data:
+        dry = recipe.get("dry_multiplier")
+        baseline = data.get("baseline_dry_multiplier", dry)
+        if any(
+            type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in (dry, baseline)
+        ):
+            raise ValueError("incomplete launch evidence")
+        observed["recipe_dry_multiplier"] = dry
+        if dry != baseline:
+            reason = data.get("dry_change_reason")
+            if reason not in ("exact-copy-regression", "matched-control", "operator-experiment"):
+                raise ValueError("incomplete launch evidence")
+            observed.update(baseline_dry_multiplier=baseline, dry_change_reason=reason)
     observed["recipe_digest"] = digest(recipe)
     launch = data.get("launch_id")
     if not isinstance(launch, str) or not launch or config.safe_alias(launch) != launch:

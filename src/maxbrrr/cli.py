@@ -16,6 +16,7 @@ from . import (
     application,
     assessment,
     bandwidth,
+    benchmark_plan,
     campaign,
     capture,
     coding,
@@ -32,6 +33,7 @@ from . import (
     reliability,
     repeats,
     replay,
+    repository_budget,
     research,
     sessions,
     sidecar,
@@ -47,6 +49,7 @@ from .domain import Run, digest, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 app.add_typer(deployment.app, name="deployment")
+app.command("plan")(benchmark_plan.command)
 app.command("matrix")(matrix.command)
 app.command("gallery")(gallery.command)
 baselines = typer.Typer(no_args_is_help=True)
@@ -130,6 +133,12 @@ async def execute(
     guest_job=None,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    c2 = suite == "repository-hard" and concurrency == 2
+    if suite == "repository-hard" and concurrency not in (1, 2):
+        fail("Repository-hard supports C1 and C2.")
+    budget = repository_budget.resolve(p.reasoning, timeout, trials) if c2 else None
+    if budget:
+        timeout = budget.timeout
     if guest_job:
         p.url = guest_job.endpoint.url
     if harness not in treatments.VARIANTS or (
@@ -242,6 +251,9 @@ async def execute(
             suite == "task" and task in tasks.SUITES["repository-hard"]
         ):
             intended["grader"] = "repository-hard-v1"
+        if budget:
+            repository_budget.check_context(budget, observed.get("context") or p.context)
+            intended.update(budget.settings())
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
         if telemetry or service or engine_log:
@@ -400,7 +412,7 @@ async def execute(
 
                     await stack.enter_async_context(monitor(r, http, p, service, engine_log))
                 start = time.perf_counter()
-                if suite in parallel.SUITES:
+                if suite in parallel.SUITES or c2:
                     await parallel.run(root, r, http, p, timeout, save, concurrency)
                 elif suite in single.SUITES:
                     await single.run(root, r, http, p, timeout, save)
@@ -436,7 +448,7 @@ async def execute(
         display(history.report(r))
         if not r.attempts or any(a.status != "pass" for a in r.attempts) or history.incidents(r):
             raise typer.Exit(1)
-        if suite in (*single.SUITES, *parallel.SUITES, "sessions") and r.conflicts:
+        if (suite in (*single.SUITES, *parallel.SUITES, "sessions") or c2) and r.conflicts:
             raise typer.Exit(1)
 
 
@@ -477,6 +489,9 @@ def dispatch(*args, **kwargs):
     except (ValueError, KeyError, OSError) as exc:
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
+            "Repository C2 requires one trial and low, high or xhigh effort.",
+            "Repository C2 timeout must match the selected effort.",
+            "Insufficient context for the repository C2 reply allowance.",
             "review identity changed",
             "unsupported effort",
             "sampling differs from reviewed recipe",
@@ -584,7 +599,10 @@ def run(
         fail("--sizes applies to context-curve and --limit to standalone suites only.")
     if suite == "single-repair":
         suite = "single-repair-quick"
-    if concurrency is not None and (
+    if suite == "repository-hard":
+        if concurrency not in (None, 1, 2) or (concurrency == 2 and trials not in (None, 1)):
+            fail("Use repository-hard at C1 or one trial at C2.")
+    elif concurrency is not None and (
         suite not in parallel.SUITES or concurrency not in (1, 2, 4, 8)
     ):
         fail(
@@ -623,7 +641,9 @@ def run(
         target=target,
         seed=seed,
         unseeded=unseeded,
-        timeout=timeout or (600.0 if coding or suite == "journey" else 90.0),
+        timeout=timeout
+        if suite == "repository-hard" and concurrency == 2
+        else timeout or (600.0 if coding or suite == "journey" else 90.0),
         change=change,
         parent=parent,
         trials=trials,

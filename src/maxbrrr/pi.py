@@ -84,6 +84,11 @@ def _request(raw: bytes, fixed: dict) -> dict:
         and 0 < body["max_tokens"] < fixed["max_tokens"]
     ):
         request["max_tokens"] = body["max_tokens"]
+        if "thinking_budget_tokens" in fixed:
+            # Leave at least a quarter of a reduced compaction reply for non-reasoning output.
+            request["thinking_budget_tokens"] = min(
+                fixed["thinking_budget_tokens"], body["max_tokens"] * 3 // 4
+            )
     messages = body["messages"]
     if not isinstance(messages, list) or not messages:
         raise ValueError
@@ -574,6 +579,7 @@ async def run_pi(
     forbidden: str | None = None,
     review: bool = False,
     python_tests: bool = False,
+    repository_c2: bool = False,
 ) -> PiResult:
     from . import test_quality
 
@@ -582,7 +588,12 @@ async def run_pi(
         or set(sampling or {}) - _SAMPLING
     ):
         raise ValueError("invalid Pi profile")
-    cap = min(16384, context // 4)
+    from . import repository_budget
+
+    budget = repository_budget.resolve(reasoning, timeout) if repository_c2 else None
+    if budget:
+        repository_budget.check_context(budget, context)
+    cap = budget.output if budget else min(16384, context // 4)
     fixed = {
         "model": model,
         "stream": True,
@@ -591,6 +602,8 @@ async def run_pi(
         "chat_template_kwargs": {"enable_thinking": reasoning != "off"},
         **(sampling or {}),
     }
+    if budget:
+        fixed["thinking_budget_tokens"] = budget.thinking
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
     session = (
@@ -611,7 +624,7 @@ async def run_pi(
     sent: list[bytes] = []
 
     async def record(request: httpx.Request):
-        if len(sent) >= _MAX_REQUESTS:
+        if len(sent) >= (budget.requests if budget else _MAX_REQUESTS):
             raise _RequestLimit
         sent.append(hashlib.sha256(request.content).digest())
 

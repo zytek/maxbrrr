@@ -300,3 +300,23 @@ def test_guest_failure_still_collected_once(tmp_path, monkeypatch):
     assert sum("systemd-run" in cmd for cmd in commands) == 1
     assert all("tail" not in cmd for cmd in commands)
     assert (runner.jobdir(tmp_path, job.id) / "allocated").read_text() == rid
+
+
+def test_paired_repository_c2_uses_matching_profile_deadlines(lab, tmp_path):
+    invoke, _, calls, _ = lab
+    args = [
+        "--suite",
+        "repository-hard",
+        "--concurrency",
+        "2",
+        "--seed",
+        "101",
+        "--smoke",
+        "--dry-run",
+    ]
+    for side in ("spark", "strix"):
+        with (tmp_path / "profiles" / f"{side}.toml").open("a") as out:
+            out.write('reasoning="xhigh"\n')
+    assert invoke(*args).exit_code == 0
+    assert invoke(*args, "--timeout", "600").exit_code == 2
+    assert not calls

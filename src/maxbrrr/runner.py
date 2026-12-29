@@ -17,7 +17,7 @@ from typing import Literal
 import typer
 from pydantic import Field, field_validator
 
-from . import config, history, inventory, replay, research
+from . import config, history, inventory, replay, repository_budget, research
 from .domain import Label, Record, Run, digest, identifier
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -327,6 +327,10 @@ def prepare_job(
     path = root / ".local/targets.toml"
     endpoint = Target.model_validate(tomllib.loads(path.read_text())[history.valid_id(target)])
     _, p = config.load_profile(root, profile, None, None)
+    if suite == "repository-hard" and kwargs.get("concurrency") == 2:
+        kwargs["timeout"] = repository_budget.resolve(
+            p.reasoning, kwargs.get("timeout"), kwargs.get("trials")
+        ).timeout
     if p.model not in endpoint.models or p.url not in (
         endpoint.url,
         f"http://127.0.0.1:{endpoint.port}/v1",

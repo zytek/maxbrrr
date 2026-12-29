@@ -347,7 +347,8 @@ async def agent(
             a.status = "error"
             a.error = "missing_toolchain"
             continue
-        a.cap = min(16384, ctx // 4)
+        c2 = r.protocol == "repository-hard-v1" and r.settings.get("concurrency") == 2
+        a.cap = int(str(r.settings["pi_output_limit"])) if c2 else min(16384, ctx // 4)
         a.cache = "fresh"
         prompt = f"Trial {marker(a.key)}.\n" + prompt
         (folder / "prompt.txt").write_text(prompt)
@@ -363,6 +364,7 @@ async def agent(
             api_key=os.getenv("MAXBRRR_API_KEY"),
             sampling=dict(p.sampling),
             python_tests=python_tests,
+            repository_c2=c2,
         )
         a.metrics.update(result.metrics)
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")

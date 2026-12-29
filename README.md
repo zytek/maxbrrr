@@ -17,6 +17,8 @@ Every run records [hardware and software inventory](docs/systems.md). Use `uv ru
 
 Start with the [diagnostic guide](docs/diagnostics.md) to reproduce the 7 coding and 4 repair requests, expand to 16 repairs or compare reasoning budgets. [Optional telemetry](docs/telemetry.md) tracks speculation and memory pressure.
 
+Use `uv run brrr plan` to print a [staged qualification plan](docs/staged-benchmarks.md) without contacting a model. It includes a two-worker repository run and matched local budgets.
+
 ## Evaluate working applications and deployment cost
 
 Use [six offline browser tasks](docs/application-tasks.md) with one-shot replies or Pi. Compare several saved runs with the [configuration matrix](docs/matrix.md), check [serving-host memory and capacity](docs/deployment.md) and inspect failures in a [private gallery](docs/operations.md#review-a-run-privately).

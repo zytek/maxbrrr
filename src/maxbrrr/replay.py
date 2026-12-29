@@ -13,6 +13,7 @@ import httpx
 import typer
 from pydantic import Field
 
+from . import repository_budget
 from .config import Profile
 from .domain import Label, Record, Run, digest
 
@@ -81,6 +82,8 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
+    if run.settings.get("repository_budget"):
+        keys += repository_budget.KEYS
     from . import stability, workloads
 
     generators = [inspect.getsource(challenge), inspect.getsource(workloads.marker)]
@@ -174,7 +177,12 @@ async def prepare(
 
     if run.settings.get("timing") == "pi-json-v1":
         ctx = run.evidence.get("context") or profile.context
-        if type(ctx) is int:
+        if run.settings.get("repository_budget"):
+            budget = repository_budget.resolve(profile.reasoning)
+            repository_budget.check_context(budget, ctx)
+            if any(run.settings.get(k) != v for k, v in budget.settings().items()):
+                raise ReplayError("Repository C2 budgets changed.")
+        elif type(ctx) is int:
             run.settings["pi_output_limit"] = min(16384, ctx // 4)
     contract = _contract(run)
     if inputs:
@@ -247,6 +255,11 @@ def _options(root: Path, source: Run, bundle: Bundle):
             args.append(case)
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])
+        if suite == "repository-hard" and settings.get("concurrency") == 2:
+            budget = repository_budget.resolve(str(settings.get("reasoning")), trials=trials)
+            if any(settings.get(k) != v for k, v in budget.settings().items()):
+                raise ReplayError("Repository C2 budgets changed.")
+            args.extend(["--concurrency", "2"])
     elif suite in single.SUITES:
         limit = int(str(settings["limit"]))
         sizes = None
@@ -348,6 +361,12 @@ def command(
             if "adapter" in old.settings or candidate.adapter != "off":
                 changed["adapter"] = candidate.adapter
             changed["concurrency"] = old.settings.get("concurrency", 1)
+            if old.settings.get("repository_budget"):
+                budget = repository_budget.resolve(candidate.reasoning)
+                if any(old.settings.get(k) != v for k, v in budget.settings().items()):
+                    raise ReplayError(
+                        "Replay requires the same repository budget. Start a fresh series."
+                    )
             before = {**old.settings, "engine": old.engine, "model": old.model}
             before.setdefault("harness", "stock")
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])

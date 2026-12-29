@@ -103,6 +103,9 @@ def validate(groups: list[list[Run]]):
                 "padding_k",
                 "compact_at",
                 "pi_output_limit",
+                "repository_budget",
+                "thinking_budget_tokens",
+                "pi_request_limit",
                 "budget_s",
                 "sizes_tokens",
             )

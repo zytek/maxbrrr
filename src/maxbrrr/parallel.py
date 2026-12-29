@@ -15,6 +15,12 @@ from .domain import Attempt, Run, digest
 SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "foreground")
 
 
+def is_queue(run: Run) -> bool:
+    return run.protocol in {s + "-v1" for s in SUITES} or (
+        run.protocol == "repository-hard-v1" and run.settings.get("concurrency") == 2
+    )
+
+
 def plan(root: Path, suite: str, width: int):
     if width not in (1, 2, 4, 8):
         raise ValueError("invalid width")
@@ -108,7 +114,7 @@ async def run(
     save: Callable,
     width: int,
 ):
-    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1")
+    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1", "repository-hard-v1")
     spans: dict[str, list[intervals.Span]] = {}
 
     async def direct(a):
@@ -278,7 +284,7 @@ def summary(r: Run):
                     f"{case} median time to useful event {median(values):.3f} s (n={len(values)})."
                 )
     elif r.duration_s:
-        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1"):
+        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1", "repository-hard-v1"):
             out.append(
                 f"{passed * 3600 / r.duration_s:.2f} validated tasks/hour including failed attempts."
             )

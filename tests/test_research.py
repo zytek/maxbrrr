@@ -62,6 +62,13 @@ def test_snapshot_identity(tmp_path):
         return observed
 
     assert verify()["launch_id"] == "lab01"
+    facts["recipe"]["dry_multiplier"] = 0.0
+    facts["baseline_dry_multiplier"] = 0.8
+    with pytest.raises(ValueError):
+        verify()
+    facts["dry_change_reason"] = "exact-copy-regression"
+    assert verify()["recipe_dry_multiplier"] == 0.0
+    assert verify()["baseline_dry_multiplier"] == 0.8
     with pytest.raises(ValueError):
         verify("tool-decisions")
     facts["thinking_budget"] = 1536
