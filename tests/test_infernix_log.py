@@ -242,3 +242,11 @@ def test_full_window_requires_exact_job_plan(screen):
     screen.attempts.reverse()
     with pytest.raises(ValueError):
         infernix_log.summary(screen, BEFORE, after)
+
+
+def test_requested_thinking_override_and_original_preflight(screen):
+    screen.settings.update(pi_output_limit=32768, thinking_budget_tokens=24576)
+    after = AFTER.replace(b"16,384", b"32,768").replace(b"12,288", b"24,576")
+    assert infernix_log.summary(screen, BEFORE, after)["thinking_budget"] == 24576
+    with pytest.raises(ValueError, match="thinking budget"):
+        infernix_log.summary(screen, BEFORE, after.replace(b"24,576", b"12,288"))

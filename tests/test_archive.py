@@ -118,7 +118,13 @@ def chain(tmp_path):
 
 
 def test_chain(chain):
-    assert archive.validate(chain) == {"catalog": 1, "recipes": 1, "results": 1, "insights": 1}
+    assert archive.validate(chain) == {
+        "catalog": 1,
+        "recipes": 1,
+        "results": 1,
+        "insights": 1,
+        "findings": 0,
+    }
     (chain / ".local").mkdir()
     (chain / ".local" / "secret.json").write_text("private")
     result = CliRunner().invoke(app, ["--root", str(chain), "archive", "check"])
@@ -164,3 +170,75 @@ def test_refuse_link_and_source_credentials(chain):
             revision=None,
             locator="table",
         )
+
+
+def test_archived_openrouter_parent_requires_matching_inputs(tmp_path):
+    run = Run(
+        id="child",
+        engine="openrouter",
+        profile="hosted",
+        model="demo",
+        evaluator="offline",
+        protocol="full-v1",
+        settings={},
+        attempts=[],
+        parent="control",
+        evidence={"input_digest": "1" * 64},
+    )
+    write(tmp_path, "results", run.model_dump())
+    path = tmp_path / "archived-parents.json"
+    with pytest.raises(archive.Invalid):
+        archive.validate(tmp_path)
+    for inputs in (
+        {"control": "2" * 64},
+        {"control": "1" * 64, "other": "3" * 64},
+        {"control": "1" * 64},
+    ):
+        path.write_text(json.dumps({"version": 1, "commit": "a" * 40, "inputs": inputs}))
+        if inputs == {"control": "1" * 64}:
+            assert archive.validate(tmp_path)["results"] == 1
+        else:
+            with pytest.raises(archive.Invalid):
+                archive.validate(tmp_path)
+    run.engine = "infernix"
+    write(tmp_path, "results", run.model_dump())
+    with pytest.raises(archive.Invalid):
+        archive.validate(tmp_path)
+
+
+def test_card_findings_preserve_sources_and_supersede(chain):
+    note = {
+        "version": 1,
+        "id": "note",
+        "created": "2026-01-03T00:00:00Z",
+        "author": "codex",
+        "catalog": ["docs"],
+        "title": "Limit check",
+        "observation": "Observed a timeout.",
+        "recommendation": "Test a longer deadline.",
+        "limitations": "One case.",
+        "sources": [],
+        "runs": json.loads((chain / "insights/draft.json").read_text())["runs"],
+    }
+    write(chain, "findings", note)
+    write(
+        chain,
+        "findings",
+        dict(note, id="revision", created="2026-01-04T00:00:00Z", supersedes="note"),
+    )
+    result = CliRunner().invoke(app, ["--root", str(chain), "archive", "card", "docs"])
+    data = json.loads(result.output)
+    assert data["card"]["claims"]["rate"]["value"] == 10
+    assert [n["id"] for n in data["findings"]] == ["revision"]
+    for change in (
+        {"catalog": ["missing"]},
+        {"runs": {"one": "0" * 64}},
+        {"supersedes": "revision"},
+    ):
+        write(chain, "findings", {**note, **change})
+        with pytest.raises(archive.Invalid):
+            archive.validate(chain)
+    write(chain, "findings", {**note, "archive_commit": "a" * 40})
+    assert archive.validate(chain)["findings"] == 2
+    with pytest.raises(archive.Invalid):
+        archive.validate(chain, verify_archived=True)

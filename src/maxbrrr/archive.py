@@ -1,6 +1,7 @@
 """Portable, offline contracts for the results checkout. Never read private artifacts."""
 
 import json
+import subprocess
 from datetime import date
 from pathlib import Path
 from typing import Annotated, Literal
@@ -106,14 +107,41 @@ class Insight(Record):
     supersedes: Label | None = None
 
 
-SCHEMAS = {"results": Run, "catalog": Catalog, "recipes": Recipe, "insights": Insight}
+Commit = Annotated[str, StringConstraints(pattern="^[a-f0-9]{40}$")]
+
+
+class Finding(Record):
+    """Dated operating observations, separate from the upstream card and claims."""
+
+    version: Literal[1]
+    id: Label
+    created: AwareDatetime
+    author: Literal["human", "codex"]
+    catalog: list[Label] = Field(min_length=1)
+    title: Text
+    observation: Text
+    recommendation: Text
+    limitations: Text
+    sources: list[Source]
+    runs: dict[Label, Hash] = Field(min_length=1)
+    archive_commit: Commit | None = None
+    supersedes: Label | None = None
+
+
+SCHEMAS = {
+    "results": Run,
+    "catalog": Catalog,
+    "recipes": Recipe,
+    "insights": Insight,
+    "findings": Finding,
+}
 
 
 @app.command()
 def schema(collection: str):
     """Print the version 1 JSON Schema for a collection."""
     if collection not in SCHEMAS:
-        raise typer.BadParameter("Choose results, catalog, recipes or insights.")
+        raise typer.BadParameter("Choose results, catalog, recipes, insights or findings.")
     contract = SCHEMAS[collection].model_json_schema()
     if collection == "results":
         # Run supplies defaults at allocation. Persisted files must carry these fields.
@@ -125,7 +153,7 @@ class Invalid(ValueError):
     """A fixed diagnostic, without untrusted record content."""
 
 
-def records[T: Run | Catalog | Recipe | Insight](
+def records[T: Run | Catalog | Recipe | Insight | Finding](
     root: Path, folder: str, kind: type[T]
 ) -> dict[str, T]:
     directory = root / folder
@@ -153,16 +181,100 @@ def records[T: Run | Catalog | Recipe | Insight](
     return result
 
 
-def validate(root: Path) -> dict[str, int]:
+class ArchivedParents(Record):
+    """Provenance only. Archived scores are never candidates for an active baseline."""
+
+    version: Literal[1]
+    commit: Commit
+    inputs: dict[Label, Hash] = Field(min_length=1)
+
+
+def _archived_run(root: Path, commit: str, rid: str) -> Run:
+    try:
+        raw = subprocess.check_output(
+            ["git", "cat-file", "blob", f"{commit}:results/{rid}.json"],
+            cwd=root,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+        run = Run.model_validate_json(raw, strict=True)
+    except (OSError, subprocess.SubprocessError, ValidationError):
+        raise Invalid(f"Archived run {rid} is missing or invalid") from None
+    if run.id != rid:
+        raise Invalid("Archived run identity mismatch")
+    return run
+
+
+def _parents(root: Path, runs: dict[str, Run], verify_archived: bool):
+    path = root / "archived-parents.json"
+    archived = {}
+    if path.is_symlink():
+        raise Invalid("Linked parent index")
+    if path.exists():
+        try:
+            index = ArchivedParents.model_validate_json(path.read_bytes(), strict=True)
+            archived = index.inputs
+            if verify_archived:
+                for rid, expected in archived.items():
+                    if (
+                        _archived_run(root, index.commit, rid).evidence.get("input_digest")
+                        != expected
+                    ):
+                        raise Invalid(f"{rid} has a different archived input")
+        except ValidationError:
+            raise Invalid("Invalid archived parent index") from None
+    used = set()
+    for run in runs.values():
+        if not run.parent:
+            continue
+        if run.parent == run.id:
+            raise Invalid(f"{run.id} has an invalid parent")
+        if run.parent in runs:
+            continue
+        if (
+            run.engine != "openrouter"
+            or run.parent not in archived
+            or run.evidence.get("input_digest") != archived[run.parent]
+        ):
+            raise Invalid(f"{run.id} has an invalid parent")
+        used.add(run.parent)
+    if used != archived.keys():
+        raise Invalid("Unused or active archived parent")
+
+
+def validate(root: Path, *, verify_archived: bool = False) -> dict[str, int]:
     if not root.is_dir():
         raise Invalid("Missing data root")
     runs = records(root, "results", Run)
     catalog = records(root, "catalog", Catalog)
     recipes = records(root, "recipes", Recipe)
     insights = records(root, "insights", Insight)
+    _parents(root, runs, verify_archived)
+    findings = records(root, "findings", Finding)
+    replaced = set()
+    for note in findings.values():
+        if set(note.catalog) - catalog.keys() or len(set(note.catalog)) != len(note.catalog):
+            raise Invalid(f"{note.id} has missing or duplicate cards")
+        if note.supersedes:
+            older = findings.get(note.supersedes)
+            if (
+                not older
+                or older.created >= note.created
+                or set(older.catalog) != set(note.catalog)
+                or older.id in replaced
+            ):
+                raise Invalid(f"{note.id} must replace one earlier finding on the same cards")
+            replaced.add(older.id)
+        for rid, expected in note.runs.items():
+            if note.archive_commit:
+                if not verify_archived:
+                    continue
+                cited = _archived_run(root, note.archive_commit, rid)
+            else:
+                cited = runs.get(rid)
+            if not cited or digest(cited.model_dump()) != expected:
+                raise Invalid(f"{note.id} cites a missing or changed run")
     for run in runs.values():
-        if run.parent and (run.parent not in runs or run.parent == run.id):
-            raise Invalid(f"{run.id} has an invalid parent")
         if len({a.key for a in run.attempts}) != len(run.attempts):
             raise Invalid(f"{run.id} has duplicate attempts")
     for recipe in recipes.values():
@@ -204,6 +316,7 @@ def validate(root: Path) -> dict[str, int]:
         "catalog": len(catalog),
         "recipes": len(recipes),
         "insights": len(insights),
+        "findings": len(findings),
     }
 
 
@@ -221,10 +334,33 @@ def cite(ctx: typer.Context, ids: list[str]):
 
 
 @app.command()
-def check(ctx: typer.Context):
-    """Validate measurements, research, tested recipes and insights without inference."""
+def card(ctx: typer.Context, id: str):
+    """Show the original card and current findings, keeping their provenance distinct."""
     try:
-        typer.echo(json.dumps(validate(ctx.obj)))
+        root = ctx.obj
+        validate(root)
+        original = records(root, "catalog", Catalog).get(id)
+        if not original:
+            raise Invalid("Unknown card")
+        notes = records(root, "findings", Finding).values()
+        replaced = {n.supersedes for n in notes}
+        current = [
+            n.model_dump(mode="json")
+            for n in sorted(notes, key=lambda n: (n.created, n.id), reverse=True)
+            if id in n.catalog and n.id not in replaced
+        ]
+        typer.echo(
+            json.dumps({"card": original.model_dump(mode="json"), "findings": current}, indent=2)
+        )
+    except (Invalid, OSError):
+        raise typer.BadParameter("Unknown card or invalid archive. Run archive check.") from None
+
+
+@app.command()
+def check(ctx: typer.Context, verify_archived: bool = False):
+    """Check all records. Use --verify-archived to read cited commits from local Git."""
+    try:
+        typer.echo(json.dumps(validate(ctx.obj, verify_archived=verify_archived)))
     except Invalid as exc:
         raise typer.BadParameter(str(exc)) from None
     except OSError:

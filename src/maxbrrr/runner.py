@@ -17,7 +17,7 @@ from typing import Literal
 import typer
 from pydantic import Field, field_validator
 
-from . import app_cases, config, history, inventory, replay, research
+from . import app_cases, config, history, inventory, quality_budget, replay, research
 from .domain import Label, Record, Run, digest, identifier
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False)
@@ -73,6 +73,7 @@ class Job(Record):
     seconds: int | None = Field(default=None, ge=1, le=86400)
     telemetry: bool = False
     smoke: bool = False
+    unified: bool = Field(default=False, exclude_if=lambda value: not value)
     limit: int = 8192
     pi_app_limit: Literal[16384, 32768] | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -333,6 +334,8 @@ def prepare_job(
     path = root / ".local/targets.toml"
     endpoint = Target.model_validate(tomllib.loads(path.read_text())[history.valid_id(target)])
     _, p = config.load_profile(root, profile, None, None)
+    if kwargs.get("unified"):
+        kwargs.update(timeout=quality_budget.TIMEOUT, limit=quality_budget.OUTPUT)
     if p.model not in endpoint.models or p.url not in (
         endpoint.url,
         f"http://127.0.0.1:{endpoint.port}/v1",
@@ -373,6 +376,13 @@ def prepare_job(
             )
         ):
             raise ValueError("runtime evidence identity mismatch")
+        if kwargs.get("unified"):
+            recipe = facts.get("recipe")
+            quality_budget.require_dry_off(
+                p.engine,
+                p.model,
+                recipe.get("dry_multiplier") if isinstance(recipe, dict) else None,
+            )
         files["evidence.json"] = data
         files["evidence.toml"] = (
             'source="evidence.json"\nsource_sha256=' + json.dumps(wrapper["source_sha256"])

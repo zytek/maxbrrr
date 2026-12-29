@@ -142,8 +142,12 @@ async def test_one_shot_with_simulated_endpoint_and_replay(tmp_path):
 
 
 @pytest.mark.skipif(not application.ready(), reason="requires pinned optional Lima Chromium")
-@pytest.mark.parametrize("large", [False, True])
-async def test_real_pi_application_with_loopback(tmp_path, large):
+@pytest.mark.parametrize("budget", ["legacy", "large", "unified"])
+async def test_real_pi_application_with_loopback(tmp_path, budget):
+    from maxbrrr import quality_budget
+
+    large = budget != "legacy"
+    unified = budget == "unified"
     import asyncio
     import json
 
@@ -202,12 +206,15 @@ async def test_real_pi_application_with_loopback(tmp_path, large):
             settings={"grader": "application-v1", "timing": "pi-json-v1"},
             attempts=tasks.select(tmp_path, "application", case, 1),
         )
-        if large:
+        if unified:
+            run.settings.update(grader=app_cases.GRADER, **quality_budget.settings(agent=True))
+        elif large:
             run.settings.update(pi_output_limit=32768, thinking_budget_tokens=12288)
-        await tasks.agent(tmp_path, run, profile, 20, lambda: None)
+        await tasks.agent(tmp_path, run, profile, 1200 if unified else 20, lambda: None)
         assert all(req["max_tokens"] == (32768 if large else 16384) for req in requests)
         assert all(
-            req.get("thinking_budget_tokens") == (12288 if large else None) for req in requests
+            req.get("thinking_budget_tokens") == (24576 if unified else 12288 if large else None)
+            for req in requests
         )
         assert run.attempts[0].cap == (32768 if large else 16384)
     a = run.attempts[0]
@@ -340,3 +347,32 @@ def test_pi_app_budget_contract(tmp_path):
     run.settings["pi_output_limit"] = 16384
     with pytest.raises(replay.ReplayError):
         replay._options(tmp_path, run, bundle)
+
+
+@pytest.mark.parametrize("suite", ["application", "application-single"])
+def test_unified_app_replay_uses_only_shared_limits(tmp_path, suite):
+    from maxbrrr import quality_budget, replay, single
+    from maxbrrr.domain import Run
+
+    agent = suite == "application"
+    run = Run(
+        profile="test",
+        engine="generic",
+        model="model",
+        evaluator="test",
+        protocol=suite + "-v1",
+        settings={
+            "grader": app_cases.GRADER,
+            "reasoning": "xhigh",
+            "timing": "pi-json-v1" if agent else "sse-read-v2",
+            **quality_budget.settings(agent=agent),
+        },
+        attempts=tasks.select(tmp_path, suite, None, 1)
+        if agent
+        else single.plan(suite, 1, 32768, None),
+    )
+    args = replay._options(
+        tmp_path, run, replay.Bundle(entropy="1" * 64, contract=replay._contract(run))
+    )
+    assert "--unified" in args
+    assert "--thinking-budget" not in args and "--pi-app-limit" not in args

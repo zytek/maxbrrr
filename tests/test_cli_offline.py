@@ -343,6 +343,12 @@ def test_probe_session_isolation(tmp_path, peer, leak):
     cli(tmp_path, "run", "agent-probe", *peer.args, success=not leak)
     run, report = saved(tmp_path)
     assert values["a"] != values["b"] and len(peer.posts) == 6
+    assert all(
+        p["max_tokens"] == 32768 and p["thinking_budget_tokens"] == 24576 for p in peer.posts
+    )
+    assert run["settings"]["timeout_s"] == 1200
+    assert run["evidence"]["previous_time_limit"] == 90
+    assert "Previous limits" in report
     for i, (session, other) in enumerate([("a", "b"), ("b", "a")]):
         read, edit, resume = [p["messages"] for p in peer.posts[i::2]]
         assert values[session] not in json.dumps(read)
@@ -472,7 +478,8 @@ def test_application_browser_required_before_generation(peer, tmp_path, monkeypa
         assert "ops/lima/browser.sh" in output and not peer.posts
 
 
-def test_single_application_suite_runs_offline(peer, tmp_path):
+@pytest.mark.parametrize("original", [False, True])
+def test_single_application_suite_runs_offline(peer, tmp_path, original):
     from maxbrrr import app_cases, application
 
     if not application.ready():
@@ -487,17 +494,16 @@ def test_single_application_suite_runs_offline(peer, tmp_path):
         tmp_path,
         "run",
         "application-single",
-        "--limit",
-        "2048",
-        "--thinking-budget",
-        "1024",
+        *(["--original", "--limit", "2048", "--thinking-budget", "1024"] if original else []),
         *peer.args,
     )
     run, report = saved(tmp_path)
     assert run["settings"]["grader"] == "application-v2" and "Application checks" in report
     assert len(peer.posts) == len(run["attempts"]) == 6
-    assert run["settings"]["thinking_budget_tokens"] == 1024
-    assert all(post["thinking_budget_tokens"] == 1024 for post in peer.posts)
+    thinking = 1024 if original else 24576
+    assert run["settings"]["thinking_budget_tokens"] == thinking
+    assert all(post["thinking_budget_tokens"] == thinking for post in peer.posts)
+    assert all(post["max_tokens"] == (2048 if original else 32768) for post in peer.posts)
     assert all(
         a["status"] == "pass" and a["metrics"]["phase_version"] == 1 for a in run["attempts"]
     )

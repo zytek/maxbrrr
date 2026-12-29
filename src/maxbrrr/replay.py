@@ -13,6 +13,7 @@ import httpx
 import typer
 from pydantic import Field
 
+from . import quality_budget
 from .config import Profile
 from .domain import Label, Record, Run, digest
 
@@ -81,7 +82,9 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
-    if "thinking_budget_tokens" in run.settings:
+    if run.settings.get("quality_budget"):
+        keys += quality_budget.KEYS
+    elif "thinking_budget_tokens" in run.settings:
         keys += ("thinking_budget_tokens",)
     from . import stability, workloads
 
@@ -176,7 +179,9 @@ async def prepare(
 
     if run.settings.get("timing") == "pi-json-v1":
         ctx = run.evidence.get("context") or profile.context
-        if type(ctx) is int and (
+        if run.settings.get("quality_budget"):
+            quality_budget.check_context(ctx)
+        elif type(ctx) is int and (
             run.protocol != "application-v1" or "pi_output_limit" not in run.settings
         ):
             run.settings["pi_output_limit"] = min(16384, ctx // 4)
@@ -249,13 +254,17 @@ def _options(root: Path, source: Run, bundle: Bundle):
             if len(members) > 1:
                 case = tasks.pack_id(members)
             args.append(case)
-        if suite == "application":
+        if suite == "application" and not settings.get("quality_budget"):
             if settings.get("pi_output_limit") == 32768:
                 args.extend(["--pi-app-limit", "32768"])
             if "thinking_budget_tokens" in settings:
                 args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])
+        if suite == "repository-hard" and settings.get("concurrency") == 2:
+            if trials != 1 or not settings.get("quality_budget"):
+                raise ReplayError("Repository C2 requires one trial and unified limits.")
+            args.extend(["--concurrency", "2"])
     elif suite in single.SUITES:
         limit = int(str(settings["limit"]))
         sizes = None
@@ -264,7 +273,11 @@ def _options(root: Path, source: Run, bundle: Bundle):
             args.extend(["--sizes", sizes])
         plan = single.plan(suite, trials, limit, sizes)
         args.extend(["--limit", str(limit), "--trials", str(trials)])
-        if suite == "application-single" and "thinking_budget_tokens" in settings:
+        if (
+            suite == "application-single"
+            and not settings.get("quality_budget")
+            and "thinking_budget_tokens" in settings
+        ):
             args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
     elif suite in parallel.SUITES:
         width = int(str(settings["concurrency"]))
@@ -295,6 +308,17 @@ def _options(root: Path, source: Run, bundle: Bundle):
         plan = workloads.probe_plan()
     else:
         raise ReplayError("Unsupported suite for replay.")
+    if settings.get("quality_budget"):
+        expected = quality_budget.settings(
+            agent=settings.get("timing") == "pi-json-v1",
+            thinking=settings.get("reasoning") != "off",
+        )
+        if any(settings.get(k) != v for k, v in expected.items()):
+            raise ReplayError("Quality budgets changed.")
+        quality_budget.configure_probes(suite, plan)
+        args.append("--unified")
+    else:
+        args.append("--original")
     if _contract(source.model_copy(update={"attempts": plan})) != bundle.contract:
         raise ReplayError("Source inputs no longer match current suite. Restore pinned fixtures.")
     if suite in repeats.SUITES:
@@ -359,6 +383,12 @@ def command(
             if "adapter" in old.settings or candidate.adapter != "off":
                 changed["adapter"] = candidate.adapter
             changed["concurrency"] = old.settings.get("concurrency", 1)
+            if old.settings.get("quality_budget") and (candidate.reasoning == "off") != (
+                old.settings.get("reasoning") == "off"
+            ):
+                raise ReplayError(
+                    "Replay requires the same thinking allowance. Start a fresh series."
+                )
             before = {**old.settings, "engine": old.engine, "model": old.model}
             before.setdefault("harness", "stock")
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])

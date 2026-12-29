@@ -347,10 +347,10 @@ async def agent(
             a.status = "error"
             a.error = "missing_toolchain"
             continue
-        app = r.protocol == "application-v1"
-        cap = r.settings.get("pi_output_limit") if app else None
-        a.cap = min(32768 if cap == 32768 else 16384, ctx // 4)
-        budget = r.settings.get("thinking_budget_tokens") if app else None
+        a.cap = int(str(r.settings.get("pi_output_limit", min(16384, ctx // 4))))
+        budget = (
+            r.settings.get("thinking_budget_tokens") if "quality_budget" not in r.settings else None
+        )
         a.cache = "fresh"
         prompt = f"Trial {marker(a.key)}.\n" + prompt
         (folder / "prompt.txt").write_text(prompt)
@@ -361,6 +361,7 @@ async def agent(
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            unified="quality_budget" in r.settings,
             review=meta.get("kind") in ("review", "clean"),
             timeout=timeout,
             api_key=p.api_key(),

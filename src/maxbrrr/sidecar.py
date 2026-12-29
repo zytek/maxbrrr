@@ -125,7 +125,7 @@ def summary(run: Run, data: Sidecar) -> dict:
         issues.append("incomplete_request_coverage")
 
     budgets = sorted({r.thinking_budget for r in verified if r.thinking_budget is not None})
-    budget = run.evidence.get("thinking_budget")
+    budget = run.settings.get("thinking_budget_tokens", run.evidence.get("thinking_budget"))
     if budget is not None and any(b != budget for b in budgets):
         issues.append("thinking_budget_mismatch")
 

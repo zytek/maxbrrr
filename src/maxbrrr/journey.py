@@ -173,7 +173,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             save()
             continue
         a.status = "running"
-        a.cap = min(16384, ctx // 4)
+        a.cap = int(str(r.settings.get("pi_output_limit", min(16384, ctx // 4))))
         save()
         start = perf_counter()
         private = parent / a.key
@@ -188,6 +188,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            unified="quality_budget" in r.settings,
             timeout=timeout,
             api_key=p.api_key(),
             route=p.openrouter,

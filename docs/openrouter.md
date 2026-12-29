@@ -23,13 +23,13 @@ Set a dedicated key limit and budget on OpenRouter first. Supply `OPENROUTER_API
 The following commands **send data and may incur charges**. Use only inputs approved for third-party processing. The first example runs up to six synthetic tool requests with a 2,048-token cap each. The replay example uses a previously measured public workload and needs its private replay bundle. Review the dry run first.
 
 ```sh
-uv run --frozen brrr --root ../maxbrrr-results run agent-probe -p openrouter-qwen4-bf16 --smoke
+uv run --frozen brrr --root ../maxbrrr-results run agent-probe --original -p openrouter-qwen4-bf16 --smoke
 uv run --frozen brrr --root ../maxbrrr-results replay LOCAL_RUN -p openrouter-qwen4-bf16 --dry-run
 uv run --frozen brrr --root ../maxbrrr-results replay LOCAL_RUN -p openrouter-qwen4-bf16
 uv run --frozen brrr --root ../maxbrrr-results compare LOCAL_RUN HOSTED_RUN
 ```
 
-Run directly on the client. Speed, agent-probe and tool-decisions work on macOS. Use a [qualified Linux client](operations.md#environment-and-isolation) with HTTPS access for standalone grading, Pi and application workloads. Prepare matching fixtures and the same frozen inputs there. Run Pi only on shareable workspaces since tool results and code can be sent upstream. The trusted bridge supplies the route and key outside the sandbox. The LAN-only Lima dispatcher does not forward credentials or accept OpenRouter targets. Private captures, packs, timed stability loops, diagnostic rechecks, raw recording, launch evidence, server inventory and telemetry are unavailable for this profile. Replay omits inherited local telemetry. Fresh context curves estimate prefix lengths. Prefer replay of calibrated inputs.
+For hosted quality suites select `--original` and replay only compatible historical inputs. The local quality-v1 thinking allowance cannot be guaranteed by this route. Keep hosted scores in a separate series. Run directly on the client. Speed, agent-probe and tool-decisions work on macOS. Use a [qualified Linux client](operations.md#environment-and-isolation) with HTTPS access for standalone grading, Pi and application workloads. Prepare matching fixtures and the same frozen inputs there. Run Pi only on shareable workspaces since tool results and code can be sent upstream. The trusted bridge supplies the route and key outside the sandbox. The LAN-only Lima dispatcher does not forward credentials or accept OpenRouter targets. Private captures, packs, timed stability loops, diagnostic rechecks, raw recording, launch evidence, server inventory and telemetry are unavailable for this profile. Replay omits inherited local telemetry. Fresh context curves estimate prefix lengths. Prefer replay of calibrated inputs.
 
 ## Reading the result
 

@@ -8,11 +8,17 @@ from time import perf_counter
 
 import httpx
 
-from . import intervals, tasks, workloads
+from . import intervals, quality_budget, tasks, workloads
 from .config import Profile
 from .domain import Attempt, Run, digest
 
 SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "foreground")
+
+
+def is_queue(run: Run) -> bool:
+    return run.protocol in {s + "-v1" for s in SUITES} or (
+        run.protocol == "repository-hard-v1" and run.settings.get("concurrency") == 2
+    )
 
 
 def plan(root: Path, suite: str, width: int):
@@ -108,7 +114,7 @@ async def run(
     save: Callable,
     width: int,
 ):
-    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1")
+    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1", "repository-hard-v1")
     spans: dict[str, list[intervals.Span]] = {}
 
     async def direct(a):
@@ -180,9 +186,40 @@ async def run(
         save()
 
 
+def _scored_queue(r: Run) -> bool:
+    # Failed answers and exhausted budgets consume real queue time. Missing execution
+    # or a broken grader cannot establish a valid throughput measurement.
+    expected = tasks.SUITES["repository-hard" if r.protocol == "repository-hard-v1" else "full"]
+    return (
+        len(r.attempts) == len(expected)
+        and {a.case for a in r.attempts} == set(expected)
+        and all(
+            a.status in ("pass", "fail")
+            and a.error != "session_leak"
+            and a.metrics.get("requests")
+            and not {"over_cap", "unconfirmed_load"}.intersection(a.flags)
+            for a in r.attempts
+        )
+    )
+
+
 def valid_queue(r: Run):
     from .history import incidents
 
+    if (
+        r.protocol in ("repository-hard-v1", "mixed-agent-v1")
+        and r.settings.get("quality_budget") == quality_budget.VERSION
+    ):
+        return bool(
+            r.ended
+            and r.duration_s
+            and not r.interrupted
+            and not r.conflicts
+            and not incidents(r)
+            and r.settings.get("purpose") != "validation"
+            and r.evidence.get("client_peak") == r.settings["concurrency"]
+            and _scored_queue(r)
+        )
     return bool(
         r.attempts
         and r.duration_s
@@ -267,6 +304,10 @@ def summary(r: Run):
         out.append("Exploratory only. Validation run or unverified cache state.")
     if not valid:
         out.append("Incomplete, conflicting or unsuccessful workload. Exclude from rankings.")
+    elif r.protocol in ("repository-hard-v1", "mixed-agent-v1"):
+        out.append(
+            f"{passed}/{len(r.attempts)} passed. Throughput includes time spent on failures."
+        )
     if r.protocol == "foreground-v1":
         for case in ("short", "tool"):
             values = [
@@ -281,7 +322,9 @@ def summary(r: Run):
                     f"{case} median time to useful event {median(values):.3f} s (n={len(values)})."
                 )
     elif r.duration_s:
-        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1"):
+        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1", "repository-hard-v1") and (
+            valid or not r.settings.get("quality_budget")
+        ):
             out.append(
                 f"{passed * 3600 / r.duration_s:.2f} validated tasks/hour including failed attempts."
             )

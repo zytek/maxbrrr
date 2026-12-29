@@ -18,6 +18,7 @@ from . import (
     archive,
     assessment,
     bandwidth,
+    benchmark_plan,
     campaign,
     capture,
     coding,
@@ -32,6 +33,7 @@ from . import (
     openrouter,
     paired,
     parallel,
+    quality_budget,
     reliability,
     repeats,
     replay,
@@ -50,6 +52,7 @@ from .domain import Run, digest, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 app.add_typer(deployment.app, name="deployment")
+app.command("plan")(benchmark_plan.command)
 app.command("matrix")(matrix.command)
 app.command("gallery")(gallery.command)
 baselines = typer.Typer(no_args_is_help=True)
@@ -134,8 +137,22 @@ async def execute(
     inputs=None,
     harness="stock",
     guest_job=None,
+    unified=False,
 ):
     name, p = config.load_profile(root, profile, url, model)
+    c2 = suite == "repository-hard" and concurrency == 2
+    if suite == "repository-hard" and concurrency not in (1, 2):
+        fail("Repository-hard supports C1 and C2.")
+    if unified:
+        timeout, limit = quality_budget.TIMEOUT, quality_budget.OUTPUT
+    if c2 and (not unified or trials not in (None, 1)):
+        fail("Repository C2 requires one trial and unified limits.")
+    if unified and (pi_app_limit is not None or thinking_budget is not None):
+        fail("Use --original for custom application budgets.")
+    if unified and p.openrouter:
+        fail(
+            "OpenRouter cannot enforce the local thinking allowance. Use --original for a hosted reference."
+        )
     if pi_app_limit is not None and (suite != "application" or pi_app_limit not in (16384, 32768)):
         fail("--pi-app-limit requires application and either 16384 or 32768.")
     if thinking_budget is not None and (
@@ -193,7 +210,11 @@ async def execute(
             intended.update(mapped_effort=review.modes[mode], mapping="reviewed", adapter=p.adapter)
             observed.update(review_digest=digest(review.model_dump()))
             if evidence:
-                research.launch_evidence(evidence, p, review, observed, mode, suite=suite)
+                research.launch_evidence(
+                    evidence, p, review, observed, mode, suite=suite, unified=unified
+                )
+        if unified:
+            quality_budget.require_dry_off(p.engine, p.model, observed.get("recipe_dry_multiplier"))
         if seed is not None or unseeded:
             intended["seed_override"] = True
         intended["timing"] = (
@@ -284,6 +305,15 @@ async def execute(
             suite == "task" and task in tasks.SUITES["repository-hard"]
         ):
             intended["grader"] = "repository-hard-v1"
+        if unified:
+            agent = intended["timing"] == "pi-json-v1"
+            if agent:
+                quality_budget.check_context(observed.get("context") or p.context)
+            intended.update(
+                quality_budget.settings(agent=agent, thinking=intended["reasoning"] != "off")
+            )
+            if c2:
+                intended["concurrency"] = 2
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
         if p.openrouter:
@@ -386,6 +416,8 @@ async def execute(
             attempts = workloads.probe_plan()
         else:
             attempts = tasks.select(root, suite, task, trials)
+        if unified:
+            quality_budget.configure_probes(suite, attempts)
         if parent:
             history.read(root, parent)
         if review and not smoke and suite is not None and problems:
@@ -414,7 +446,10 @@ async def execute(
                 target=guest_job.target,
             )
         if guest_job and guest_job.pair_entropy:
-            r.settings["shared_runner"] = "lima-pair-v1"
+            # A four-worker control occupies the whole guest, even when it uses
+            # the same private input entropy as a paired two-worker run.
+            if guest_job.concurrency <= 2:
+                r.settings["shared_runner"] = "lima-pair-v1"
             prepared = await replay.prepare(
                 root, r, inputs, http, p, pair_entropy=guest_job.pair_entropy
             )
@@ -453,8 +488,9 @@ async def execute(
                     from .telemetry import monitor
 
                     await stack.enter_async_context(monitor(r, http, p, service, engine_log))
+                stack.enter_context(quality_budget.direct_requests(unified))
                 start = time.perf_counter()
-                if suite in parallel.SUITES:
+                if suite in parallel.SUITES or c2:
                     await parallel.run(root, r, http, p, timeout, save, concurrency)
                 elif suite in single.SUITES:
                     await single.run(root, r, http, p, timeout, save)
@@ -484,13 +520,14 @@ async def execute(
         finally:
             if r.duration_s is None:
                 r.duration_s = time.perf_counter() - start
+            quality_budget.track(r)
             history.finish(root, r)
         if sweeping:
             return r
         display(history.report(r))
         if not r.attempts or any(a.status != "pass" for a in r.attempts) or history.incidents(r):
             raise typer.Exit(1)
-        if suite in (*single.SUITES, *parallel.SUITES, "sessions") and r.conflicts:
+        if (suite in (*single.SUITES, *parallel.SUITES, "sessions") or c2) and r.conflicts:
             raise typer.Exit(1)
 
 
@@ -531,10 +568,12 @@ def dispatch(*args, **kwargs):
     except (ValueError, KeyError, OSError) as exc:
         # Never echo third-party response data, Pydantic inputs or OS paths.
         if type(exc) is ValueError and str(exc) in (
+            "Insufficient context for the unified Pi reply allowance.",
             "review identity changed",
             "unsupported effort",
             "sampling differs from reviewed recipe",
             "incomplete launch evidence",
+            "Qwen4 Infernix requires verified DRY multiplier zero.",
             "launch does not match review",
             "missing launch identity",
             "unverified adapter",
@@ -598,6 +637,9 @@ def run(
     target: str | None = None,
     inputs: str | None = None,
     harness: str = "stock",
+    unified: bool = typer.Option(
+        True, "--unified/--original", help="Use shared quality limits or legacy suite settings."
+    ),
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
     change: str | None = typer.Option(None, help="Short label for the intended change"),
     seed: int | None = typer.Option(
@@ -647,7 +689,10 @@ def run(
         fail("--sizes applies to context-curve and --limit to standalone suites only.")
     if suite == "single-repair":
         suite = "single-repair-quick"
-    if concurrency is not None and (
+    if suite == "repository-hard":
+        if concurrency not in (None, 1, 2) or (concurrency == 2 and trials not in (None, 1)):
+            fail("Use repository-hard at C1 or one trial at C2.")
+    elif concurrency is not None and (
         suite not in parallel.SUITES or concurrency not in (1, 2, 4, 8)
     ):
         fail(
@@ -670,6 +715,13 @@ def run(
         (seed is not None or unseeded) and suite not in repeats.SUITES
     ):
         fail("Use either --seed or --unseeded on sampled workloads only.")
+    unified = unified and suite not in quality_budget.DIAGNOSTICS and not (padding or compact_at)
+    if unified and (
+        timeout not in (None, quality_budget.TIMEOUT) or limit not in (None, quality_budget.OUTPUT)
+    ):
+        fail("Use --original for custom timeouts or output limits.")
+    if suite == "repository-hard" and concurrency == 2 and not unified:
+        fail("Repository C2 requires unified limits.")
     if change:
         change = safe_alias(change)
     dispatch(
@@ -686,7 +738,10 @@ def run(
         target=target,
         seed=seed,
         unseeded=unseeded,
-        timeout=timeout or (600.0 if coding or suite == "journey" else 90.0),
+        unified=unified,
+        timeout=quality_budget.TIMEOUT
+        if unified
+        else timeout or (600.0 if coding or suite == "journey" else 90.0),
         change=change,
         parent=parent,
         trials=trials,
@@ -696,7 +751,7 @@ def run(
         engine_log=engine_log,
         server_spec=server_spec,
         smoke=smoke,
-        limit=limit or 8192,
+        limit=quality_budget.OUTPUT if unified else limit or 8192,
         thinking_budget=thinking_budget,
         pi_app_limit=pi_app_limit,
         sizes=sizes,
@@ -879,6 +934,7 @@ def recheck(
         change="diagnostic",
         parent=original.id,
         retry=(original, losses),
+        unified=original.settings.get("quality_budget") == quality_budget.VERSION,
         service=service,
         engine_log=engine_log,
         server_spec=server_spec,

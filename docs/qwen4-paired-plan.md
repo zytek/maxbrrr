@@ -1,5 +1,7 @@
 # Qwen4 35B A3B on Spark and Strix
 
+**Historical plan.** For the new local baseline use [staged benchmarks](staged-benchmarks.md) and `uv run brrr plan --stage baseline`. Keep the pinned builds and memory settings below, require DRY zero on Spark, and use quality-v1 budgets and application-v2 grading. The previous DRY setting, ceilings and schedule below describe only the archived campaign.
+
 Prepared 2026-12-28. Find a reliable coding setup on each machine, first for one Pi session and then under load. Compare complete deployments. The quants, hardware, kernels, speculation, prompt handling and memory policies all differ.
 
 ## Freeze the deployments

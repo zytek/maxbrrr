@@ -168,4 +168,14 @@ Tool execution uses the union of completed tool intervals. The existing tool dur
 
 The [private gallery](operations.md#review-a-run-privately) reads fixed artifact names. It never loads an application in the reviewing browser. Candidate text is escaped, images are embedded as JPEG and the page disallows scripts and network access. The gallery is a review aid and cannot change a score or adjudication.
 
-Pi application output experiments record the effective per-reply limit in pi_output_limit and on each attempt. The optional local thinking_budget_tokens and the effective output cap are part of the frozen contract. The 32K setting applies only to the application suite. Keep the existing Pi timing and request ceiling. See [application tasks](application-tasks.md#pi-application-reply-allowance).
+## Quality budgets and concurrency
+
+The [staged plan](staged-benchmarks.md) uses `staged-v3` with `quality-v1` across direct and Pi workloads. Historical runs retain their own contracts. Applications use the versioned application-v2 grader. Width, deadline, request count and reply and thinking budgets are part of the frozen replay contract. The queue measures HTTP overlap and elapsed time through grading. Concurrent changes to serving configuration remain outside the evaluator.
+
+For each completed attempt, record the old limits and compare direct request time or Pi process wall time before grading. Count forwarded Pi calls, including compactions. Take maxima from the final valid usage of each streamed response. Summing a conversation would overstate per-reply usage. An incomplete maximum can establish an overrun. It cannot establish compliance. The diagnostic flags never change a grade or imply that an earlier cutoff would have reproduced the observed trajectory.
+
+Under `--original`, Pi application output experiments record the effective per-reply limit in pi_output_limit and on each attempt. The optional local thinking_budget_tokens and the effective output cap are part of the frozen contract. The 32K setting applies only to the application suite. Keep the existing Pi timing and request ceiling. See [application tasks](application-tasks.md#pi-application-reply-allowance).
+
+## Research amendments
+
+The archive keeps original catalog claims separate from dated findings. A finding cites one or more exact catalog revisions and canonical run digests. Corrections supersede an earlier entry on the same cards. A local Git commit can anchor historical evidence outside active results. Hosted parent references use the frozen input digest. Neither reference mechanism makes the old run eligible for selection. Use `archive check --verify-archived` to resolve the actual blobs, including the hosted parents.

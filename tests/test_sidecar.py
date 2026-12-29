@@ -166,3 +166,16 @@ def test_optional_sidecar(tmp_path, capture):
     path.write_text("{}")
     with pytest.raises(ValueError):
         sidecar.issues(tmp_path, run)
+
+
+def test_compare_measured_budget_to_request(capture):
+    run, payload = capture
+    run.evidence["thinking_budget"] = 12288
+    run.settings["thinking_budget_tokens"] = 24576
+    for request in payload["requests"]:
+        request["thinking_budget"] = 24576
+    report = sidecar.summary(run, sidecar.Sidecar.model_validate(payload))
+    assert "thinking_budget_mismatch" not in report["issues"]
+    payload["requests"][1]["thinking_budget"] = 12288
+    report = sidecar.summary(run, sidecar.Sidecar.model_validate(payload))
+    assert "thinking_budget_mismatch" in report["issues"]

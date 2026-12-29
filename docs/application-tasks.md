@@ -15,10 +15,10 @@ The six tasks test whether a model can turn a precise product brief into a worki
 
 The v1 briefs and interaction modes now use the `application-v2` grader. It records `outcomes.strict_status` for the first browser sequence and preserves any changed checks as `outcomes.strict_<check>`. The ordinary status and checks describe the selected sequence. Count labels and wheel spokes are checked using the rules in the offline review below. For an ambiguous graph or warehouse interaction, a fresh alternate sequence must pass completely twice. `outcomes.interaction` identifies such a success. Missing submission checks cannot be recovered by a second browser sequence. Grader time includes every render. The JPEG hashes refer to the selected sequence. Unstable results remain grader errors. Earlier v1 runs keep their original scores and private replay bundles.
 
-For `application-single`, `--limit` covers reasoning and the final HTML together. When a local endpoint accepts `thinking_budget_tokens`, use `--thinking-budget` to hold reasoning fixed while increasing total output space. Choose a positive value below the total cap and supply matching operator evidence for a reviewed launch. The option requires an explicit reasoning effort and applies only to the six scored one-shot requests. Omission retains the engine policy. The requested cap does not prove that the engine honored it. Check response usage, closure markers and engine logs where available. Other suites and OpenRouter reject this option.
+Both modes use the shared quality allowance by default. For legacy `application-single --original` experiments, `--limit` covers reasoning and the final HTML together. When a local endpoint accepts `thinking_budget_tokens`, use `--thinking-budget` to hold reasoning fixed while increasing total output space. Choose a positive value below the total cap and supply matching operator evidence for a reviewed launch. The option requires an explicit reasoning effort and applies only to the six scored one-shot requests. Omission retains the engine policy. The requested cap does not prove that the engine honored it. Check response usage, closure markers and engine logs where available. Other suites and OpenRouter reject this option.
 
 ```sh
-uv run --frozen brrr run application-single --limit 32768 --thinking-budget 12288 --seed 101 --timeout 600 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
+uv run --frozen brrr run application-single --original --limit 32768 --thinking-budget 12288 --seed 101 --timeout 600 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
 ```
 
 A budget change starts a new series. Replay preserves both limits. When comparing two budgets, verify the saved prompt bytes and matched seed for each case. Use the same scoring rules for both sets and report generation and validation time separately.
@@ -61,12 +61,12 @@ Chromium runs under the same network-disabled Bubblewrap isolation, cgroup limit
 Use the [launch workflow](benchmark-workflow.md) with an already running engine. Replace the profile, target and evidence path below. The single reply must be raw HTML, with no prose, fences or tool calls. The agent writes the file in an empty workspace. The browser runs after submission in both modes.
 
 ```sh
-uv run brrr run application-single --limit 16384 --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
+uv run brrr run application-single --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
 uv run brrr run application --seed 907 --runner lima --target spark -p PROFILE --evidence .local/spark/evidence.toml
 uv run brrr gallery SINGLE_RUN PI_RUN
 ```
 
-Use `run task app-ledger` for one Pi case. For Spark and Strix, use [paired](paired.md) with `--suite application` or `--suite application-single`. Compare identical modes, prompts and budgets across deployments. Pi has a per-response cap and may issue multiple requests. One-shot defaults to 8,192 output tokens. Neither suite adds a scored warmup example. Budget browser validation separately when reading total cost.
+Use `run task app-ledger` for one Pi case. For Spark and Strix, use [paired](paired.md) with `--suite application` or `--suite application-single`. Compare identical modes, prompts and budgets across deployments. Pi has a per-response cap and may issue multiple requests. Both modes request the [shared quality allowance](staged-benchmarks.md#shared-quality-allowance) of 32,768 tokens per reply. Neither suite adds a scored warmup example. Budget browser validation separately when reading total cost.
 
 ## Offline review of application-v1
 
@@ -123,6 +123,6 @@ COPYFILE_DISABLE=1 tar --no-xattrs -cf - -C ops regrade_applications.py review_i
 
 ## Pi application reply allowance
 
-Use `run application --pi-app-limit 32768` for a separate larger-output experiment. The default remains 16,384 tokens per model reply, capped at a quarter of the context. An explicit limit requires enough context. The 64-request ceiling and the task deadline still apply across turns. Use `--limit` for application-single.
+Use `run application --original --pi-app-limit 32768` for a separate larger-output experiment. The legacy default is 16,384 tokens per model reply, capped at a quarter of the context. An explicit limit requires enough context. The 64-request ceiling and the task deadline still apply across turns. Use `--limit` for application-single.
 
 On a local engine that supports it, `--thinking-budget` can hold the reasoning allowance fixed inside either app limit. The Pi bridge sets this value on each request. OpenRouter cannot use this local control. Record requested effort and reported reasoning separately, since a larger completion cap may also change the provider's reasoning allowance. Compare parent and child under a separate change label. A changed cap requires a new input contract, even when the prompts, seeds and fixtures match.

@@ -126,9 +126,9 @@ def _issues(r: Run):
         reasons.append("missing or partial harness exposure")
     if any(a.error == "session_leak" for a in r.attempts):
         reasons.append("session leak")
-    if r.protocol in ("parallel-agent-v1", "mixed-agent-v1") and r.evidence.get(
-        "client_peak"
-    ) != r.settings.get("concurrency"):
+    from .parallel import is_queue
+
+    if is_queue(r) and r.evidence.get("client_peak") != r.settings.get("concurrency"):
         reasons.append("unverified concurrency")
     return reasons
 

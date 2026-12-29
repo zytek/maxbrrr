@@ -243,7 +243,13 @@ async def check_endpoint(root: Path, pilot: Run, seed: int | None, evidence: Pat
         observed["review_digest"] = digest(review.model_dump())
         if evidence:
             research.launch_evidence(
-                evidence, p, review, observed, p.reasoning, suite=pilot.protocol.removesuffix("-v1")
+                evidence,
+                p,
+                review,
+                observed,
+                p.reasoning,
+                suite=pilot.protocol.removesuffix("-v1"),
+                unified=bool(pilot.settings.get("quality_budget")),
             )
     for key, value in pilot.evidence.items():
         tracked = key.startswith(("runtime_", "recipe_", "operator_")) or key in (

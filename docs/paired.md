@@ -39,7 +39,7 @@ A profile declaration alone cannot verify the server's behavior. Check both depl
 Use the project environment on the Mac. Start with an offline local check. Remove `--dry-run` to run a validation pair on the already running engines.
 
 ```sh
-uv run --frozen brrr paired --suite repository-hard --seed 907 --timeout 600 \
+uv run --frozen brrr paired --suite repository-hard --seed 907 --concurrency 2 \
   --left-target spark --left-profile infernix-qwen4-low \
   --right-target strix --right-profile halogen-qwen4-low --smoke --dry-run
 ```
@@ -65,7 +65,7 @@ To reuse either collected run's exact recipe on two new deployments, replace `--
 
 ## Read and recover results
 
-The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
+The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. For quality-v1 repository-hard C2 and mixed-agent queues, count each verified success and divide by the entire queue time including failures. A 1 exit code can represent a complete measurement with a missed task. Collect the result and check coverage before advancing. An interrupted or unresolved queue, a missing worker overlap or a service incident cannot establish throughput. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
 
 If one job loses connectivity the other can finish. No failed job is automatically resubmitted. Interrupting the controller can leave both guest units running. Use the [recovery commands](benchmark-workflow.md#recover-a-disconnected-job) for each job ID. Check `brrr runner status --id JOB_ID` before retrying. Collect any finalized results independently.
 

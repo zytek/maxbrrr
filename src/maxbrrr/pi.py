@@ -84,6 +84,11 @@ def _request(raw: bytes, fixed: dict, *, hosted: bool = False) -> dict:
         and 0 < body["max_tokens"] < fixed["max_tokens"]
     ):
         request["max_tokens"] = body["max_tokens"]
+        if "thinking_budget_tokens" in fixed:
+            # Leave at least a quarter of a reduced compaction reply for non-reasoning output.
+            request["thinking_budget_tokens"] = min(
+                fixed["thinking_budget_tokens"], body["max_tokens"] * 3 // 4
+            )
     messages = body["messages"]
     if not isinstance(messages, list) or not messages:
         raise ValueError
@@ -183,6 +188,7 @@ async def _validate_response(
     start: float = 0,
     payloads: list[phases.Payload] | None = None,
     receipt: openrouter.Receipt | None = None,
+    peaks: dict[str, int] | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
     from .stream import _events, _Failure, _Stream
@@ -200,8 +206,13 @@ async def _validate_response(
     try:
         async for raw, arrival, _ in _events(blocks, start):
             if raw.strip() == "[DONE]":
+                state.discard_stale_counts()
+                if peaks is not None:
+                    for key in ("output_tokens", "reasoning_tokens"):
+                        count = state.counts[key]
+                        if count is not None:
+                            peaks[key] = max(peaks.get(key, 0), count)
                 if missing is not None:
-                    state.discard_stale_counts()
                     for key in (
                         "input_tokens",
                         "output_tokens",
@@ -253,6 +264,7 @@ class _Coverage:
     validated: int = 0
     route: openrouter.Route | None = None
     receipts: list[openrouter.Receipt] = field(default_factory=list)
+    peaks: dict[str, int] = field(default_factory=dict)
     payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
@@ -299,6 +311,7 @@ async def _bridge(
                     start=started_at,
                     payloads=coverage.payloads,
                     receipt=receipt,
+                    peaks=coverage.peaks,
                 ):
                     return error
                 coverage.validated += 1
@@ -576,6 +589,10 @@ def _summarize(
             for key in coverage.missing:
                 metrics[key] = None
     if coverage:
+        for key, peak in coverage.peaks.items():
+            metrics[f"max_reply_{key}"] = peak
+            if key in coverage.missing or sent is None or coverage.validated != len(sent):
+                metrics[f"max_reply_{key}_incomplete"] = 1
         metrics.update(coverage.treatment.metrics(answer, finish))
         if coverage.route:
             metrics.update(openrouter.accounting(coverage.receipts))
@@ -605,6 +622,7 @@ async def run_pi(
     python_tests: bool = False,
     output_limit: int = 16384,
     thinking_budget: int | None = None,
+    unified: bool = False,
 ) -> PiResult:
     from . import test_quality
 
@@ -613,6 +631,15 @@ async def run_pi(
         or set(sampling or {}) - _SAMPLING
     ):
         raise ValueError("invalid Pi profile")
+    from . import quality_budget
+
+    if unified:
+        quality_budget.check_context(context)
+        if timeout != quality_budget.TIMEOUT:
+            raise ValueError("Invalid quality deadline.")
+        if route or thinking_budget is not None:
+            raise ValueError("Invalid quality budget override.")
+        output_limit = quality_budget.OUTPUT
     cap = min(output_limit, context // 4)
     if not 0 < output_limit <= 32768 or (
         thinking_budget is not None
@@ -629,6 +656,8 @@ async def run_pi(
     }
     if thinking_budget is not None:
         fixed["thinking_budget_tokens"] = thinking_budget
+    if unified and reasoning != "off":
+        fixed["thinking_budget_tokens"] = quality_budget.THINKING
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
     session = (
@@ -649,7 +678,7 @@ async def run_pi(
     sent: list[bytes] = []
 
     async def record(request: httpx.Request):
-        if len(sent) >= _MAX_REQUESTS:
+        if len(sent) >= (quality_budget.REQUESTS if unified else _MAX_REQUESTS):
             raise _RequestLimit
         sent.append(hashlib.sha256(request.content).digest())
 
