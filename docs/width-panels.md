@@ -6,7 +6,7 @@ Choose C1 for a clean speed reference. Test C2 and C4 separately when the decisi
 
 Write down the deployment, suite, effort, seed range, unacceptable regressions, latency deadline and acceptable loss in validated success before looking at outcomes. Capture the evaluator revision, guest snapshot and resources, Pi version and harness, model and tokenizer revisions, quantization, engine build, launch ID, sampling, cache, slots, speculation, reasoning and reply allowances. Use the same reviewed profile and operator launch throughout a series. Do not mix engine upgrades in one report.
 
-The two new panels each cover eight tasks. `width-panel-v1` repeats the diagnostic fixtures. `width-holdout-v1` uses the other eight tasks of the 16-case core, including clean reviews. The latter is held out from the first panel, though historical pilot runs may already include those tasks. Reserve fresh seeds. The older `width-study-v1` contract stays at C1/C2.
+The two new panels each cover eight tasks. `width-panel-v1` repeats the diagnostic fixtures. `width-holdout-v1` uses the other eight tasks of the 16-case core, including clean reviews. The latter is held out from the first panel, though historical pilot runs may already include those tasks. Reserve fresh seeds. The new panels set initial modification times of the flat fixture files and workspace directory to 2000-01-01 UTC before starting the agent. This removes a known source of differences in directory listings across fresh Lima extractions. Subsequent edits and shell output remain untouched. Other metadata, parent directories and live clocks can still differ. The older `width-study-v1` contract stays at C1/C2.
 
 ```sh
 uv run --frozen brrr width plan --suite width-panel --first-seed 401 --count 6
