@@ -6,7 +6,7 @@ Choose C1 for a clean speed reference. Test C2 and C4 separately when the decisi
 
 Write down the deployment, suite, effort, seed range, unacceptable regressions, latency deadline and acceptable loss in validated success before looking at outcomes. Capture the evaluator revision, guest snapshot and resources, Pi version and harness, model and tokenizer revisions, quantization, engine build, launch ID, sampling, cache, slots, speculation, reasoning and reply allowances. Use the same reviewed profile and operator launch throughout a series. Do not mix engine upgrades in one report.
 
-The two new panels each cover eight tasks. `width-panel-v1` repeats the diagnostic fixtures. `width-holdout-v1` uses the other eight tasks of the 16-case core, including clean reviews. The latter is held out from the first panel, though historical pilot runs may already include those tasks. Reserve fresh seeds. The new panels set initial modification times of the flat fixture files and workspace directory to 2000-01-01 UTC before starting the agent. This removes a known source of differences in directory listings across fresh Lima extractions. Subsequent edits and shell output remain untouched. Other metadata, parent directories and live clocks can still differ. The older `width-study-v1` contract stays at C1/C2.
+The two core panels each cover eight tasks. `width-panel-v1` repeats the diagnostic fixtures. `width-holdout-v1` uses the other eight tasks of the 16-case core, including clean reviews. The latter is held out from the first panel, though historical pilot runs may already include those tasks. Reserve fresh seeds. Only these two core panels set initial modification times of the flat fixture files and workspace directory to 2000-01-01 UTC before starting the agent. This removes a known source of differences in directory listings across fresh Lima extractions. Subsequent edits and shell output remain untouched. Other metadata, parent directories and live clocks can still differ. The older `width-study-v1` contract stays at C1/C2.
 
 ```sh
 uv run --frozen brrr width plan --suite width-panel --first-seed 401 --count 6
@@ -14,6 +14,17 @@ uv run --frozen brrr width plan --suite width-holdout --first-seed 501 --count 6
 ```
 
 A six-seed series has 36 queues and 288 attempts. Each of the six possible orders of C1, C2, C4 appears once in the first half of a block. Reverse that order for the second half. Each width gets two observations of each case per seed. The seed fixes the ordering. C2 pairs and C4 quartets wait for the slowest member before the next group. This controls peer assignment. A continuously refilled queue can have different timing.
+
+## Transfer to longer tasks
+
+Use separate C1/C2 diagnostics for the four standard repository repairs (width-repository-v1) and six application builds (width-app-v1). These run the existing repository-v1 and application-v2 graders respectively. Keep the approved source archive available and qualify the pinned guest browser before doing this. The application panel runs the Pi agent, with private screenshots and wire snapshots. Both panels preserve their usual workspace handling. A short-panel win does not carry over automatically.
+
+```sh
+uv run --frozen brrr width plan --suite width-repository --first-seed 601 --count 2
+uv run --frozen brrr width plan --suite width-app --first-seed 701 --count 2
+```
+
+These plans alternate 1221 and 2112 across seeds. Each seed has four queues. Compare each deployment on identical inputs, disclose order and any missing blocks, and keep the two graders separate. Observe first-pass correctness, elapsed time including all tools, retry cost, and application interaction failures. Preserve any blocked or ambiguous grades. Multiple trials of a single fixture cannot establish broad software engineering performance.
 
 ## Collect
 

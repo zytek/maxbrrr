@@ -10,7 +10,13 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 # Existing two-width diagnostics retain their original contract.
-WIDTH_LIMITS = {"width-study": (1, 2), "width-panel": (1, 2, 4), "width-holdout": (1, 2, 4)}
+WIDTH_LIMITS = {
+    "width-study": (1, 2),
+    "width-panel": (1, 2, 4),
+    "width-holdout": (1, 2, 4),
+    "width-repository": (1, 2),
+    "width-app": (1, 2),
+}
 WIDTH_PROTOCOLS = tuple(f"{name}-v1" for name in WIDTH_LIMITS)
 
 Label = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,127}$")]

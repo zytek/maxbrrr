@@ -22,6 +22,8 @@ SCORED = {suite + "-v1": suite for suite in QUALITY_WIDTHS} | {
     "mixed-agent-v1": "full",
     **{protocol: "full" for protocol in WIDTH_PROTOCOLS},
     "application-single-v1": "application",
+    "width-repository-v1": "repository",
+    "width-app-v1": "application",
 }
 
 
@@ -57,10 +59,18 @@ HOLDOUT = (
 )
 
 
+def panel_fixtures(suite: str):
+    if suite == "width-holdout":
+        return HOLDOUT
+    if suite in ("width-panel", "width-study"):
+        return STUDY
+    return tasks.SUITES[SCORED[suite + "-v1"]]
+
+
 def panel_cases(suite: str, seed: int | None) -> list[str]:
     if suite not in WIDTH_LIMITS or type(seed) is not int or not 0 <= seed < 2**31:
         raise ValueError("A width panel requires an explicit 32-bit nonnegative sampling seed.")
-    cases = HOLDOUT if suite == "width-holdout" else STUDY
+    cases = panel_fixtures(suite)
     return sorted(cases, key=lambda k: digest([seed, k]))
 
 
@@ -70,7 +80,7 @@ def plan(root: Path, suite: str, width: int, seed=None):
     if suite in WIDTH_LIMITS:
         if width not in WIDTH_LIMITS[suite]:
             raise ValueError(f"{suite} requires a width in {WIDTH_LIMITS[suite]}.")
-        available = {a.case: a for a in tasks.select(root, "full", None, 1)}
+        available = {a.case: a for a in tasks.select(root, SCORED[suite + "-v1"], None, 1)}
         # Deterministic order and pairings independent of host, width and completion time.
         return [available[k] for k in panel_cases(suite, seed)]
     if suite == "mixed-agent":
@@ -249,7 +259,7 @@ def _scored_queue(r: Run) -> bool:
     # Failed answers and exhausted budgets consume real queue time. Missing execution
     # or a broken grader cannot establish a valid throughput measurement.
     if r.protocol in WIDTH_PROTOCOLS:
-        expected = HOLDOUT if r.protocol == "width-holdout-v1" else STUDY
+        expected = panel_fixtures(r.protocol.removesuffix("-v1"))
         if r.settings.get("concurrency") not in WIDTH_LIMITS[r.protocol.removesuffix("-v1")]:
             return False
     else:

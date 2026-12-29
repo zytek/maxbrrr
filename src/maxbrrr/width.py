@@ -41,7 +41,9 @@ def schedule(suite: str, first: int, count: int):
 
 @app.command()
 def plan(
-    suite: Literal["width-study", "width-panel", "width-holdout"] = "width-panel",
+    suite: Literal[
+        "width-study", "width-panel", "width-holdout", "width-repository", "width-app"
+    ] = "width-panel",
     first_seed: int = 401,
     count: int = 6,
 ):
@@ -112,6 +114,9 @@ def _series(runs: list[Run]) -> Series:
         seed = _integer(r, "seed")
         w = _integer(r, "concurrency")
         suite = r.protocol.removesuffix("-v1")
+        required = {"width-app": "application-v2", "width-repository": "repository-v1"}.get(suite)
+        if required and r.settings.get("grader") != required:
+            raise ValueError(f"{r.id} requires the {required} grader")
         if w not in WIDTH_LIMITS[suite] or [a.case for a in r.attempts] != parallel.panel_cases(
             suite, seed
         ):

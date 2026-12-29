@@ -199,3 +199,5 @@ For vLLM the trusted bridge translates the canonical thinking allowance to `thin
 ### Three-width confirmation
 
 The [width panels](width-panels.md) extend the fixed-group experiment through separate `width-panel-v1` and `width-holdout-v1` protocols. They reuse the existing isolation, quality limits, replay contract, per-attempt scoring and client timing. The new confirmation fixtures are disjoint from the initial panel. Only panel workloads may carry matched private entropy between widths. A missing grade cannot erase a sibling grade. Matched throughput and retrospective validator retry estimates use narrower, explicitly recorded sets. No schedule automatically adopts a faster setting.
+
+The C1/C2 repository and application width panels exercise the same grading and isolation paths as their named workloads. They keep separate protocol identifiers, require the pinned archive or browser, and never enter baseline selection. See [the panel procedure](width-panels.md).

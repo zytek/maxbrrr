@@ -299,7 +299,7 @@ async def execute(
             intended["controlled"] = True
             intended["bridge"] = "sse-validated-v2"
         if (
-            suite in ("application", "application-single")
+            suite in ("application", "application-single", "width-app")
             or (suite == "task" and task in application.CASES)
             or (retry and retry[0].settings.get("grader") in app_cases.GRADERS)
         ):
@@ -318,7 +318,9 @@ async def execute(
                 fail(
                     "Application grader unavailable. Install the pinned guest browser with ops/lima/browser.sh."
                 )
-        if suite == "repository" or (suite == "task" and task in tasks.SUITES["repository"]):
+        if suite in ("repository", "width-repository") or (
+            suite == "task" and task in tasks.SUITES["repository"]
+        ):
             intended["grader"] = "repository-v1"
         if suite == "repository-hard" or (
             suite == "task" and task in tasks.SUITES["repository-hard"]
@@ -704,7 +706,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, width-study, width-panel, width-holdout, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, width-study, width-panel, width-holdout, width-repository, width-app, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:

@@ -90,7 +90,7 @@ def previous(suite: str, agent: bool) -> dict[str, int]:
     """Original staged-v1 limits, including the selected 32K application controls."""
     if suite in PROBES:
         output = 2048
-    elif suite in ("application", "application-single"):
+    elif suite in ("application", "application-single", "width-app"):
         output = 32768
     else:
         output = 16384 if agent else 8192

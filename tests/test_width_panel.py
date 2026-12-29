@@ -303,3 +303,30 @@ def test_panel_times_only_on_control_marker(tmp_path):
     _pi_child._prepare_fixture(control, work)
     assert f.stat().st_mtime == work.stat().st_mtime == 946684800
     assert f.read_text() == "unchanged"
+
+
+@pytest.mark.parametrize(
+    ("panel", "suite", "grader"),
+    [
+        ("width-app", "application", "application-v2"),
+        ("width-repository", "repository", "repository-v1"),
+    ],
+)
+def test_extended_panels_match_scored_fixtures(panel, suite, grader):
+    rs = blocks(panel)
+    with pytest.raises(ValueError, match="grader"):
+        width.report(rs)
+    assert [r.settings["concurrency"] for r in rs] == [1, 2, 2, 1]
+    assert set(next(width.schedule(panel, 401, 1))["groups"][0]) <= set(tasks.SUITES[suite])
+    for r in rs:
+        r.settings["grader"] = grader
+        assert {a.case: a.fixture for a in r.attempts} == {
+            a.case: a.fixture for a in tasks.select(Path("."), suite, None, 1)
+        }
+        assert parallel.valid_queue(r)
+        artifacts = list(runner.artifacts(r))
+        assert any(p.endswith("/first.wire.json") for p in artifacts)
+        assert any(p.endswith("/after.jpg") for p in artifacts) == (panel == "width-app")
+    assert width.report(rs)["comparisons"][0]["resolved"] == 2 * len(tasks.SUITES[suite])
+    with pytest.raises(ValueError):
+        parallel.plan(Path("."), panel, 4, 401)
