@@ -49,6 +49,8 @@ def observed(response: Response):
 
 async def record(root: Path, profile: str, kind: str) -> Path:
     name, p = config.load_profile(root, profile, None, None)
+    if p.openrouter:
+        raise ValueError("hosted recording unavailable")
     if kind not in ("text", "reasoning", "tool"):
         raise ValueError("unsupported probe")
     async with config.client(60) as client:

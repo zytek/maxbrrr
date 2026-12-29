@@ -13,6 +13,7 @@ import httpx
 import typer
 from pydantic import Field
 
+from . import quality_budget
 from .config import Profile
 from .domain import Label, Record, Run, digest
 
@@ -81,6 +82,10 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
+    if run.settings.get("quality_budget"):
+        keys += quality_budget.KEYS
+    elif "thinking_budget_tokens" in run.settings:
+        keys += ("thinking_budget_tokens",)
     from . import stability, workloads
 
     generators = [inspect.getsource(challenge), inspect.getsource(workloads.marker)]
@@ -174,7 +179,11 @@ async def prepare(
 
     if run.settings.get("timing") == "pi-json-v1":
         ctx = run.evidence.get("context") or profile.context
-        if type(ctx) is int:
+        if run.settings.get("quality_budget"):
+            quality_budget.check_context(ctx)
+        elif type(ctx) is int and (
+            run.protocol != "application-v1" or "pi_output_limit" not in run.settings
+        ):
             run.settings["pi_output_limit"] = min(16384, ctx // 4)
     contract = _contract(run)
     if inputs:
@@ -236,8 +245,18 @@ def _options(root: Path, source: Run, bundle: Bundle):
     settings = source.settings
     args = ["run", suite]
     trials = max((a.trial for a in source.attempts), default=1)
-    if suite in (*single.SUITES, *tasks.SUITES, "task") and not 1 <= trials <= 20:
-        raise ReplayError("Invalid trial count.")
+    if suite in (*single.SUITES, *tasks.SUITES, "task"):
+        if not 1 <= trials <= 20:
+            raise ReplayError("Invalid trial count.")
+        width = settings.get("concurrency", 1)
+        if width != 1:
+            if (
+                width not in parallel.QUALITY_WIDTHS.get(suite, ())
+                or trials != 1
+                or not settings.get("quality_budget")
+            ):
+                raise ReplayError("Invalid quality queue width, trials or policy.")
+            args.extend(["--concurrency", str(width)])
     if suite in tasks.SUITES or suite == "task":
         case = source.attempts[0].case if suite == "task" else None
         if case:
@@ -245,6 +264,11 @@ def _options(root: Path, source: Run, bundle: Bundle):
             if len(members) > 1:
                 case = tasks.pack_id(members)
             args.append(case)
+        if suite == "application" and not settings.get("quality_budget"):
+            if settings.get("pi_output_limit") == 32768:
+                args.extend(["--pi-app-limit", "32768"])
+            if "thinking_budget_tokens" in settings:
+                args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
         plan = tasks.select(root, suite, case, trials)
         args.extend(["--trials", str(trials)])
     elif suite in single.SUITES:
@@ -255,9 +279,15 @@ def _options(root: Path, source: Run, bundle: Bundle):
             args.extend(["--sizes", sizes])
         plan = single.plan(suite, trials, limit, sizes)
         args.extend(["--limit", str(limit), "--trials", str(trials)])
+        if (
+            suite == "application-single"
+            and not settings.get("quality_budget")
+            and "thinking_budget_tokens" in settings
+        ):
+            args.extend(["--thinking-budget", str(settings["thinking_budget_tokens"])])
     elif suite in parallel.SUITES:
         width = int(str(settings["concurrency"]))
-        if width not in (1, 2, 4, 8):
+        if width not in parallel.WIDTHS:
             raise ReplayError("Invalid concurrency.")
         plan = parallel.plan(root, suite, width)
         args.extend(["--concurrency", str(width)])
@@ -284,6 +314,17 @@ def _options(root: Path, source: Run, bundle: Bundle):
         plan = workloads.probe_plan()
     else:
         raise ReplayError("Unsupported suite for replay.")
+    if settings.get("quality_budget"):
+        expected = quality_budget.settings(
+            agent=settings.get("timing") == "pi-json-v1",
+            thinking=settings.get("reasoning") != "off",
+        )
+        if any(settings.get(k) != v for k, v in expected.items()):
+            raise ReplayError("Quality budgets changed.")
+        quality_budget.configure_probes(suite, plan)
+        args.append("--unified")
+    else:
+        args.append("--original")
     if _contract(source.model_copy(update={"attempts": plan})) != bundle.contract:
         raise ReplayError("Source inputs no longer match current suite. Restore pinned fixtures.")
     if suite in repeats.SUITES:
@@ -348,6 +389,12 @@ def command(
             if "adapter" in old.settings or candidate.adapter != "off":
                 changed["adapter"] = candidate.adapter
             changed["concurrency"] = old.settings.get("concurrency", 1)
+            if old.settings.get("quality_budget") and (candidate.reasoning == "off") != (
+                old.settings.get("reasoning") == "off"
+            ):
+                raise ReplayError(
+                    "Replay requires the same thinking allowance. Start a fresh series."
+                )
             before = {**old.settings, "engine": old.engine, "model": old.model}
             before.setdefault("harness", "stock")
             keys = sorted(k for k in changed if k != "seed" and before.get(k) != changed[k])
@@ -372,7 +419,7 @@ def command(
         ):
             if value is not None:
                 args.extend([option, str(value)])
-        if telemetry or old.settings.get("telemetry"):
+        if telemetry or (old.settings.get("telemetry") and not candidate.openrouter):
             args.append("--telemetry")
     except ReplayError as exc:
         cli.fail(str(exc))

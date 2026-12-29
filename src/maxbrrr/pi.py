@@ -14,7 +14,7 @@ from tempfile import TemporaryDirectory
 
 import httpx
 
-from . import _pi_child, harness, intervals, phases, sandbox
+from . import _pi_child, harness, intervals, openrouter, phases, sandbox
 from .domain import Attempt, Run
 
 _MAX_REQUESTS = 64
@@ -67,7 +67,7 @@ def _provider(context: int, cap: int) -> dict:
     }
 
 
-def _request(raw: bytes, fixed: dict) -> dict:
+def _request(raw: bytes, fixed: dict, *, hosted: bool = False) -> dict:
     """The socket is visible to tools. Rebuild text-only requests on the trusted side."""
     body = json.loads(raw)
     if body["model"] != "controlled" or body["stream"] is not True:
@@ -84,6 +84,11 @@ def _request(raw: bytes, fixed: dict) -> dict:
         and 0 < body["max_tokens"] < fixed["max_tokens"]
     ):
         request["max_tokens"] = body["max_tokens"]
+        if "thinking_budget_tokens" in fixed:
+            # Leave at least a quarter of a reduced compaction reply for non-reasoning output.
+            request["thinking_budget_tokens"] = min(
+                fixed["thinking_budget_tokens"], body["max_tokens"] * 3 // 4
+            )
     messages = body["messages"]
     if not isinstance(messages, list) or not messages:
         raise ValueError
@@ -97,13 +102,30 @@ def _request(raw: bytes, fixed: dict) -> dict:
             "tool_call_id",
             "reasoning_content",
             "reasoning",
+            "reasoning_details",
             "name",
         }:
             raise ValueError
         # Pi mirrors the provider's reasoning field on subsequent tool turns.
-        reasoning_keys = {"reasoning", "reasoning_content"}.intersection(msg)
+        reasoning_keys = {"reasoning", "reasoning_content", "reasoning_details"}.intersection(msg)
         if reasoning_keys and (msg["role"] != "assistant" or len(reasoning_keys) != 1):
             raise ValueError
+        if "reasoning_details" in msg:
+            # OpenRouter's text-only reasoning blocks are echoed after tool calls.
+            details = msg["reasoning_details"]
+            if not hosted or not isinstance(details, list) or not details:
+                raise ValueError
+            for part in details:
+                if (
+                    not isinstance(part, dict)
+                    or set(part) != {"type", "text", "format", "index"}
+                    or part["type"] != "reasoning.text"
+                    or not isinstance(part["text"], str)
+                    or not isinstance(part["format"], str)
+                    or type(part["index"]) is not int
+                    or part["index"] < 0
+                ):
+                    raise ValueError
         for key in ("tool_call_id", "reasoning_content", "reasoning", "name"):
             if key in msg and not isinstance(msg[key], str):
                 raise ValueError
@@ -165,11 +187,14 @@ async def _validate_response(
     *,
     start: float = 0,
     payloads: list[phases.Payload] | None = None,
+    receipt: openrouter.Receipt | None = None,
+    peaks: dict[str, int] | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
+    from . import quality_budget
     from .stream import _events, _Failure, _Stream
 
-    state = _Stream()
+    state = _Stream(receipt)
     tails: dict[str, str] = {}
 
     def leaked(key: str, fragment: str | None):
@@ -182,8 +207,15 @@ async def _validate_response(
     try:
         async for raw, arrival, _ in _events(blocks, start):
             if raw.strip() == "[DONE]":
+                state.discard_stale_counts()
+                if peaks is not None:
+                    if excess := quality_budget.reasoning_excess(request, state.counts):
+                        peaks["reasoning_excess"] = max(excess, peaks.get("reasoning_excess", 0))
+                    for key in ("output_tokens", "reasoning_tokens"):
+                        count = state.counts[key]
+                        if count is not None:
+                            peaks[key] = max(peaks.get(key, 0), count)
                 if missing is not None:
-                    state.discard_stale_counts()
                     for key in (
                         "input_tokens",
                         "output_tokens",
@@ -197,7 +229,7 @@ async def _validate_response(
                 return None if state.result.finish else "pi_missing_finish"
             event = json.loads(raw)
             state.event(event, arrival, request["model"])
-            if (state.counts["output_tokens"] or 0) > request["max_tokens"]:
+            if quality_budget.exceeds_reply(request, state.counts):
                 return "pi_over_cap"
             if forbidden:
                 for choice in event.get("choices", []):
@@ -205,6 +237,12 @@ async def _validate_response(
                     for key in ("content", "reasoning", "reasoning_content"):
                         if leaked(key, delta.get(key)):
                             return "session_leak"
+                    # The stream validated the blocks and checked that aliases agree.
+                    # Scan both the details alone and turns that switch representation.
+                    details = "".join(p["text"] for p in delta.get("reasoning_details") or [])
+                    reasoning = details or delta.get("reasoning") or delta.get("reasoning_content")
+                    if leaked("reasoning_details", details) or leaked("all_reasoning", reasoning):
+                        return "session_leak"
                     for call in delta.get("tool_calls") or []:
                         for key in ("name", "arguments"):
                             value = (call.get("function") or {}).get(key)
@@ -233,6 +271,10 @@ async def _forward(response: httpx.Response, writer: asyncio.StreamWriter):
 @dataclass
 class _Coverage:
     validated: int = 0
+    route: openrouter.Route | None = None
+    receipts: list[openrouter.Receipt] = field(default_factory=list)
+    peaks: dict[str, int] = field(default_factory=dict)
+    requested: dict[int, int] = field(default_factory=dict)
     payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
@@ -256,8 +298,15 @@ async def _bridge(
             n = int.from_bytes(await reader.readexactly(4), "big")
             if n > 8 * 1024**2:
                 raise ValueError
-            data = _request(await reader.readexactly(n), fixed)
+            data = _request(await reader.readexactly(n), fixed, hosted=coverage.route is not None)
             modified = coverage.treatment.apply(data)
+            if "thinking_budget_tokens" in data:
+                coverage.requested[coverage.validated + 1] = data["thinking_budget_tokens"]
+            receipt = None
+            if coverage.route:
+                data = coverage.route.payload(data)
+                receipt = openrouter.Receipt(coverage.route)
+                coverage.receipts.append(receipt)
             started_at = time.perf_counter()
             async with intervals.post(http, url + "/chat/completions", data) as response:
                 response.raise_for_status()
@@ -273,6 +322,8 @@ async def _bridge(
                     coverage.missing,
                     start=started_at,
                     payloads=coverage.payloads,
+                    receipt=receipt,
+                    peaks=coverage.peaks,
                 ):
                     return error
                 coverage.validated += 1
@@ -550,7 +601,15 @@ def _summarize(
             for key in coverage.missing:
                 metrics[key] = None
     if coverage:
+        for ordinal, budget in coverage.requested.items():
+            metrics[f"requested_thinking_{ordinal}"] = budget
+        for key, peak in coverage.peaks.items():
+            metrics[f"max_reply_{key}"] = peak
+            if key in coverage.missing or sent is None or coverage.validated != len(sent):
+                metrics[f"max_reply_{key}_incomplete"] = 1
         metrics.update(coverage.treatment.metrics(answer, finish))
+        if coverage.route:
+            metrics.update(openrouter.accounting(coverage.receipts))
     # Hash ordered, fixed-width request body digests. No headers or credentials.
     request_hash = hashlib.sha256(b"".join(sent)).hexdigest() if sent else None
     return PiResult(
@@ -568,12 +627,16 @@ async def run_pi(
     reasoning: str,
     timeout: float,
     api_key: str | None = None,
+    route: openrouter.Route | None = None,
     sampling: dict | None = None,
     persist: bool = False,
     compact_at: int | None = None,
     forbidden: str | None = None,
     review: bool = False,
     python_tests: bool = False,
+    output_limit: int = 16384,
+    thinking_budget: int | None = None,
+    unified: bool = False,
 ) -> PiResult:
     from . import test_quality
 
@@ -582,7 +645,21 @@ async def run_pi(
         or set(sampling or {}) - _SAMPLING
     ):
         raise ValueError("invalid Pi profile")
-    cap = min(16384, context // 4)
+    from . import quality_budget
+
+    if unified:
+        quality_budget.check_context(context)
+        if timeout != quality_budget.TIMEOUT:
+            raise ValueError("Invalid quality deadline.")
+        if route or thinking_budget is not None:
+            raise ValueError("Invalid quality budget override.")
+        output_limit = quality_budget.OUTPUT
+    cap = min(output_limit, context // 4)
+    if not 0 < output_limit <= 32768 or (
+        thinking_budget is not None
+        and (route or reasoning == "off" or not 0 < thinking_budget < cap)
+    ):
+        raise ValueError("invalid Pi budget")
     fixed = {
         "model": model,
         "stream": True,
@@ -591,6 +668,10 @@ async def run_pi(
         "chat_template_kwargs": {"enable_thinking": reasoning != "off"},
         **(sampling or {}),
     }
+    if thinking_budget is not None:
+        fixed["thinking_budget_tokens"] = thinking_budget
+    if unified and reasoning != "off":
+        fixed["thinking_budget_tokens"] = quality_budget.THINKING
     if reasoning != "off":
         fixed["reasoning_effort"] = reasoning
     session = (
@@ -611,7 +692,7 @@ async def run_pi(
     sent: list[bytes] = []
 
     async def record(request: httpx.Request):
-        if len(sent) >= _MAX_REQUESTS:
+        if len(sent) >= (quality_budget.REQUESTS if unified else _MAX_REQUESTS):
             raise _RequestLimit
         sent.append(hashlib.sha256(request.content).digest())
 
@@ -629,7 +710,7 @@ async def run_pi(
             listener.bind(str(control / "socket"))
             listener.listen(2)
             listener.setblocking(False)
-            coverage = _Coverage(treatment=harness.Treatment(review=review))
+            coverage = _Coverage(route=route, treatment=harness.Treatment(review=review))
             bridge = asyncio.create_task(_bridge(listener, http, url, fixed, coverage, forbidden))
             try:
                 start = time.monotonic_ns()

@@ -16,7 +16,7 @@ uv run brrr run single-repair-full -p vllm-qwen4-dec
 uv run brrr run single-repair-variants -p vllm-qwen4-dec
 ```
 
-The first two runs reproduce the 7+4 workload. Default request timeout is 600 seconds. Default output ceiling is 8,192 tokens including reasoning. Each campaign starts with an unscored `double` warmup. A wrong warmup answer is recorded and the remaining diagnostics still run. Inspect failures even when troubleshooting low budgets. Exit 1 indicates an unsuccessful or unresolved case, a diagnostic configuration conflict, an unsupported sweep point or a detected service incident. The report survives these outcomes.
+The first two runs reproduce the 7+4 workload. Quality runs allow 1,200 seconds and 32,768 tokens including reasoning. Use `--original` for the previous 600 seconds and 8,192 tokens. Sweeps and context curves retain their own limits. Each campaign starts with an unscored `double` warmup. A wrong warmup answer is recorded and the remaining diagnostics still run. Inspect failures even when troubleshooting low budgets. Exit 1 indicates an unsuccessful or unresolved case, a diagnostic configuration conflict, an unsupported sweep point or a detected service incident. The report survives these outcomes.
 
 | Suite | Coverage |
 |---|---|

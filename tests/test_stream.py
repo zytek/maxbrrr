@@ -87,6 +87,42 @@ async def test_fragments_and_cumulative_usage(replay):
     assert m["e2e_tps"] == 1
 
 
+@pytest.mark.parametrize("alias", ["reasoning", "reasoning_content"])
+async def test_reasoning_details_count_once_per_delta(replay, alias):
+    part = {"type": "reasoning.text", "format": "unknown", "index": 0}
+    result = await replay(
+        (1, delta(reasoning_details=[part | {"text": ""}])),
+        (2, delta(reasoning_details=[part | {"text": "a"}, part | {"text": "b"}])),
+        (3, delta(reasoning_details=[part | {"text": "c"}], **{alias: "c"})),
+        (5, delta("stop", content="ok", usage={"completion_tokens": 3}) + DONE),
+    )
+    assert result.error is None and result.reasoning == "abc"
+    m = result.metrics
+    assert m["ttft_s"] == m["reasoning_s"] == m["phase_wait_s"] == 2
+    assert m["phase_reasoning_s"] == 1 and m["phase_other_s"] == 2
+    assert m["payload_events"] == m["payload_arrivals"] == 3
+    assert m["reasoning_tokens"] is None
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        {},
+        [None],
+        [{"type": "reasoning.encrypted", "data": "opaque"}],
+        [{"type": "reasoning.summary", "summary": "summary"}],
+        [{"type": "reasoning.text", "text": 1}],
+        [{"type": "reasoning.text", "text": "a", "index": True}],
+        [{"type": "reasoning.text", "text": "a", "format": []}],
+        [{"type": "reasoning.text", "text": "a", "extra": "data"}],
+        [{"type": "reasoning.text", "text": "conflict"}],
+    ],
+)
+async def test_invalid_reasoning_details_even_with_plain_reasoning(replay, details):
+    result = await replay((1, delta("stop", reasoning="a", reasoning_details=details) + DONE))
+    assert result.error == "malformed"
+
+
 async def test_parallel_tool_fragments(replay):
     def tool(index, name="", args="", **fields):
         return {"index": index, "function": {"name": name, "arguments": args}, **fields}

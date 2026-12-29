@@ -438,6 +438,22 @@ async def test_partial_usage_and_interrupted_leak():
             events.append({"choices": [{"delta": delta}]})
         assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"
 
+    first = {"type": "reasoning.text", "format": "unknown", "index": 0, "text": "se"}
+    last = first | {"index": 1, "text": "cret"}
+    for deltas in (
+        [{"reasoning_details": [first, last]}],
+        [{"reasoning_details": [first]}, {"reasoning_details": [last]}],
+        [{"reasoning": "se"}, {"reasoning_details": [last]}],
+    ):
+        events = [{"choices": [{"delta": delta}]} for delta in deltas]
+        assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"
+
+    duplicate = {"reasoning": "se", "reasoning_details": [first]}
+    events = [{"choices": [{"delta": duplicate, "finish_reason": "stop"}]}, "[DONE]"]
+    assert await pi._validate_response(chunks(events), req, "sese") is None
+    duplicate["reasoning_details"] = [{"type": "reasoning.encrypted", "data": "opaque"}]
+    assert await pi._validate_response(chunks(events), req, None) == "pi_malformed"
+
 
 def test_timeout_separates_unfinished_tests_from_completed_tool_time():
     out = (
@@ -478,3 +494,28 @@ def test_long_bash_commands_keep_a_test_flag_without_retaining_the_suffix():
         result = pi._summarize(sandbox.Result(1, data, b"", timed_out=True), 0, 3)
         assert result.metrics["timeout_open_tests_v1"] == expected
         event.pop("testCommandV1", None)
+
+
+def test_hosted_text_reasoning_echo_only():
+    part = {"type": "reasoning.text", "format": "unknown", "index": 0, "text": "prior step"}
+    assistant = {"role": "assistant", "content": "answer", "reasoning_details": [part]}
+
+    def raw(message):
+        return json.dumps({"model": "controlled", "stream": True, "messages": [message]}).encode()
+
+    assert pi._request(raw(assistant), {}, hosted=True) == {"messages": [assistant]}
+    with pytest.raises(ValueError):
+        pi._request(raw(assistant), {})
+    for changes in ({"role": "user"}, {"reasoning": "duplicate"}, {"reasoning_details": None}):
+        with pytest.raises(ValueError):
+            pi._request(raw(assistant | changes), {}, hosted=True)
+    for invalid in (
+        {"type": "reasoning.encrypted"},
+        {"url": "file:///x"},
+        {"text": {}},
+        {"format": []},
+        {"index": True},
+        {"index": -1},
+    ):
+        with pytest.raises(ValueError):
+            pi._request(raw(assistant | {"reasoning_details": [part | invalid]}), {}, hosted=True)

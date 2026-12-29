@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import math
 import tomllib
 from pathlib import Path
 
@@ -97,6 +98,7 @@ def launch_evidence(
     mode: str,
     *,
     suite: str | None = None,
+    unified: bool = False,
 ):
     """Require the same verified snapshot as config.attest, plus explicit launch facts."""
     file = tomllib.loads(path.read_text())
@@ -105,7 +107,17 @@ def launch_evidence(
         raise ValueError("runtime evidence changed")
     data = json.loads(raw)
     expected_budget = review.thinking_budget
-    if suite in ("agent-probe", "tool-decisions") and review.probe_thinking_budget is not None:
+    if unified:
+        # Keep the reviewed launch constant. Historical reasoning caps can depend on
+        # reply size even within one deployment, e.g. 6,144 on 8K standalone repairs.
+        prior = data.get("previous_thinking_budgets", {})
+        if not isinstance(prior, dict) or any(type(n) is not int or n <= 0 for n in prior.values()):
+            raise ValueError("incomplete launch evidence")
+        if suite in prior:
+            observed["previous_reasoning_limit"] = prior[suite]
+        elif suite in ("agent-probe", "tool-decisions"):
+            observed["previous_reasoning_limit"] = review.probe_thinking_budget
+    elif suite in ("agent-probe", "tool-decisions") and review.probe_thinking_budget is not None:
         expected_budget = review.probe_thinking_budget
     for k in config.CRITICAL:
         if observed.get("operator_" + k) is None:
@@ -146,6 +158,19 @@ def launch_evidence(
             "artifact_manifest",
         ):
             observed["recipe_" + key] = recipe[key]
+    if "dry_multiplier" in recipe or "baseline_dry_multiplier" in data:
+        dry = recipe.get("dry_multiplier")
+        baseline = data.get("baseline_dry_multiplier", dry)
+        if any(
+            type(n) not in (int, float) or not math.isfinite(n) or n < 0 for n in (dry, baseline)
+        ):
+            raise ValueError("incomplete launch evidence")
+        observed["recipe_dry_multiplier"] = dry
+        if dry != baseline:
+            reason = data.get("dry_change_reason")
+            if reason not in ("exact-copy-regression", "matched-control", "operator-experiment"):
+                raise ValueError("incomplete launch evidence")
+            observed.update(baseline_dry_multiplier=baseline, dry_change_reason=reason)
     observed["recipe_digest"] = digest(recipe)
     launch = data.get("launch_id")
     if not isinstance(launch, str) or not launch or config.safe_alias(launch) != launch:

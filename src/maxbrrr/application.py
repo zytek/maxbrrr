@@ -1,4 +1,4 @@
-"""Application v1. The only execution path for a submission is sandbox.run."""
+"""Application v2. The only execution path for a submission is sandbox.run."""
 
 import base64
 import hashlib
@@ -31,7 +31,7 @@ def ready() -> bool:
 
 def plan(case: str) -> Attempt:
     source = [f.read_text() for f in (Path(__file__), Path(app_cases.__file__), LOCK, DRIVER)]
-    return Attempt(case=case, fixture=digest(["application-v1", case, *source]))
+    return Attempt(case=case, fixture=digest([app_cases.GRADER, case, *source]))
 
 
 def stage(case: str, src: Path) -> str:
@@ -78,6 +78,58 @@ async def preflight() -> bool:
     )
 
 
+async def _observe(html: bytes, probes: dict[str, str]):
+    result = await render(html, probes)
+    if result.timed_out:
+        raise TimeoutError
+    if result.truncated or result.returncode:
+        raise ValueError("Browser failed")
+    row = json.loads(result.stdout)
+    checks = row["checks"]
+    if (
+        not isinstance(checks, dict)
+        or set(checks) != {*probes, "self_contained", "console_clean"}
+        or any(type(v) is not bool for v in checks.values())
+    ):
+        raise ValueError("Invalid browser checks")
+    images = {name: base64.b64decode(row[name], validate=True) for name in IMAGES}
+    if any(
+        not (img.startswith(b"\xff\xd8") and img.endswith(b"\xff\xd9")) or len(img) > 2**20
+        for img in images.values()
+    ):
+        raise ValueError("Invalid browser images")
+    return checks, images
+
+
+async def _evaluate(a: Attempt, html: bytes):
+    strict = await _observe(html, app_cases.probes(a.case))
+    original = strict[0]
+    complete = all(a.checks.values())
+    a.outcomes["strict_status"] = "pass" if complete and all(original.values()) else "fail"
+    changed = app_cases.REVIEW_CHECKS.get(a.case)
+    alternate = a.case in (app_cases.NETWORK, app_cases.WAREHOUSE)
+    if not changed or (alternate and (not complete or all(original.values()))):
+        return strict
+    if any(not passed and key not in changed for key, passed in original.items()) and alternate:
+        return strict
+    probes = app_cases.reviewed_probes(a.case)
+    revised = await _observe(html, probes)
+    # Never combine steps from two different interaction sequences. A failed
+    # alternate path leaves the original failure and its screenshots intact.
+    if alternate and not all(revised[0].values()):
+        return strict
+    if any(original[key] != value for key, value in revised[0].items() if key not in changed):
+        raise ValueError("Unstable browser evidence")
+    if alternate:
+        if (await _observe(html, probes))[0] != revised[0]:
+            raise ValueError("Unstable alternate interaction")
+        a.outcomes["interaction"] = "nodes-first" if a.case == app_cases.NETWORK else "empty-dash"
+    for key in changed:
+        if original[key] != revised[0][key]:
+            a.outcomes["strict_" + key] = "pass" if original[key] else "fail"
+    return revised
+
+
 async def grade(a: Attempt, src: Path, workspace: Path, folder: Path):
     start = perf_counter()
     a.status, a.error = "fail", "edit_scope"
@@ -96,29 +148,16 @@ async def grade(a: Attempt, src: Path, workspace: Path, folder: Path):
     a.checks["edit_scope"] = True
     (folder / "application.txt").write_bytes(html)
     a.outcomes["source_hash"] = hashlib.sha256(html).hexdigest()
-    probes = app_cases.probes(a.case)
-    result = await render(html, probes)
-    a.metrics["validation_s"] = perf_counter() - start
-    a.status, a.error = "error", "grader_timeout" if result.timed_out else "grader_error"
-    if result.timed_out or result.truncated or result.returncode:
-        return
+    a.status, a.error = "error", "grader_error"
     try:
-        row = json.loads(result.stdout)
-        checks = row["checks"]
-        if (
-            not isinstance(checks, dict)
-            or set(checks) != {*probes, "self_contained", "console_clean"}
-            or any(type(v) is not bool for v in checks.values())
-        ):
-            return
-        images = {name: base64.b64decode(row[name], validate=True) for name in IMAGES}
-        if any(
-            not (img.startswith(b"\xff\xd8") and img.endswith(b"\xff\xd9")) or len(img) > 2**20
-            for img in images.values()
-        ):
-            return
+        checks, images = await _evaluate(a, html)
+    except TimeoutError:
+        a.error = "grader_timeout"
+        return
     except (ValueError, KeyError, TypeError, RecursionError):
         return
+    finally:
+        a.metrics["validation_s"] = perf_counter() - start
     for name, image in images.items():
         (folder / (name + ".jpg")).write_bytes(image)
         a.outcomes[name + "_hash"] = hashlib.sha256(image).hexdigest()
@@ -141,6 +180,8 @@ async def single(root, r, http, p, timeout, save, kwargs):
             "max_tokens": a.cap,
             "messages": [{"role": "user", "content": prompt}],
         }
+        if "thinking_budget_tokens" in r.settings:
+            body["thinking_budget_tokens"] = r.settings["thinking_budget_tokens"]
         start = perf_counter()
         response = await workloads.request(http, p, a, body, timeout)
         try:

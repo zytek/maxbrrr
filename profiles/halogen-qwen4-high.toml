@@ -1,0 +1,13 @@
+engine = "generic"
+model = "halogen-qwen4-35b-a3b"
+build = "halogen-0.24.2"
+weights = "7f2bb081a66371ef5704935ff3b52880bd935895"
+url = "http://127.0.0.1:8731/v1"
+review = "qwen4-halogen-0242"
+quantization = "ht4"
+context = 262144
+speculation = "mtp"
+cache = "on"
+reasoning = "high"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

@@ -8,15 +8,32 @@ from time import perf_counter
 
 import httpx
 
-from . import intervals, tasks, workloads
+from . import intervals, quality_budget, single, tasks, workloads
 from .config import Profile
 from .domain import Attempt, Run, digest
 
 SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "foreground")
+WIDTHS = (1, 2, 3, 4, 8)
+
+# These suites have independent cases. Their normal fixture order is preserved.
+FLEXIBLE = ("full", "expansion", "application", "application-single")
+QUALITY_WIDTHS = {**{suite: (1, 2, 3, 4) for suite in FLEXIBLE}, "repository-hard": (1, 2)}
+SCORED = {suite + "-v1": suite for suite in QUALITY_WIDTHS} | {
+    "mixed-agent-v1": "full",
+    "application-single-v1": "application",
+}
+
+
+def is_queue(run: Run) -> bool:
+    suite = run.protocol.removesuffix("-v1")
+    width = run.settings.get("concurrency")
+    return run.protocol.endswith("-v1") and (
+        suite in SUITES or (width != 1 and width in QUALITY_WIDTHS.get(suite, ()))
+    )
 
 
 def plan(root: Path, suite: str, width: int):
-    if width not in (1, 2, 4, 8):
+    if width not in WIDTHS:
         raise ValueError("invalid width")
     if suite == "mixed-agent":
         # Identical submitted work at every width, interleaved by language and kind.
@@ -108,7 +125,7 @@ async def run(
     save: Callable,
     width: int,
 ):
-    agent = r.protocol in ("parallel-agent-v1", "mixed-agent-v1")
+    graded = r.protocol == "parallel-agent-v1" or r.protocol in SCORED
     spans: dict[str, list[intervals.Span]] = {}
 
     async def direct(a):
@@ -121,7 +138,7 @@ async def run(
         workloads.score_speed(a, result)
         save()
 
-    if not agent:
+    if not graded:
         r.warmup = Attempt(case="warmup", cap=32, cache="fresh")
         await direct(r.warmup)
         if r.warmup.status != "pass":
@@ -130,7 +147,12 @@ async def run(
     async def job(a):
         try:
             with intervals.observe(spans.setdefault(a.key, [])):
-                if agent:
+                if r.protocol == "application-single-v1":
+                    # Give the existing single-reply grader one case. A shallow view
+                    # shares the attempt and conflicts. The checkpoint still owns the full run.
+                    view = r.model_copy(update={"attempts": [a]})
+                    await single.run(root, view, http, p, timeout, save)
+                elif graded:
                     await tasks.agent(root, r, p, timeout, save, only=a)
                 else:
                     await direct(a)
@@ -180,9 +202,38 @@ async def run(
         save()
 
 
+def _scored_queue(r: Run) -> bool:
+    # Failed answers and exhausted budgets consume real queue time. Missing execution
+    # or a broken grader cannot establish a valid throughput measurement.
+    expected = tasks.SUITES[SCORED[r.protocol]]
+    return (
+        len(r.attempts) == len(expected)
+        and {a.case for a in r.attempts} == set(expected)
+        and all(
+            a.status in ("pass", "fail")
+            and a.error != "session_leak"
+            and a.metrics.get("requests")
+            and not {"over_cap", "unconfirmed_load"}.intersection(a.flags)
+            for a in r.attempts
+        )
+    )
+
+
 def valid_queue(r: Run):
     from .history import incidents
 
+    if r.protocol in SCORED and r.settings.get("quality_budget") == quality_budget.VERSION:
+        return bool(
+            is_queue(r)
+            and r.ended
+            and r.duration_s
+            and not r.interrupted
+            and not r.conflicts
+            and not incidents(r)
+            and r.settings.get("purpose") != "validation"
+            and r.evidence.get("client_peak") == r.settings["concurrency"]
+            and _scored_queue(r)
+        )
     return bool(
         r.attempts
         and r.duration_s
@@ -210,6 +261,9 @@ def valid_queue(r: Run):
 
 def foreground_change(x: Run, y: Run):
     from .history import pair_issues
+
+    if "openrouter" in (x.engine, y.engine):
+        return "Hosted reference. Foreground timing is descriptive only."
 
     def events(r):
         return {
@@ -264,6 +318,10 @@ def summary(r: Run):
         out.append("Exploratory only. Validation run or unverified cache state.")
     if not valid:
         out.append("Incomplete, conflicting or unsuccessful workload. Exclude from rankings.")
+    elif r.protocol in SCORED:
+        out.append(
+            f"{passed}/{len(r.attempts)} passed. Throughput includes time spent on failures."
+        )
     if r.protocol == "foreground-v1":
         for case in ("short", "tool"):
             values = [
@@ -278,7 +336,9 @@ def summary(r: Run):
                     f"{case} median time to useful event {median(values):.3f} s (n={len(values)})."
                 )
     elif r.duration_s:
-        if r.protocol in ("parallel-agent-v1", "mixed-agent-v1"):
+        if (r.protocol == "parallel-agent-v1" or r.protocol in SCORED) and (
+            valid or not r.settings.get("quality_budget")
+        ):
             out.append(
                 f"{passed * 3600 / r.duration_s:.2f} validated tasks/hour including failed attempts."
             )

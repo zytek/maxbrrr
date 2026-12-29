@@ -305,7 +305,7 @@ async def agent(
         workspace = folder / "workspace"
         task = folder if repo else tasks[a.case]
         private = task.parent.name == "captures"
-        if private and not _private_endpoint(p.url):
+        if private and (p.openrouter or not _private_endpoint(p.url)):
             a.status, a.error = "error", "private_endpoint_denied"
             continue
         src = task / "workspace"
@@ -347,7 +347,10 @@ async def agent(
             a.status = "error"
             a.error = "missing_toolchain"
             continue
-        a.cap = min(16384, ctx // 4)
+        a.cap = int(str(r.settings.get("pi_output_limit", min(16384, ctx // 4))))
+        budget = (
+            r.settings.get("thinking_budget_tokens") if "quality_budget" not in r.settings else None
+        )
         a.cache = "fresh"
         prompt = f"Trial {marker(a.key)}.\n" + prompt
         (folder / "prompt.txt").write_text(prompt)
@@ -358,11 +361,15 @@ async def agent(
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            unified="quality_budget" in r.settings,
             review=meta.get("kind") in ("review", "clean"),
             timeout=timeout,
-            api_key=os.getenv("MAXBRRR_API_KEY"),
+            api_key=p.api_key(),
+            route=p.openrouter,
             sampling=dict(p.sampling),
             python_tests=python_tests,
+            output_limit=a.cap,
+            thinking_budget=budget if type(budget) is int else None,
         )
         a.metrics.update(result.metrics)
         n, t = a.metrics.get("output_tokens"), a.metrics.get("elapsed_s")

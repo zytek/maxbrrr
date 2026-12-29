@@ -5,8 +5,8 @@ and evidence options. Replay the resulting ID on the other deployment. The
 private recipe reproduces the per-case trial markers and values. Compare
 request hashes when the engine, model ID and sampling also match.
 
-Each row starts an independent Chat Completions request with a 2,048-token
-output allowance. The diagnostic freezes Pi 1.11.0's four tool definitions
+Each row starts an independent Chat Completions request with a 32,768-token
+output allowance (2,048 with `--original`). The diagnostic freezes Pi 1.11.0's four tool definitions
 and order from a loopback mock. Prior actions and replies are synthetic and
 identical across paired runs. An earlier miss never changes the next row.
 

@@ -86,6 +86,7 @@ def test_controlled_pi(tmp_path, correct, monkeypatch):
                 f"http://127.0.0.1:{server.server_port}/v1",
                 "--model",
                 "fake",
+                "--original",
                 "--timeout",
                 "20",
             ]

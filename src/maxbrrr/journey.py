@@ -1,7 +1,6 @@
 """One evolving repository, four fixed user turns, private cumulative grading."""
 
 import json
-import os
 import shutil
 import stat
 from collections.abc import Callable
@@ -174,7 +173,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             save()
             continue
         a.status = "running"
-        a.cap = min(16384, ctx // 4)
+        a.cap = int(str(r.settings.get("pi_output_limit", min(16384, ctx // 4))))
         save()
         start = perf_counter()
         private = parent / a.key
@@ -189,8 +188,10 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            unified="quality_budget" in r.settings,
             timeout=timeout,
-            api_key=os.getenv("MAXBRRR_API_KEY"),
+            api_key=p.api_key(),
+            route=p.openrouter,
             sampling=dict(p.sampling),
             persist=True,
         )

@@ -2,9 +2,15 @@
 
 ## Repository boundary
 
-`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) starts empty and stores reviewed measurements, reports and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
+`maxbrrr` contains the evaluator, fixtures, profiles and methods. [maxbrrr-results](https://github.com/zytek/maxbrrr-results) stores reviewed measurements, reports, catalog snapshots, tested recipes, insights and deliberate baseline references. The CLI keeps one [data root](operations.md#using-a-separate-data-checkout) per invocation. Both repositories exclude local workspaces, credentials, replay inputs, private galleries and traces.
 
 Use fresh runs for this series. The repository tasks verify the 90 original files in the pinned Git snapshot before adapting package names for the sandbox. Fixture fingerprints include the grader source and, for hard tasks, the lock. Keep historical IDs and grades out of the new baseline set.
+
+## Evidence and hosted references
+
+Keep version 1 Run and Attempt records immutable. The [archive contract](https://github.com/zytek/maxbrrr-results/blob/main/docs/archive.md) separates sourced claims about models, engines and endpoints from operator descriptions of tested recipes and analyses with digest-bound citations. Insights can be superseded. Only deliberate baseline selection changes the reference. An offline reader can join these records without access to the private replay data.
+
+[OpenRouter](openrouter.md) adds a hosted reference for public tasks. The openrouter-v1 adapter preserves fixture identity and hashes the actual transmitted body. Native Pi timing and isolation remain unchanged. Provider claims, reported usage and measured outcomes have distinct fields. Keep hosted observations separate from controlled local timings.
 
 ## Scope supplied by the user
 
@@ -148,6 +154,10 @@ The [paired controller](paired.md) stages separate jobs for distinct private LAN
 
 The application suite separates building a working page from navigating a repository. Each of six product briefs has a one-shot protocol and a Pi protocol. A single isolated browser grader checks both. The workload fingerprint covers the task module, grader, CDP driver and browser package lock. The protocol and output budgets are separate replay inputs. Require every observed contract and a successful browser run for a pass. Keep unresolved grading failures distinct from verified behavior failures. The tests include one deliberately broken implementation per task. They establish sensitivity to selected defects, not broad model discrimination.
 
+[Offline application review](application-tasks.md#offline-review-of-application-v1) preserves the v1 run and checks counter formatting and SVG layering using the saved page in the original sandbox. The v3 review also tests two interpretations of empty routes and graph input order. Each derived report names its review version and implementation digest. Unstable reproductions remain unresolved. Review timings stay separate from inference and original grading.
+
+The live application-v2 grader records strict and revised results in one attempt. Repeated renders run inside the same disposable sandbox boundary and contribute to validation time. An optional local one-shot thinking cap is a separate request field, recorded in settings and the replay contract. Changing either the reasoning allowance or the total completion limit starts a new input series.
+
 The [matrix](matrix.md) compares explicitly selected runs. It checks compatibility across every pair before showing a frontier. The objectives are strict completions and campaign time, with an additional peak memory frontier when observations allow it. Leave estimates out of the memory frontier. The [deployment assessment](deployment.md) binds optional operator evidence to a launch, run interval and result digest. Keep evaluator resources separate from service and serving-host observations. A low cost per success can coexist with pressure or incomplete deployment evidence.
 
 ### Client phases v1
@@ -157,3 +167,23 @@ A completed direct stream records durations from request dispatch to first paylo
 Tool execution uses the union of completed tool intervals. The existing tool duration sum remains available. Recovery measures time from the first recognized failing test's completion to Pi settlement. It can include another test, a model request or both. It does not imply the defect was fixed. Validation runs separately. Do not add overlapping phases, or use these durations to infer tokens per second. The phase version is independent of the existing timing protocol. Older records keep their original boundaries and have no inferred phase data.
 
 The [private gallery](operations.md#review-a-run-privately) reads fixed artifact names. It never loads an application in the reviewing browser. Candidate text is escaped, images are embedded as JPEG and the page disallows scripts and network access. The gallery is a review aid and cannot change a score or adjudication.
+
+## Quality budgets and concurrency
+
+The [staged plan](staged-benchmarks.md) uses `staged-v3` with `quality-v1` across direct and Pi workloads. Historical runs retain their own contracts. Applications use the versioned application-v2 grader. Width, deadline, request count and reply and thinking budgets are part of the frozen replay contract. The queue measures HTTP overlap and elapsed time through grading. Concurrent changes to serving configuration remain outside the evaluator.
+
+The optional [staged-v4 schedule](staged-benchmarks.md#choose-a-scheduling-strategy) assigns widths before dispatch. It keeps case order, fixtures and deadlines fixed. A bounded worker runs one isolated case through grading before drawing another. Independent full, expansion and application cases use this queue. Session turns, dependent journeys and shared-prefix probes keep their original sequence. Keep the width and shared-runner setting in every timing comparison. A loaded pass rate describes reliability under that load. One serial seed alone cannot establish equal reliability across widths.
+
+For each completed attempt, record the old limits and compare direct request time or Pi process wall time before grading. Count forwarded Pi calls, including compactions. Take maxima from the final valid usage of each streamed response. Summing a conversation would overstate per-reply usage. An incomplete maximum can establish an overrun. It cannot establish compliance. The diagnostic flags never change a grade or imply that an earlier cutoff would have reproduced the observed trajectory.
+
+Under `--original`, Pi application output experiments record the effective per-reply limit in pi_output_limit and on each attempt. The optional local thinking_budget_tokens and the effective output cap are part of the frozen contract. The 32K setting applies only to the application suite. Keep the existing Pi timing and request ceiling. See [application tasks](application-tasks.md#pi-application-reply-allowance).
+
+## Research amendments
+
+The archive keeps original catalog claims separate from dated findings. A finding cites one or more exact catalog revisions and canonical run digests. Corrections supersede an earlier entry on the same cards. A local Git commit can anchor historical evidence outside active results. Hosted parent references use the frozen input digest. Neither reference mechanism makes the old run eligible for selection. Use `archive check --verify-archived` to resolve the actual blobs, including the hosted parents.
+
+### Reply validation and reasoning events
+
+New unified runs record `reply_validation=usage-v2`. A reported total above the reply ceiling invalidates the response. A reasoning count above its request records the peak excess and a configuration conflict while preserving the answer and grade. Some engines include forced-close control tokens. Inspect independent evidence before comparing budgets. Missing counters cannot establish enforcement. Record requested Pi thinking allowances by request ordinal so an attested compaction request can be checked against its smaller cap. Retain all earlier histories as recorded.
+
+Hosted runs record `reasoning_stream=text-details-v2`. Validated reasoning text details contribute to payload timing and session leak detection. Duplicate representations in one event count once and inconsistent or unsupported encodings fail validation. Do not mix those timing records with older hosted measurements.

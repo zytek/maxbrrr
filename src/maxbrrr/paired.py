@@ -11,7 +11,7 @@ from threading import Event
 import typer
 from typer.core import TyperGroup
 
-from . import history, parallel, repeats, replay, runner, single, tasks
+from . import history, parallel, quality_budget, repeats, replay, runner, single, tasks
 from .domain import Run, identifier, safe_alias
 
 _ERRORS = (
@@ -49,7 +49,9 @@ def replay_options(root: Path, source: str):
     return options
 
 
-def fresh_options(suite: str, seed: int | None, timeout: float | None, smoke: bool):
+def fresh_options(
+    suite: str, seed: int | None, timeout: float | None, smoke: bool, original: bool = False
+):
     if suite == "single-repair":
         suite = "single-repair-quick"
     if suite == "context-curve" or suite == "task":
@@ -60,13 +62,17 @@ def fresh_options(suite: str, seed: int | None, timeout: float | None, smoke: bo
     if seed is not None and not sampled:
         raise replay.ReplayError("Use --seed only for sampled workloads.")
     coding = suite in (*tasks.SUITES, *single.SUITES, *parallel.SUITES, "journey")
+    unified = not original and suite not in quality_budget.DIAGNOSTICS
+    if unified and timeout not in (None, quality_budget.TIMEOUT):
+        raise replay.ReplayError("Use --original for custom timeouts.")
     return {
         "suite": suite,
+        "unified": unified,
         "seed": seed,
         "unseeded": sampled and seed is None,
         "pair_entropy": secrets.token_hex(32),
         "smoke": smoke,
-        "timeout": timeout or (600.0 if coding else 90.0),
+        "timeout": quality_budget.TIMEOUT if unified else timeout or (600.0 if coding else 90.0),
     }
 
 
@@ -103,6 +109,8 @@ def plan(root: Path, destinations, options):
         )
     ):
         raise replay.ReplayError("Source or replay changed during preparation.")
+    if a.timeout != b.timeout:
+        raise replay.ReplayError("Paired jobs require matching task deadlines.")
     if a.concurrency > 2:
         raise replay.ReplayError("Two targets share at most four qualified guest workers.")
     return plans
@@ -203,6 +211,8 @@ def command(
     inputs: str | None = None,
     seed: int | None = typer.Option(None, min=0, max=repeats.MAX_SEED),
     timeout: float | None = typer.Option(None, min=0.01, max=7200),
+    original: bool = False,
+    concurrency: int | None = None,
     smoke: bool = False,
     left_evidence: Path | None = None,
     right_evidence: Path | None = None,
@@ -212,14 +222,26 @@ def command(
 ):
     """Run a fresh --suite or replay --inputs RUN concurrently on two LAN hosts via Lima."""
     try:
+        if concurrency is not None and (
+            inputs
+            or suite not in (*parallel.QUALITY_WIDTHS, *parallel.SUITES)
+            or concurrency not in (1, 2)
+        ):
+            raise replay.ReplayError(
+                "Use C1 or C2 for fresh quality queues or load tests. Replays inherit the saved width."
+            )
         if inputs:
-            if suite is not None or timeout is not None or seed is not None or smoke:
+            if suite is not None or timeout is not None or seed is not None or smoke or original:
                 raise replay.ReplayError(
                     "--inputs inherits suite, seed, timeout and validation mode."
                 )
             options = replay_options(ctx.obj, inputs)
         elif suite:
-            options = fresh_options(suite, seed, timeout, smoke)
+            options = fresh_options(suite, seed, timeout, smoke, original)
+            if concurrency == 2:
+                if original and suite in parallel.QUALITY_WIDTHS:
+                    raise replay.ReplayError("Concurrent quality runs require unified limits.")
+                options.update(concurrency=2)
         else:
             raise replay.ReplayError("Choose --suite or --inputs RUN.")
         pair = "paired-" + identifier()

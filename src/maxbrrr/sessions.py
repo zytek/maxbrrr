@@ -1,6 +1,5 @@
 """Interleave real Pi sessions, including an unrelated turn before resumption."""
 
-import os
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -68,7 +67,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             a.status = "error"
             a.error = "unknown_context" if type(ctx) is not int else "missing_prerequisite"
             continue
-        a.cap = min(16384, ctx // 4)
+        a.cap = int(str(r.settings.get("pi_output_limit", min(16384, ctx // 4))))
         work = parent / s
         padding = r.settings.get("padding_k")
         prompt = prompt_for(a.case, padding if type(padding) is int else 0)
@@ -84,8 +83,10 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             model=p.model,
             context=ctx,
             reasoning=p.reasoning,
+            unified="quality_budget" in r.settings,
             timeout=timeout,
-            api_key=os.getenv("MAXBRRR_API_KEY"),
+            api_key=p.api_key(),
+            route=p.openrouter,
             sampling=dict(p.sampling),
             persist=True,
             compact_at=threshold if type(threshold) is int else None,

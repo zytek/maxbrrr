@@ -20,6 +20,7 @@ This route uses direct HTTP to a literal RFC 1918 IPv4 address. It carries promp
 ```sh
 brrr runner doctor --width 1
 brrr runner doctor --width 2
+brrr runner doctor --width 3
 brrr runner doctor --width 4
 brrr research check -p flash-low
 brrr inspect --runner lima --target spark -p flash-low
@@ -59,7 +60,7 @@ Use a new server inventory whenever the host changes. The Mac records controller
 Use the same cache and launch recipe for the two initial trials. Keep the stock harness. Include the same server snapshot and updated evidence on each invocation.
 
 ```sh
-brrr run screen -p flash-low --runner lima --target spark --seed 101 --timeout 300 \
+brrr run screen -p flash-low --runner lima --target spark --seed 101 \
   --evidence .local/launch/evidence.toml --server-spec .local/spark-hardware.json
 brrr replay RUN_A -p flash-low --dry-run
 brrr replay RUN_A -p flash-low --runner lima --target spark \
@@ -154,7 +155,8 @@ Schema requests the review response shape. Both keep the original parser,
 tool definitions and strict checks. Require validated treatment exposure and
 inspect false positives, missed defects and argument accuracy separately.
 
-For `tool-decisions` and `agent-probe`, reviews may pin a distinct
+Use the same reviewed launch across all [quality suites](staged-benchmarks.md#shared-quality-allowance).
+In `--original` mode, `tool-decisions` and `agent-probe` may use a distinct
 `probe_thinking_budget` for their 2,048-token responses. The two Infernix
-reviews use 1,536 here. A full coding launch still uses the main allowance.
-Verify both against the engine journal at the corresponding request caps.
+reviews use 1,536 here. The unscored preflight retains its short requests.
+Verify the actual thinking allowance against the engine journal.

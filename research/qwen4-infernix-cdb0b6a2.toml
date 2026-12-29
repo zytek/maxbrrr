@@ -1,0 +1,18 @@
+version = 1
+model = "qwen4"
+engine = "infernix"
+build = "cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c"
+weights = "a3907a25a16b38ba82c20ee1e9513c54e7789285"
+template_sha256 = "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+sources = [
+  "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/README.md",
+  "https://huggingface.co/eugene-kamenev/Qwen4-35B-A3B-NVFP4-FastQ-RHT16-Infernix/tree/a3907a25a16b38ba82c20ee1e9513c54e7789285",
+  "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/recipes/qwen4-35b-a3b-262k-4lane-524k-pool.toml",
+  "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/src/models/qwen3_5/frontend/chat_template.cpp",
+  "https://github.com/eugene-kamenev/Infernix-dgx-spark-gb10/blob/cdb0b6a2be4c2d8b653a0e0d56c3074d4749a91c/src/serve/translate.cpp"
+]
+behavior = "FastQ-RHT16 four-lane mixed preset, DFlash2 IncoAI, INT8 KV. Override the shared pool from 524288 to 1048576 tokens with --kv-capacity. Use the embedded template. Low, high and xhigh have distinct system instructions. Unsupported medium maps to high. For the planned caps the server reserves one quarter for the answer."
+limitations = "Verify actual model, draft, cache and template at launch. DRY, content guard, tool recovery and approximate kernels are preset effects. Recheck the effective thinking allowance if the remaining context constrains output."
+modes = {off="off",low="low",medium="high",high="high",xhigh="xhigh"}
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}
+probe_thinking_budget = 1536

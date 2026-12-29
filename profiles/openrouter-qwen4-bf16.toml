@@ -1,0 +1,12 @@
+# Hosted reference only. Recheck the public catalog with inspect before each series.
+engine = "openrouter"
+url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen4-35b-a3b"
+reasoning = "high"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,presence_penalty=0.0}
+
+[openrouter]
+canonical = "qwen/qwen4-35b-a3b-20261203"
+tag = "featherless/bf16"
+provider = "Featherless"
+quantization = "bf16"

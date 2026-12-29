@@ -2,6 +2,8 @@
 
 Use `paired` to send two deployments the same workload concurrently. The Mac stages two isolated job directories in one provisioned Lima guest. Separate systemd units handle execution, checkpoints, results and private artifacts. Keep the two engines under operator control. Coordinate the hosts with their users before running.
 
+See the [Qwen4 test plan](qwen4-paired-plan.md) for the reviewed Infernix and Halogen profiles, effort order and readiness checks.
+
 ## Configure the targets
 
 Follow [the guest setup](guest.md) and [the LAN and launch workflow](benchmark-workflow.md). Each target must use a distinct private LAN IPv4 address. This is direct, unauthenticated HTTP on a trusted network. Use the actual interface, port and advertised model names in the Mac's private `.local/targets.toml`. These values illustrate the file format.
@@ -18,7 +20,7 @@ port = 8731
 models = ["halogen-qwen4-35b-a3b"]
 ```
 
-Choose the appropriate profiles for the running engines. A profile may use a loopback placeholder with the matching port. Both targets may select the same profile when ports and model aliases agree. For a local validation profile, for example `profiles/strix-low.toml`, set the actual context and sampling policy.
+Choose the appropriate profiles for the running engines. A profile may use a loopback placeholder with the matching port. Both targets may select the same profile when ports and model aliases agree. The reviewed Halogen and Infernix profiles use loopback placeholders. For an additional local validation profile set the actual context and sampling policy, for example in `profiles/strix-low.toml`.
 
 ```toml
 engine = "generic"
@@ -37,10 +39,12 @@ A profile declaration alone cannot verify the server's behavior. Check both depl
 Use the project environment on the Mac. Start with an offline local check. Remove `--dry-run` to run a validation pair on the already running engines.
 
 ```sh
-uv run --frozen brrr paired --suite repository-hard --seed 907 --timeout 600 \
+uv run --frozen brrr paired --suite repository-hard --seed 907 --concurrency 2 \
   --left-target spark --left-profile infernix-qwen4-low \
-  --right-target strix --right-profile strix-low --smoke --dry-run
+  --right-target strix --right-profile halogen-qwen4-low --smoke --dry-run
 ```
+
+The width is per endpoint. Use C1 or C2 for fresh full, expansion, application, application-single, repository-hard and load queues. A pair at C2 reserves all four guest workers. Qualify widths 2 and 4 for that pair. Use one host at a time for C3 and C4.
 
 Each fresh pair generates a shared private input recipe, with separate run IDs. For sampled suites `--seed` requests the same seed on both deployments. Omitting it removes both profile seeds. Seed support and determinism are unverified. For greedy speed measurements omit the seed. For individual tasks and tokenizer-dependent context curves use a previous run as the input source.
 
@@ -63,7 +67,7 @@ To reuse either collected run's exact recipe on two new deployments, replace `--
 
 ## Read and recover results
 
-The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
+The controller prints pair, job and run IDs. It stores a private job list and, when both inputs verify, a comparison under `.local/pairs/PAIR_ID/`. Use `brrr compare LEFT_RUN_ID RIGHT_RUN_ID` for the standard comparison. A task failure still produces a comparison. For quality-v1 graded queues, count each verified success and divide by the entire queue time including failures. A 1 exit code can represent a complete measurement with a missed task. Collect the result and check coverage before advancing. An interrupted or unresolved queue, a missing worker overlap or a service incident cannot establish throughput. Exit codes are 0 for successful jobs, 1 for workload failures and 2 for setup, collection or comparison problems.
 
 If one job loses connectivity the other can finish. No failed job is automatically resubmitted. Interrupting the controller can leave both guest units running. Use the [recovery commands](benchmark-workflow.md#recover-a-disconnected-job) for each job ID. Check `brrr runner status --id JOB_ID` before retrying. Collect any finalized results independently.
 

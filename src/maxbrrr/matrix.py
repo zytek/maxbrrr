@@ -12,7 +12,6 @@ from markdown_it import MarkdownIt
 from . import coding, deployment, efficiency, history, paired, parallel
 from .domain import Run, safe_alias
 
-_QUEUES = {f"{suite}-v1" for suite in parallel.SUITES}
 _NO_PREFLIGHT = {"parallel-speed-v1", "foreground-v1", "stability-v1", "agent-probe-v1"}
 
 
@@ -115,7 +114,7 @@ class Row:
             issues.append("deployment incident")
         if deployment.contradictions(self.deployment["issues"]):
             issues.append("contradictory deployment evidence")
-        if r.protocol in _QUEUES and not self.deployment.get("verified_concurrency"):
+        if parallel.is_queue(r) and not self.deployment.get("verified_concurrency"):
             issues.append("unverified client overlap")
         if not self.complete or not r.attempts or (r.warmup and r.warmup.status != "pass"):
             issues.append("incomplete or unresolved")
@@ -187,7 +186,7 @@ def _mismatch(x: Run, y: Run):
             yield "unconfirmed shared run"
     if (
         x.protocol == y.protocol
-        and x.protocol in _QUEUES
+        and (parallel.is_queue(x) or parallel.is_queue(y))
         and any("concurrency" not in r.settings for r in (x, y))
     ):
         yield "missing queue width"
@@ -324,6 +323,8 @@ def _report(rows: list[Row]):
         "Run | Target | Engine | Model | Quantization | Backend | Profile | Effort | Protocol | Runner",
         map(_configuration, rows),
     )
+    for row in rows:
+        yield from history.recipe_changes(row.run, f" · #{row.index}")
     yield from _tradeoffs(rows)
     yield ""
     yield "## Correctness and cost"

@@ -9,7 +9,7 @@ from time import perf_counter
 
 import httpx
 
-from . import intervals, phases
+from . import intervals, openrouter, phases
 
 _FINISH = {"stop", "length", "tool_calls", "function_call", "content_filter", "abort", "error"}
 
@@ -82,6 +82,36 @@ def _fragment(value: object) -> str:
     return value
 
 
+def _reasoning(delta: dict) -> str:
+    """Coalesce matching representations of one reasoning delta in wire order."""
+    plain = _fragment(delta.get("reasoning"))
+    alternate = _fragment(delta.get("reasoning_content"))
+    if plain and alternate and plain != alternate:
+        raise ValueError
+    text = plain or alternate
+    details = delta.get("reasoning_details")
+    if details is None:
+        return text
+    if not isinstance(details, list):
+        raise TypeError
+    fragments = []
+    for part in details:
+        if (
+            _object(part).get("type") != "reasoning.text"
+            or set(part) - {"type", "text", "format", "index"}
+            or not isinstance(part.get("text"), str)
+            or not isinstance(part.get("format", ""), str)
+            or type(part.get("index", 0)) is not int
+            or part.get("index", 0) < 0
+        ):
+            raise ValueError
+        fragments.append(part["text"])
+    detailed = "".join(fragments)
+    if text and detailed and text != detailed:
+        raise ValueError
+    return text or detailed
+
+
 def _counter(value: object) -> int | None:
     if value is None:
         return None
@@ -146,7 +176,9 @@ def _actionable(call: dict) -> bool:
 
 
 class _Stream:
-    def __init__(self) -> None:
+    def __init__(self, receipt: openrouter.Receipt | None = None) -> None:
+        self.receipt = receipt
+        self.usage_trailer = False
         self.result = Response()
         self.phase = phases.Payload()
         self.times: list[float] = []
@@ -161,7 +193,7 @@ class _Stream:
 
     def delta(self, delta: dict, arrival: float) -> bool:
         content = _fragment(delta.get("content"))
-        reasoning = _fragment(delta.get("reasoning")) or _fragment(delta.get("reasoning_content"))
+        reasoning = _reasoning(delta)
         if content:
             self.result.metrics.setdefault("visible_s", arrival)
             self.result.text += content
@@ -255,7 +287,10 @@ class _Stream:
     def event(self, event: dict, arrival: float, model: str | None) -> None:
         if event.get("error") is not None:
             raise _Failure("server_error")
-        if model and event.get("model") not in (None, model):
+        if self.receipt and model:
+            if error := self.receipt.observe(event, model):
+                raise _Failure(error)
+        elif model and event.get("model") not in (None, model):
             raise _Failure("model_mismatch")
         choices = event.get("choices", [])
         if not isinstance(choices, list) or len(choices) > 1:
@@ -263,9 +298,27 @@ class _Stream:
         payload = False
         if choices:
             choice = _object(choices[0])
-            if choice.get("index", 0) != 0 or self.result.finish is not None:
+            if choice.get("index", 0) != 0:
                 raise ValueError
             finish = _fragment(choice.get("finish_reason"))
+            if self.result.finish is not None:
+                # OpenRouter can repeat the finish on its final accounting chunk.
+                # It must carry no generated data and must not extend payload time.
+                delta = _optional_object(choice.get("delta"))
+                if (
+                    not self.receipt
+                    or self.usage_trailer
+                    or finish != self.result.finish
+                    or not isinstance(event.get("usage"), dict)
+                    or not event["usage"]
+                    or set(delta) - {"role", "content"}
+                    or delta.get("role") not in (None, "assistant")
+                    or delta.get("content") not in (None, "")
+                ):
+                    raise ValueError
+                self.usage_trailer = True
+                self.usage(event, False)
+                return
             if choice.get("delta") is None and not finish:
                 raise ValueError
             payload = self.delta(_optional_object(choice.get("delta")), arrival)
@@ -337,7 +390,12 @@ class _Stream:
 
 
 async def stream(
-    client: httpx.AsyncClient, url: str, payload: dict, *, cancel_after_payload: bool = False
+    client: httpx.AsyncClient,
+    url: str,
+    payload: dict,
+    *,
+    cancel_after_payload: bool = False,
+    receipt: openrouter.Receipt | None = None,
 ) -> Response:
     """POST one streaming request. Propagate cancellation to the run coordinator.
 
@@ -346,7 +404,7 @@ async def stream(
     nonempty payloads arrive separately and their count agrees with usage.
     Timestamp the first complete tool JSON object. The caller validates its schema.
     """
-    state = _Stream()
+    state = _Stream(receipt)
     start = perf_counter()
     try:
         async with intervals.post(client, url, payload) as response:

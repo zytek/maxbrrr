@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import efficiency, inventory, quality
+from . import app_cases, efficiency, inventory, quality, quality_budget
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -145,6 +145,8 @@ def eligibility(r: Run) -> list[str]:
     reasons = []
     if r.protocol != VERSION:
         return ["only raw-speed promotion is implemented"]
+    if r.engine == "openrouter":
+        reasons.append("hosted reference")
     if r.settings.get("shared_runner"):
         reasons.append("shared guest workload")
     if (
@@ -305,16 +307,32 @@ def summary(r: Run):
     )
 
 
+def recipe_changes(run: Run, label: str = "") -> list[str]:
+    notes = quality_budget.changes(run)
+    if not notes:
+        return []
+    return ["## Recipe changes" + label, "", *(f"- {note}" for note in notes), ""]
+
+
 def report(r: Run) -> str:
     from . import phases
 
     pi = r.settings.get("timing") == "pi-json-v1"
     columns = PI_COLUMNS if pi else STREAM_COLUMNS
+    if r.engine == "openrouter":
+        columns = {
+            **columns,
+            "openrouter_cost_credits": "Reported credits",
+            "openrouter_requests": "Requests",
+            "openrouter_provider_matches": "Provider matches",
+            "openrouter_model_matches": "Model matches",
+        }
     out = [
         "# " + summary(r),
         "",
         f"Model `{r.model}` · elapsed {fmt(r.duration_s)} s",
         "",
+        *recipe_changes(r),
         "| Case | Outcome | " + " | ".join(columns.values()) + " | Stop | Notes |",
         "|---|---|" + "---:|" * len(columns) + "---|---|",
     ]
@@ -322,6 +340,13 @@ def report(r: Run) -> str:
         cols = [a.key, a.status] + [a.metrics.get(k) for k in columns]
         cols += [a.finish, ", ".join(([a.error] if a.error else []) + a.flags)]
         out.append("| " + " | ".join(map(fmt, cols)) + " |")
+    if r.engine == "openrouter":
+        out.extend(
+            [
+                "",
+                "Hosted reference. Catalog precision is unverified at runtime. Times include routing and network delays. Missing cost is unknown.",
+            ]
+        )
     out.extend(phases.report(r.attempts))
     if (pi and r.protocol != "journey-v1") or r.protocol.startswith(
         ("single-", "application-single-", "context-curve", "legacy-dec")
@@ -382,10 +407,19 @@ def report(r: Run) -> str:
                 )
             if detail := r.evidence.get("probe_misses_v1"):
                 out.append(f"Invalid replies · {detail}.")
-    if r.settings.get("grader") == "application-v1":
+    if r.settings.get("grader") in app_cases.GRADERS:
         from .app_cases import DESCRIPTIONS
 
-        out.extend(["", "## Application checks · v1", ""])
+        version = str(r.settings["grader"]).removeprefix("application-")
+        out.extend(["", f"## Application checks · {version}", ""])
+        if budget := r.settings.get("thinking_budget_tokens"):
+            cap = r.settings.get("pi_output_limit", r.settings.get("limit"))
+            if cap:
+                out.append(f"Requested thinking cap · {budget} tokens within {cap} per reply.")
+        for a in r.attempts:
+            strict = a.outcomes.get("strict_status")
+            if strict and strict != a.status and a.status in ("pass", "fail"):
+                out.append(f"- {a.key} · Strict v1 {strict}, {version} {a.status}.")
         for a in r.attempts:
             if a.status == "pass":
                 continue
@@ -401,7 +435,7 @@ def report(r: Run) -> str:
         from .test_quality import summary as test_summary
 
         out.extend(["", test_summary(r.attempts)])
-    if (pi or r.settings.get("grader") == "application-v1") and any(a.checks for a in r.attempts):
+    if (pi or r.settings.get("grader") in app_cases.GRADERS) and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
         out.extend(["", "## Requirement breakdown · assessment-v1", "", breakdown(project(r))])
@@ -410,7 +444,9 @@ def report(r: Run) -> str:
         out.append(f"\nGeneration seed request · {seed}. Effective server seed unverified.")
     if r.parent:
         out.append(f"\nLinked original [{r.parent}]({r.parent}.md).")
-    if r.protocol in ("parallel-speed-v1", "parallel-agent-v1", "mixed-agent-v1", "foreground-v1"):
+    from .parallel import is_queue
+
+    if is_queue(r):
         from .parallel import summary as parallel_summary
 
         out.extend(["", parallel_summary(r)])
@@ -539,6 +575,7 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
             "timing",
             "usage",
             "budget_s",
+            *quality_budget.KEYS,
             "recovery_prompt",
             "padding_k",
             "bridge",
@@ -561,17 +598,16 @@ def matched(x: Run, y: Run) -> list[tuple[Attempt, Attempt]]:
 def timing_exclusions(x: Run, y: Run, pairs: list[tuple[Attempt, Attempt]]) -> dict[str, list[str]]:
     """One timing policy for the CLI, Markdown and offline charts."""
     invalid_queue = False
-    if x.protocol == y.protocol and x.protocol in (
-        "parallel-speed-v1",
-        "parallel-agent-v1",
-        "mixed-agent-v1",
-        "foreground-v1",
-    ):
+    from .parallel import is_queue
+
+    if x.protocol == y.protocol and is_queue(x) and is_queue(y):
         from .parallel import valid_queue
 
         invalid_queue = not (valid_queue(x) and valid_queue(y))
 
     def issues(a: Attempt, b: Attempt) -> list[str]:
+        if "openrouter" in (x.engine, y.engine):
+            return ["hosted_reference"]
         if x.settings.get("shared_runner") != y.settings.get("shared_runner"):
             return ["shared_runner"]
         if invalid_queue:
@@ -613,10 +649,16 @@ def compare(x: Run, y: Run) -> str:
         "A " + summary(x),
         "B " + summary(y),
         "",
+        *recipe_changes(x, " · A"),
+        *recipe_changes(y, " · B"),
         "## Changed dimensions",
         "",
     ]
 
+    if "openrouter" in (x.engine, y.engine):
+        out.append(
+            "Hosted reference. Compare outcomes and end-to-end observations. Precision, cache and effective prompt may differ."
+        )
     da, db = dimensions(x), dimensions(y)
     changes = [k for k in sorted(set(da) | set(db)) if da.get(k) != db.get(k)]
     out.extend(
@@ -637,12 +679,9 @@ def compare(x: Run, y: Run) -> str:
         )
     if any(r.settings.get("purpose") == "validation" for r in (x, y)):
         out.append("Validation only. Excluded from benchmark conclusions.")
-    if x.protocol == y.protocol and x.protocol in (
-        "parallel-speed-v1",
-        "parallel-agent-v1",
-        "mixed-agent-v1",
-        "foreground-v1",
-    ):
+    from .parallel import is_queue
+
+    if x.protocol == y.protocol and is_queue(x) and is_queue(y):
         from .parallel import summary as parallel_summary
 
         out.extend(["", "## A", parallel_summary(x), "", "## B", parallel_summary(y)])

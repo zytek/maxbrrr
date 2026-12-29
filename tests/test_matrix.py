@@ -259,3 +259,21 @@ def test_speed_queues_use_observed_overlap_without_agent_preflight(tmp_path):
     assert "Pareto frontier" in report(a, b)
     b.run.settings.pop("concurrency")
     assert "missing queue width" in report(a, b)
+
+
+def test_recipe_changes_are_visible_in_tables_and_comparisons():
+    from maxbrrr import quality_budget
+
+    a, b = row(1), row(2)
+    a.run.settings.update(quality_budget.settings(agent=True), reasoning="xhigh")
+    a.run.evidence.update(
+        thinking_budget=13927,
+        baseline_dry_multiplier=0.8,
+        recipe_dry_multiplier=0.0,
+        dry_change_reason="exact-copy-regression",
+    )
+    for text in (report(a, b), history.compare(a.run, b.run), history.report(a.run)):
+        assert "Recipe changes" in text
+        assert "13,927" in text and "24,576" in text and "32,768" in text
+        assert "0.8 → 0.0" in text and "exact-copy failures" in text
+        assert "Server enforcement unverified" in text

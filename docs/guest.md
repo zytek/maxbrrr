@@ -71,7 +71,7 @@ connection before any measured job. This route is for **setup only**.
 
 After a reboot or checkout change run `uv run brrr runner doctor` from
 the Mac. For a particular width use the staged checkout via the benchmark SSH
-login and run `.venv/bin/python ops/lima/doctor.py --width 4`, choosing 1, 2
+login and run `.venv/bin/python ops/lima/doctor.py --width 4`, choosing 1, 2, 3
 or 4. Keep the emitted JSON private. The staged directory's `doctor.json`
 contains boot, source and recipe identifiers, package versions, free capacity,
 pressure readings and the measured overlap. Save it before rerunning in place.
