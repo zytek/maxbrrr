@@ -405,9 +405,9 @@ def report(r: Run) -> str:
         version = str(r.settings["grader"]).removeprefix("application-")
         out.extend(["", f"## Application checks · {version}", ""])
         if budget := r.settings.get("thinking_budget_tokens"):
-            out.append(
-                f"Requested thinking cap · {budget} tokens within {r.settings['limit']} total."
-            )
+            cap = r.settings.get("pi_output_limit", r.settings.get("limit"))
+            if cap:
+                out.append(f"Requested thinking cap · {budget} tokens within {cap} per reply.")
         for a in r.attempts:
             strict = a.outcomes.get("strict_status")
             if strict and strict != a.status and a.status in ("pass", "fail"):

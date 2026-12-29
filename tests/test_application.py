@@ -333,6 +333,9 @@ def test_pi_app_budget_contract(tmp_path):
     bundle = replay.Bundle(entropy="1" * 64, contract=replay._contract(run))
     args = replay._options(tmp_path, run, bundle)
     assert args[args.index("--thinking-budget") + 1] == "12288"
+    from maxbrrr import history
+
+    assert "12288 tokens within 32768 per reply" in history.report(run)
     assert args[args.index("--pi-app-limit") + 1] == "32768"
     run.settings["pi_output_limit"] = 16384
     with pytest.raises(replay.ReplayError):
