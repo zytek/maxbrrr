@@ -59,3 +59,17 @@ Use [blind adjudication](adjudication.md) for disputed answers. A separate GPT r
 ## After an update
 
 Repeat the relevant short controls before a full campaign. Compare within-deployment width effects first. For an engine change, replay the previous inputs where compatible and keep both launch records. For a model change preserve workload, allowances and grading, and disclose changed templates and tokenization. A confirmed task-specific change warrants a fresh seed panel and an unaffected control. Do not rerun only failed attempts to replace earlier results. Record observations, sources and applicability in the results repository's model or engine findings. See [research and published practice](concurrency-reliability-research.md).
+
+## Compare two deployments directly
+
+Replay the first deployment's frozen inputs on the other. Compare the same completed blocks at each width. Repeat each option for every selected ID. This example compares two repeats of the same width and seed.
+
+```sh
+uv run --frozen brrr width compare --archive "$RESULTS" \
+  --reference "$A_FIRST" --reference "$A_SECOND" \
+  --candidate "$B_FIRST" --candidate "$B_SECOND"
+```
+
+A gain favors the candidate. A positive saving means the candidate finished sooner. The contrast requires matching evaluator, protocol, fixtures, frozen inputs, sampler, harness, effort and budgets. It reports differences in initial request hashes since deployments may require different model IDs or wire fields. Investigate these differences. A matching request hash still cannot establish equal server-side tokenization. Compare the deployment cards for hardware, model, template, cache, precision, draft and runtime differences.
+
+Use the two individual reports to audit all missing or excluded evidence. The contrast lists every selected pair and the smaller subset eligible for timing. When the faster deployment has fewer passes on that subset, the break-even value divides wall seconds saved by the net number of missing successes. This is the average extra time available per net miss before the speed advantage disappears, assuming all are recoverable. It does not measure repair probability or the cost of detecting a wrong answer.

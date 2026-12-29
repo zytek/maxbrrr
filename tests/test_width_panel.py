@@ -41,7 +41,7 @@ def blocks(suite="width-panel", seed=401):
             },
             protocol=suite + "-v1",
             attempts=parallel.plan(Path("."), suite, w, seed),
-            duration_s=80 / w,
+            duration_s=10 * len(row["groups"]),
         )
         r.ended = r.created
         for a in r.attempts:
@@ -327,6 +327,44 @@ def test_extended_panels_match_scored_fixtures(panel, suite, grader):
         artifacts = list(runner.artifacts(r))
         assert any(p.endswith("/first.wire.json") for p in artifacts)
         assert any(p.endswith("/after.jpg") for p in artifacts) == (panel == "width-app")
-    assert width.report(rs)["comparisons"][0]["resolved"] == 2 * len(tasks.SUITES[suite])
+    result = width.report(rs)
+    assert result["comparisons"][0]["resolved"] == 2 * len(tasks.SUITES[suite])
+    assert all(v["estimates"] for v in result["simulated_validator_retries"]["strategies"])
     with pytest.raises(ValueError):
         parallel.plan(Path("."), panel, 4, 401)
+
+
+def test_deployment_contrast(tmp_path):
+    a, b = blocks(), blocks()
+    for r in b:
+        r.evidence["launch_id"] = "other"
+        r.duration_s /= 2
+        r.attempts[0].outcomes["initial_request_hash"] = digest("different template")
+    for r in b[2:4]:
+        r.attempts[0].status = "fail"
+    c = width.compare(a, b)["comparisons"][2]
+    assert c["quality"]["loss"] == 2
+    assert c["initial_requests"] == {"same": 14, "different": 2, "missing": 0}
+    assert c["timing"]["break_even_extra_s_per_net_miss"] == 10
+    assert c["timing"]["candidate"]["passes"] == 14
+    args = ["width", "compare", "--archive", str(tmp_path)]
+    for key, rs in (("--reference", a), ("--candidate", b)):
+        for r in rs:
+            history.finish(tmp_path, r)
+            args.extend((key, r.id))
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout)["comparisons"][2] == c
+    with pytest.raises(ValueError):
+        width.compare(a, b[:-1])
+    with pytest.raises(ValueError):
+        width.compare(a, a)
+    for r in b:
+        r.settings["top_p"] = 0.95
+    with pytest.raises(ValueError, match="sampler"):
+        width.compare(a, b)
+    for r in b:
+        r.settings.pop("top_p")
+        r.evidence["input_digest"] = digest(2)
+    with pytest.raises(ValueError, match="frozen inputs"):
+        width.compare(a, b)

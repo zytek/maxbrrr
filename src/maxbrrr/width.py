@@ -275,13 +275,13 @@ def _latency(queues: list[Run]):
     }
 
 
-def _comparison(groups: Series, seeds: list[int], w: int):
+def _comparison(groups: Series, seeds: list[int], w: int, reference: Series | None = None):
     by_case = defaultdict(list)
     by_seed = defaultdict(list)
     switches = []
     timed = []
     for seed in seeds:
-        left = groups.get((seed, 1), [])
+        left = groups.get((seed, 1), []) if reference is None else reference.get((seed, w), [])
         right = groups.get((seed, w), [])
         # Missing blocks cannot be aligned to a repeat by position alone.
         if len(left) != 2 or len(right) != 2:
@@ -321,8 +321,8 @@ def _comparison(groups: Series, seeds: list[int], w: int):
         timed_seeds = sorted({_integer(x, "seed") for x, y in timed})
         timing = {
             "queue_pairs": [[x.id, y.id] for x, y in timed],
-            "serial": a,
-            "loaded": b,
+            ("serial" if reference is None else "reference"): a,
+            ("loaded" if reference is None else "candidate"): b,
             "saving_pct": 100 * (1 - b["wall_s"] / a["wall_s"]),
             "leave_one_seed_out": [
                 {
@@ -435,5 +435,108 @@ def show(ctx: typer.Context, ids: list[str], archive: Path | None = None):
     except (OSError, ValueError, TypeError) as exc:
         raise typer.BadParameter(
             "Check run IDs, matching settings, fixture order and input evidence."
+        ) from exc
+    typer.echo(output)
+
+
+def compare(reference: list[Run], candidate: list[Run]):
+    """Pair two deployments at equal width on exactly the selected work."""
+    a, b = _series(reference), _series(candidate)
+    base, other = reference[0], candidate[0]
+    if set(a) != set(b) or any(len(a[k]) != 2 or len(b[k]) != 2 for k in a):
+        raise ValueError("Select exactly two queues on both sides of each seed and width.")
+    if {r.id for r in reference}.intersection(r.id for r in candidate):
+        raise ValueError("Select independent runs.")
+    # Deployment identity can differ, the evaluator, workload and sampling policy cannot.
+    fields = (
+        "snapshot",
+        "runner",
+        "controller",
+        "shared_runner",
+        "timing",
+        "harness",
+        "harness_digest",
+        "pi_version",
+        "bridge",
+        "tools",
+        "usage",
+        "controlled",
+        "grader",
+        "reply_validation",
+        "quality_budget",
+        "timeout_s",
+        "pi_output_limit",
+        "pi_request_limit",
+        "thinking_budget_tokens",
+        "reasoning",
+        "mapped_effort",
+        "sampling",
+        "temperature",
+        "top_p",
+        "top_k",
+        "min_p",
+        "presence_penalty",
+    )
+    if (
+        base.protocol != other.protocol
+        or base.evaluator != other.evaluator
+        or any(base.settings.get(k) != other.settings.get(k) for k in fields)
+    ):
+        raise ValueError("Use the same protocol, evaluator, harness, budgets and sampler.")
+    comparisons = []
+    for w in sorted({w for s, w in a}):
+        seeds = sorted(s for s, n in a if n == w)
+        audit = Counter()
+        selected = []
+        for seed in seeds:
+            for x, y in zip(a[seed, w], b[seed, w], strict=True):
+                if x.evidence["input_digest"] != y.evidence["input_digest"]:
+                    raise ValueError(f"Different frozen inputs for seed {seed}.")
+                selected.append([x.id, y.id])
+                for i, j in zip(x.attempts, y.attempts, strict=True):
+                    if (i.case, i.fixture, i.cap) != (j.case, j.fixture, j.cap):
+                        raise ValueError("Different tasks, fixture versions or output limits.")
+                    h, k = (
+                        i.outcomes.get("initial_request_hash"),
+                        j.outcomes.get("initial_request_hash"),
+                    )
+                    audit["missing" if not h or not k else "same" if h == k else "different"] += 1
+        row = _comparison(b, seeds, w, reference=a)
+        row["selected_pairs"] = selected
+        row["initial_requests"] = {k: audit[k] for k in ("same", "different", "missing")}
+        t = row["timing"]
+        if t:
+            left, right = t["reference"], t["candidate"]
+            saved = left["wall_s"] - right["wall_s"]
+            deficit = left["passes"] - right["passes"]
+            t["break_even_extra_s_per_net_miss"] = saved / deficit if saved * deficit > 0 else None
+        comparisons.append(row)
+    return {
+        "version": "width-contrast-v1",
+        "protocol": base.protocol,
+        "reference": _identity(base),
+        "candidate": _identity(other),
+        "comparisons": comparisons,
+    }
+
+
+@app.command("compare")
+def contrast(
+    ctx: typer.Context,
+    reference: list[str] = typer.Option(...),
+    candidate: list[str] = typer.Option(...),
+    archive: Path | None = None,
+):
+    """Repeat --reference ID and --candidate ID to name both sides. Gains favor the candidate."""
+    try:
+        root = archive or ctx.obj
+        data = compare(
+            [history.read(root, rid) for rid in reference],
+            [history.read(root, rid) for rid in candidate],
+        )
+        output = json.dumps(data, indent=2, allow_nan=False)
+    except (OSError, ValueError, TypeError) as exc:
+        raise typer.BadParameter(
+            "Check explicit queue selections, matched inputs and settings."
         ) from exc
     typer.echo(output)
