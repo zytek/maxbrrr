@@ -11,7 +11,7 @@ from typing import Literal
 
 import typer
 
-from . import history, parallel, quality_budget
+from . import history, inventory, parallel, quality_budget
 from .domain import WIDTH_LIMITS, WIDTH_PROTOCOLS, Attempt, Run, digest
 
 app = typer.Typer(no_args_is_help=True)
@@ -62,10 +62,23 @@ def _integer(run: Run, key: str) -> int:
 
 def _identity(run: Run):
     settings = {k: v for k, v in run.settings.items() if k not in ("concurrency", "seed")}
-    machine = {k: v for k, v in run.machine.items() if k != "captured_at"}
-    evidence = {k: run.evidence.get(k) for k in ("launch_id", "review_digest", "recipe_digest")}
-    if not all(evidence.values()) or not settings.get("snapshot") or not run.evaluator:
+    machine = [run.machine.get("host_id"), inventory.dimensions(run.machine)]
+    # Retain observed runtime and launch controls, including absence and provenance
+    # of a thinking cap. Inputs, probes and review timestamps vary per block.
+    evidence = {
+        key: value
+        for key, value in run.evidence.items()
+        if key not in {"operator_source", "operator_captured_at", "input_digest", "client_peak"}
+        and not key.startswith("probe_")
+    }
+    if (
+        not all(evidence.get(k) for k in ("launch_id", "review_digest", "recipe_digest"))
+        or not settings.get("snapshot")
+        or not run.evaluator
+    ):
         raise ValueError(f"{run.id} lacks deployment evidence")
+    if settings.get("purpose") == "validation" or evidence.get("preflight") != "verified":
+        raise ValueError(f"{run.id} requires a scored run with verified preflight")
     return digest(
         [
             run.protocol,
@@ -124,13 +137,18 @@ def _series(runs: list[Run]) -> Series:
     return groups
 
 
-def _grade(r: Run, a: Attempt) -> str:
+def _exclusions(r: Run) -> list[str]:
+    reasons = [*r.conflicts, *history.incidents(r)]
+    if r.interrupted or not r.ended:
+        reasons.append("incomplete")
+    if r.evidence.get("client_peak") != r.settings["concurrency"]:
+        reasons.append("unverified_width")
+    return reasons
+
+
+def _individual(a: Attempt) -> str:
     if (
-        r.interrupted
-        or not r.ended
-        or r.conflicts
-        or history.incidents(r)
-        or not a.outcomes.get("initial_request_hash")
+        not a.outcomes.get("initial_request_hash")
         or not a.metrics.get("requests")
         or a.status not in ("pass", "fail")
         or a.error == "session_leak"
@@ -140,14 +158,23 @@ def _grade(r: Run, a: Attempt) -> str:
     return a.status
 
 
+def _grade(r: Run, a: Attempt) -> str:
+    return "unresolved" if _exclusions(r) else _individual(a)
+
+
+def _timing_exclusions(r: Run) -> list[str]:
+    reasons = _exclusions(r)
+    if not r.duration_s or not math.isfinite(r.duration_s) or r.duration_s <= 0:
+        reasons.append("invalid_duration")
+    if any(_individual(a) == "unresolved" for a in r.attempts):
+        reasons.append("unresolved_attempt")
+    if not reasons and not parallel.valid_queue(r):
+        reasons.append("invalid_queue")
+    return reasons
+
+
 def _timed(r: Run) -> bool:
-    return bool(
-        r.duration_s
-        and math.isfinite(r.duration_s)
-        and r.duration_s > 0
-        and parallel.valid_queue(r)
-        and all(_grade(r, a) != "unresolved" for a in r.attempts)
-    )
+    return not _timing_exclusions(r)
 
 
 def _change(x: str, y: str) -> str:
@@ -216,8 +243,36 @@ def _retries(groups: Series, seeds: list[int], start: int, retry: int):
     return result if seeds else None
 
 
+def _delta(groups: list[dict[str, int]]) -> float | None:
+    n = sum(sum(c.values()) - c["unresolved"] for c in groups)
+    return 100 * sum(c["gain"] - c["loss"] for c in groups) / n if n else None
+
+
+def _sensitivity(groups):
+    counts = {key: _counts(values) for key, values in groups.items()}
+    return [
+        {
+            "omitted": key,
+            "delta_pp": _delta([c for other, c in counts.items() if other != key]),
+        }
+        for key in counts
+    ]
+
+
+def _latency(queues: list[Run]):
+    times = [a.metrics.get("validated_s") for r in queues for a in r.attempts]
+    available = sorted(x for x in times if x is not None and math.isfinite(x) and x > 0)
+    return {
+        "observed": len(available),
+        "missing": len(times) - len(available),
+        "p50_s": available[math.ceil(0.50 * len(available)) - 1] if available else None,
+        "p95_s": available[math.ceil(0.95 * len(available)) - 1] if available else None,
+    }
+
+
 def _comparison(groups: Series, seeds: list[int], w: int):
     by_case = defaultdict(list)
+    by_seed = defaultdict(list)
     switches = []
     timed = []
     for seed in seeds:
@@ -235,6 +290,7 @@ def _comparison(groups: Series, seeds: list[int], w: int):
                 for a, b in zip(left, right, strict=True)
             ]
             by_case[attempt.case].extend(outcomes)
+            by_seed[seed].extend(outcomes)
             if outcomes[0] == outcomes[1] and outcomes[0] in ("gain", "loss"):
                 switches.append({"seed": seed, "case": attempt.case, "change": outcomes[0]})
     quality = _counts(v for case in by_case.values() for v in case)
@@ -249,6 +305,7 @@ def _comparison(groups: Series, seeds: list[int], w: int):
             return {
                 "wall_s": wall,
                 "passes": passes,
+                "attempt_latency": _latency([t[index] for t in timed]),
                 "passes_per_hour": 3600 * passes / wall,
                 "aggregate_output_tps": None
                 if None in output
@@ -256,17 +313,35 @@ def _comparison(groups: Series, seeds: list[int], w: int):
             }
 
         a, b = totals(0), totals(1)
+        timed_seeds = sorted({_integer(x, "seed") for x, y in timed})
         timing = {
             "queue_pairs": [[x.id, y.id] for x, y in timed],
             "serial": a,
             "loaded": b,
             "saving_pct": 100 * (1 - b["wall_s"] / a["wall_s"]),
+            "leave_one_seed_out": [
+                {
+                    "omitted": seed,
+                    "saving_pct": 100
+                    * (
+                        1
+                        - sum(y.duration_s or 0 for x, y in timed if x.settings["seed"] != seed)
+                        / sum(x.duration_s or 0 for x, y in timed if x.settings["seed"] != seed)
+                    )
+                    if len(timed_seeds) > 1
+                    else None,
+                }
+                for seed in timed_seeds
+            ],
         }
     return {
         "concurrency": w,
         "resolved": n,
         "quality": quality,
-        "delta_pp": 100 * (quality["gain"] - quality["loss"]) / n if n else None,
+        "delta_pp": _delta([quality]),
+        "by_seed": {str(k): _counts(v) for k, v in by_seed.items()},
+        "leave_one_seed_out": _sensitivity(by_seed),
+        "leave_one_case_out": _sensitivity(by_case),
         "by_case": {k: _counts(v) for k, v in by_case.items()},
         "stable_switches": switches,
         "timing": timing,
@@ -294,7 +369,7 @@ def report(runs: list[Run]):
     widths_out = []
     for w in widths:
         rs = [r for s in seeds for r in groups.get((s, w), [])]
-        status = Counter(_grade(r, a) for r in rs for a in r.attempts)
+        status = Counter(_individual(a) for r in rs for a in r.attempts)
         repeat = _counts(
             _change(_grade(a, x), _grade(b, y))
             for s in seeds
@@ -325,6 +400,9 @@ def report(runs: list[Run]):
                 "seed": _integer(r, "seed"),
                 "concurrency": _integer(r, "concurrency"),
                 "timing_eligible": _timed(r),
+                "timing_exclusions": _timing_exclusions(r),
+                "comparison_exclusions": _exclusions(r),
+                "unresolved_cases": [a.case for a in r.attempts if _individual(a) == "unresolved"],
                 "warmup_passes": r.evidence.get("probe_passes"),
             }
             for r in runs

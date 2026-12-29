@@ -185,3 +185,100 @@ def test_missing_and_cli(tmp_path):
     data = json.loads(result.stdout)
     assert data["missing"] == [{"seed": 401, "concurrency": 1, "missing": 1}]
     assert data["comparisons"][0]["timing"] is None
+
+
+def test_reject_validation_or_unverified():
+    for key in ("validation", "blocked", None):
+        rs = blocks()
+        for r in rs:
+            if key == "validation":
+                r.settings["purpose"] = key
+            else:
+                r.evidence["preflight"] = key
+        with pytest.raises(ValueError, match="verified preflight"):
+            width.report(rs)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "context",
+        "quantization",
+        "runtime_info",
+        "thinking_budget",
+        "thinking_budget_source",
+        "recipe_slots",
+    ],
+)
+def test_observed_setting_drift(key):
+    rs = blocks()
+    rs[0].evidence[key] = "changed"
+    with pytest.raises(ValueError, match="deployments"):
+        width.report(rs)
+
+
+def test_refresh_inventory_and_incidents():
+    rs = blocks()
+    for i, r in enumerate(rs):
+        r.machine.update(
+            server_digest=digest(i),
+            server_captured_at=str(i),
+            service_samples=i,
+            server_ram_mib=64000,
+        )
+        r.evidence.update(operator_source=str(i), probe_passes=i)
+    assert width.report(rs)["widths"][0]["passes"] == 16
+    rs[0].machine["service_oom"] = 1
+    result = width.report(rs)
+    assert result["widths"][0]["passes"] == 16
+    assert result["comparisons"][0]["resolved"] == 8
+    assert result["runs"][0]["timing_exclusions"] == ["service_oom"]
+    rs[0].machine["server_ram_mib"] = 32000
+    with pytest.raises(ValueError, match="deployments"):
+        width.report(rs)
+
+
+def test_conflict_does_not_remove_descriptive_grades():
+    rs = blocks()
+    r = rs[2]
+    r.conflicts.append("limit")
+    r.attempts[0].flags.append("over_cap")
+    r.attempts[1].status = "fail"
+    result = width.report(rs)
+    assert result["widths"][2]["passes"] == 14
+    assert result["widths"][2]["failures"] == 1
+    assert result["widths"][2]["unresolved"] == 1
+    assert result["runs"][2]["unresolved_cases"] == [r.attempts[0].case]
+    assert result["runs"][2]["comparison_exclusions"] == ["limit"]
+    assert result["comparisons"][1]["resolved"] == 8
+    assert result["simulated_validator_retries"]["complete_seeds"] == []
+
+
+def test_sensitivity_and_attempt_latency():
+    rs = blocks()
+    case = rs[2].attempts[0].case
+    rs[2].attempts[0].status = "fail"
+    rs[2].attempts[0].metrics["validated_s"] = None
+    r = width.report(rs)
+    c = r["comparisons"][1]
+    assert c["leave_one_seed_out"] == [{"omitted": 401, "delta_pp": None}]
+    assert c["timing"]["loaded"]["attempt_latency"] == {
+        "observed": 15,
+        "missing": 1,
+        "p50_s": 10,
+        "p95_s": 10,
+    }
+    assert c["timing"]["leave_one_seed_out"] == [{"omitted": 401, "saving_pct": None}]
+    other = blocks(seed=402)
+    for run in other:
+        if run.settings["concurrency"] == 4:
+            run.duration_s = 40
+    c = width.report(rs + other)["comparisons"][1]
+    assert c["by_seed"]["401"]["loss"] == 1
+    assert c["delta_pp"] == -100 / 32
+    assert c["leave_one_seed_out"] == [
+        {"omitted": 401, "delta_pp": 0},
+        {"omitted": 402, "delta_pp": -100 / 16},
+    ]
+    assert next(x["delta_pp"] for x in c["leave_one_case_out"] if x["omitted"] == case) == 0
+    assert [x["saving_pct"] for x in c["timing"]["leave_one_seed_out"]] == [50, 75]
