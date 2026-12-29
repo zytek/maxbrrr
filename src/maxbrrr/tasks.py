@@ -20,16 +20,6 @@ from .domain import WIDTH_PROTOCOLS, Attempt, Run, digest
 from .history import valid_id
 from .workloads import marker
 
-
-def _stage_workspace(src: Path, workspace: Path, protocol: str) -> None:
-    shutil.copytree(src, workspace)
-    if protocol in ("width-panel-v1", "width-holdout-v1"):
-        # Lima extracts fixtures afresh per run. Avoid a different ls -l prompt
-        # on each repeat. These panels only contain flat, verified core tasks.
-        for path in (workspace, *workspace.iterdir()):
-            os.utime(path, (946684800, 946684800), follow_symlinks=False)
-
-
 MAX_FILE = 512 * 1024
 
 
@@ -336,7 +326,7 @@ async def agent(
                 raise ValueError("private fixture changed")
             meta = json.loads((task / "task.json").read_text())
             prompt = (task / "prompt.txt").read_text()
-        _stage_workspace(src, workspace, r.protocol)
+        shutil.copytree(src, workspace)
         start = perf_counter()
         ctx = r.evidence.get("context") or p.context
         if type(ctx) is not int:
@@ -379,6 +369,7 @@ async def agent(
             engine=p.engine,
             sampling=dict(p.sampling),
             diagnostic_dir=folder if r.protocol in WIDTH_PROTOCOLS else None,
+            panel_fixture=r.protocol in ("width-panel-v1", "width-holdout-v1"),
             python_tests=python_tests,
             output_limit=a.cap,
             thinking_budget=budget if type(budget) is int else None,

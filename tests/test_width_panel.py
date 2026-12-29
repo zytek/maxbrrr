@@ -284,21 +284,22 @@ def test_sensitivity_and_attempt_latency():
     assert [x["saving_pct"] for x in c["timing"]["leave_one_seed_out"]] == [50, 75]
 
 
-def test_staged_times_are_local_to_new_panels(tmp_path):
+def test_panel_times_only_on_control_marker(tmp_path):
     import os
 
-    src = tmp_path / "fixture"
-    src.mkdir()
-    f = src / "file"
+    from maxbrrr import _pi_child
+
+    work = tmp_path / "work"
+    control = tmp_path / "control"
+    work.mkdir()
+    control.mkdir()
+    f = work / "file"
     f.write_text("unchanged")
     os.utime(f, (1600000000, 1600000000))
-    for protocol in ("width-panel-v1", "width-holdout-v1", "width-study-v1", "mixed-agent-v1"):
-        workspace = tmp_path / protocol
-        tasks._stage_workspace(src, workspace, protocol)
-        dest = workspace / "file"
-        assert dest.read_bytes() == f.read_bytes()
-        if protocol in ("width-panel-v1", "width-holdout-v1"):
-            assert dest.stat().st_mtime == workspace.stat().st_mtime == 946684800
-        else:
-            assert dest.stat().st_mtime == 1600000000
-        assert f.stat().st_mtime == 1600000000
+    (work / "panel-fixture-v1").touch()
+    _pi_child._prepare_fixture(control, work)
+    assert f.stat().st_mtime == 1600000000
+    (control / "panel-fixture-v1").touch()
+    _pi_child._prepare_fixture(control, work)
+    assert f.stat().st_mtime == work.stat().st_mtime == 946684800
+    assert f.read_text() == "unchanged"
