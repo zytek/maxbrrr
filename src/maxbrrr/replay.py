@@ -144,7 +144,15 @@ def _resolve_harness(source: Run, override: str | None, expected: str | None) ->
     from . import harness, tasks
 
     suite = source.protocol.removesuffix("-v1")
-    if suite not in (*tasks.SUITES, "task", "sessions", "journey", "parallel-agent", "mixed-agent"):
+    if suite not in (
+        *tasks.SUITES,
+        "task",
+        "sessions",
+        "journey",
+        "parallel-agent",
+        "mixed-agent",
+        "width-study",
+    ):
         if override not in (None, "stock") or expected is not None:
             raise ReplayError("Harness controls require a Pi workload.")
         return None
@@ -289,7 +297,7 @@ def _options(root: Path, source: Run, bundle: Bundle):
         width = int(str(settings["concurrency"]))
         if width not in parallel.WIDTHS:
             raise ReplayError("Invalid concurrency.")
-        plan = parallel.plan(root, suite, width)
+        plan = parallel.plan(root, suite, width, settings.get("seed"))
         args.extend(["--concurrency", str(width)])
     elif suite == "journey":
         from . import journey

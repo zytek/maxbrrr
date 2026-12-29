@@ -1,0 +1,13 @@
+engine = "vllm"
+model = "qwen4"
+build = "0.36.0rc1.dev708+g2a092f0c4"
+weights = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+url = "http://127.0.0.1:9001/v1"
+review = "qwen4-vllm-2a092f0c4"
+quantization = "nvfp4"
+context = 262144
+speculation = "mtp"
+cache = "on"
+reasoning = "high"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

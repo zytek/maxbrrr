@@ -1,0 +1,18 @@
+version = 1
+model = "qwen4"
+engine = "generic"
+build = "basalt-0.12.0-arm64"
+weights = "e986e975935d96b01f491dd9f9bf4ca9dce112d5"
+# SHA-256 of serve/models/qwen4_encoding.py in the ARM64 release, read as bytes.
+template_sha256 = "cba149606cf3dd1e464ea6ba33917f93c1a9f6f37e0588f73da975b74bb15205"
+sources = [
+  "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/README.md",
+  "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt/tree/e986e975935d96b01f491dd9f9bf4ca9dce112d5",
+  "https://github.com/jesdga95/basalt/blob/v0.12.0/serve/models/qwen4_encoding.py",
+  "https://github.com/jesdga95/basalt/blob/v0.12.0/docs/models/qwen4-35b-a3b.md",
+  "https://github.com/jesdga95/basalt/blob/v0.12.0/docs/configuration/sampling.md"
+]
+behavior = "Spark ARM64 candidate using generic Chat Completions, the native Qwen4 encoder at high effort, four running slots, 131072 context, INT8 KV, direct PLE reads and --spec 8. Cache on denotes slot prefix reuse. The pack contains MTP and DFlash2, with DFlash2 expected by default."
+limitations = "Verify the loaded pack, encoder, active drafter, prefix reuse and tool grammar at launch. Basalt accepts thinking_budget_tokens but reasoning_budget_tokens takes precedence. Confirm the cap on direct and Pi requests, seed behavior and streamed tool calls before comparing widths."
+modes = {high="high"}
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

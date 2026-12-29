@@ -1,0 +1,18 @@
+version = 1
+model = "qwen4"
+engine = "vllm"
+build = "0.36.0rc1.dev708+g2a092f0c4"
+weights = "b5e5f103d0413640b83981af5b9cb932fd0e6d53"
+# SHA-256 of the checkpoint's native encoding_qwen4.py, including CRLF line endings.
+template_sha256 = "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7"
+sources = [
+  "https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/c93e56b88723044caa5fb44d752795e41f7a0cc8/README.md",
+  "https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4/blob/b5e5f103d0413640b83981af5b9cb932fd0e6d53/encoding_qwen4.py",
+  "https://github.com/vllm-project/vllm/blob/2a092f0c4/vllm/renderers/qwen4.py",
+  "https://github.com/vllm-project/vllm/blob/2a092f0c4/vllm/entrypoints/openai/chat_completion/protocol.py",
+  "https://github.com/vllm-project/vllm/blob/2a092f0c4/vllm/v1/engine/input_processor.py"
+]
+behavior = "Spark candidate with RadixArk NVFP4, Marlin, three MTP draft tokens, four sequences and 262144 context. Use 8192-token chunked prefill, prefix caching, 8 GiB FP8 KV, disk-backed Engram and the Qwen4 tool and reasoning parsers. Request high effort through the native encoder."
+limitations = "Verify the loaded weights, encoder, MTP and cache settings at launch. This build requires thinking_token_budget and enabled reasoning configuration. Confirm the cap on direct and Pi requests, seed behavior and streamed tool calls before comparing widths."
+modes = {high="high"}
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

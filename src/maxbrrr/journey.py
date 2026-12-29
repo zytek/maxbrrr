@@ -192,6 +192,7 @@ async def run(root: Path, r: Run, p: Profile, timeout: float, save: Callable):
             timeout=timeout,
             api_key=p.api_key(),
             route=p.openrouter,
+            engine=p.engine,
             sampling=dict(p.sampling),
             persist=True,
         )

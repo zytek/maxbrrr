@@ -176,7 +176,15 @@ async def execute(
     if harness not in treatments.VARIANTS or (
         harness != "stock"
         and suite
-        not in (*tasks.SUITES, "task", "sessions", "journey", "parallel-agent", "mixed-agent")
+        not in (
+            *tasks.SUITES,
+            "task",
+            "sessions",
+            "journey",
+            "parallel-agent",
+            "mixed-agent",
+            "width-study",
+        )
     ):
         fail("Unsupported harness.")
     review = research.read(root, p) if p.review else None
@@ -260,6 +268,7 @@ async def execute(
             "diagnostic",
             "parallel-agent",
             "mixed-agent",
+            "width-study",
         ):
             intended["harness"] = harness
             if harness != "stock":
@@ -386,7 +395,13 @@ async def execute(
                 fail("Diagnostic case has changed.")
         elif suite in parallel.SUITES:
             intended["concurrency"] = concurrency
-            attempts = parallel.plan(root, suite, concurrency)
+            if suite == "width-study" and (not unified or p.openrouter or p.api_key()):
+                fail("The diagnostic panel requires local, credential-free quality-v1 runs.")
+            if suite == "width-study":
+                from .peer_probe import _endpoint
+
+                _endpoint(p.url)
+            attempts = parallel.plan(root, suite, concurrency, intended.get("seed"))
         elif suite in single.SUITES:
             attempts = single.plan(suite, trials or 1, limit, sizes)
         elif suite == "stability":
@@ -685,7 +700,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, width-study, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:

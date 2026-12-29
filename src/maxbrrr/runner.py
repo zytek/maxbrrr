@@ -252,6 +252,9 @@ def artifacts(r: Run):
             ):
                 yield f".local/tasks/{rid}/{key}/{name}"
         elif r.settings.get("timing") == "pi-json-v1":
+            if r.protocol == "width-study-v1":
+                for name in ("first.wire.json", "last.wire.json", "turns.json"):
+                    yield f".local/tasks/{rid}/{key}/{name}"
             names = (
                 ("trace", "answer.txt", "prompt.txt", "jobs.py", "grader.log")
                 if r.protocol == "journey-v1"

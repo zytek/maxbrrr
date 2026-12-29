@@ -214,3 +214,9 @@ Generate [the full baseline](staged-benchmarks.md) with `uv run brrr plan --stag
 Use `brrr archive card CARD_ID` for current findings and the original source record. Use `brrr archive schema findings` to export the amendment format and `brrr archive cite RUN_ID` to obtain canonical digests. A normal archive check verifies active evidence and cross-references. In a checkout containing the cited Git objects, add `--verify-archived` to verify external run records and archived parents.
 
 When inspecting unified reply limits, check `reply_validation` and per-turn usage evidence. A reported overrun is an invalid comparison. Keep the original result, inspect launch and request evidence, and resolve it before promotion. For hosted timing compare matching `reasoning_stream` versions.
+
+### Reproduce a concurrency diagnostic
+
+Use `brrr run width-study` with an explicit seed, reviewed local target, launch evidence, Lima and concurrency 1 or 2. Use fresh workspaces. Freeze the same paired entropy privately across repeats. Alternate 1/2/2/1 and 2/1/1/2 blocks by seed. The seed sets an order using a stable digest over the fixture ID and seed. Verify the input hashes before treating results as matched. Record infrastructure failures and repeat disagreements separately. Never silently replace a failed block.
+
+For a fixed-turn control use `uv run --frozen python -m maxbrrr.peer_probe --url http://127.0.0.1:9001/v1 --target FIRST.json --peer PEER.json --seed 301 --mode all --repeats 2` against an approved, idle endpoint. Only literal loopback or private IPv4 LAN targets are accepted. Use only your own private local bodies without credentials. Keep all wire JSON, raw traces, job folders and trial entropy in ignored storage. The replay step deliberately uses a fixed request seed and asks for stream usage. Verify its request digest against the captured body. Do not mix these measurements with normal queue scores.
