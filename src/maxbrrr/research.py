@@ -122,10 +122,19 @@ def launch_evidence(
     for k in config.CRITICAL:
         if observed.get("operator_" + k) is None:
             raise ValueError("incomplete launch evidence")
+    request_only = (
+        unified
+        and suite == "width-study"
+        and expected_budget is None
+        and data.get("thinking_budget_source") == "request-only"
+        and "thinking_budget" not in data
+    )
     if (
         data.get("template_sha256") != review.template_sha256
-        or type(data.get("thinking_budget")) is not int
-        or data["thinking_budget"] <= 0
+        or (
+            not request_only
+            and (type(data.get("thinking_budget")) is not int or data["thinking_budget"] <= 0)
+        )
         or (expected_budget is not None and data["thinking_budget"] != expected_budget)
         or data.get("adapter") != review.adapter
         or data.get("reasoning") != review.modes.get(mode)
@@ -175,9 +184,11 @@ def launch_evidence(
     launch = data.get("launch_id")
     if not isinstance(launch, str) or not launch or config.safe_alias(launch) != launch:
         raise ValueError("missing launch identity")
-    observed.update(
-        launch_id=launch, thinking_budget=data["thinking_budget"], adapter=review.adapter
-    )
+    observed.update(launch_id=launch, adapter=review.adapter)
+    if request_only:
+        observed["thinking_budget_source"] = "request-only"
+    else:
+        observed["thinking_budget"] = data["thinking_budget"]
     if review.adapter != "off" and (
         data.get("adapter_sha256") != review.adapter_sha256
         or data.get("adapter_active") is not True
