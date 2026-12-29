@@ -238,6 +238,47 @@ def test_refresh_inventory_and_incidents():
         width.report(rs)
 
 
+def test_cost_includes_excluded_queue_without_changing_matched_timing():
+    rs = blocks()
+    rs[1].duration_s = 140
+    rs[1].attempts[0].status = "error"
+    data = width.report(rs)
+    observed = data["widths"][1]
+    assert observed["passes"] == 15 and observed["unresolved"] == 1
+    assert observed["collection_cost"] == {
+        "version": "queue-cost-v1",
+        "queues": 2,
+        "missing_durations": 0,
+        "unfinished": 0,
+        "observed_s": 180,
+        "timing_ineligible_s": 140,
+        "observed_passes_per_hour": 300,
+    }
+    assert data["comparisons"][0]["timing"]["loaded"]["wall_s"] == 40
+
+
+@pytest.mark.parametrize("seconds", [0, -1, None, float("inf"), float("nan")])
+def test_cost_incomplete_or_unmeasured(seconds):
+    a, b = blocks()[1:3]
+    a.duration_s = seconds
+    b.interrupted = True
+    serial, pair, quartet = [w["collection_cost"] for w in width.report([a, b])["widths"]]
+    assert serial["queues"] == 0 and serial["observed_s"] is None
+    assert pair["missing_durations"] == 1 and pair["observed_s"] is None
+    assert quartet["unfinished"] == 1 and quartet["observed_s"] == 20
+    assert all(c["observed_passes_per_hour"] is None for c in (serial, pair, quartet))
+
+
+def test_cost_keeps_partial_seconds_and_suppresses_rate():
+    rs = blocks()
+    rs[1].duration_s = None
+    pair = width.report(rs)["widths"][1]["collection_cost"]
+    assert pair["observed_s"] == 40
+    assert pair["missing_durations"] == 1
+    assert pair["timing_ineligible_s"] == 0
+    assert pair["observed_passes_per_hour"] is None
+
+
 def test_conflict_does_not_remove_descriptive_grades():
     rs = blocks()
     r = rs[2]

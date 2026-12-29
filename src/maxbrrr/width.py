@@ -353,6 +353,32 @@ def _comparison(groups: Series, seeds: list[int], w: int, reference: Series | No
     }
 
 
+def _collection_cost(queues: list[Run], passes: int):
+    """Account for observed cost even when a queue cannot enter matched timing."""
+    measured = [
+        (r, r.duration_s)
+        for r in queues
+        if r.duration_s is not None and math.isfinite(r.duration_s) and r.duration_s > 0
+    ]
+    wall = sum(seconds for _, seconds in measured)
+    complete = (
+        bool(queues)
+        and len(measured) == len(queues)
+        and all(r.ended and not r.interrupted for r in queues)
+    )
+    return {
+        "version": "queue-cost-v1",
+        "queues": len(queues),
+        "missing_durations": len(queues) - len(measured),
+        "unfinished": sum(not r.ended or r.interrupted for r in queues),
+        "observed_s": wall if measured else None,
+        "timing_ineligible_s": sum(seconds for r, seconds in measured if not _timed(r))
+        if measured
+        else None,
+        "observed_passes_per_hour": 3600 * passes / wall if complete else None,
+    }
+
+
 def report(runs: list[Run]):
     groups = _series(runs)
     seeds = sorted({seed for seed, _ in groups})
@@ -393,6 +419,7 @@ def report(runs: list[Run]):
                 "repeats": repeat,
                 "overlapped": sum(v is not None and v > 0 for v in overlaps),
                 "missing_overlap": overlaps.count(None),
+                "collection_cost": _collection_cost(rs, status["pass"]),
             }
         )
     return {
