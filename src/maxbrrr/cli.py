@@ -316,7 +316,10 @@ async def execute(
                 intended["concurrency"] = concurrency
         if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
             intended["grader"] = retry[0].settings["grader"]
+        if unified:
+            intended["reply_validation"] = "usage-v2"
         if p.openrouter:
+            intended["reasoning_stream"] = "text-details-v2"
             requested = intended["reasoning"]
             intended["wire_effort"] = {"off": "none", "template": None}.get(
                 str(requested), requested

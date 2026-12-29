@@ -129,3 +129,7 @@ Keep the operator's attested `thinking_budget` as the original allowance, never 
 For Qwen4 on Infernix, the operator must launch with `--dry-multiplier 0` and verify the live process. Unified runs and their coverage checks require numeric zero. A missing value, a Boolean and 0.8 all fail. The evaluator never modifies a server.
 
 For a changed DRY multiplier include the actual numeric `recipe.dry_multiplier` in the hashed launch snapshot. Also include top-level `baseline_dry_multiplier` and `dry_change_reason`. For example, Spark's original campaign used 0.8, and the copy regression experiment used 0 with reason `exact-copy-regression`. Other supported reasons are `matched-control` and `operator-experiment`. When the baseline is absent the report shows the observed value only. Preserve the original recipe digest, changed digest and operator evidence separately. Never silently pool results from different recipes.
+
+### Verification boundaries
+
+Coverage summaries for the baseline and load stage split time and prior-limit counts by suite and concurrency even with the default strategy. Review actual reported reply overruns as configuration conflicts. Compare each Pi sidecar row to its recorded request allowance when present, falling back to the run allowance for older histories. A missing usage counter leaves enforcement unverified.

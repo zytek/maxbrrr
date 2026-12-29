@@ -144,3 +144,38 @@ def test_original_runs_unchanged():
     old = r.model_dump()
     quality_budget.track(r)
     assert r.model_dump() == old
+
+
+@pytest.mark.parametrize("output,thinking", [(32769, 5), (32768, 24577)])
+async def test_reported_reply_overruns_are_invalid(monkeypatch, output, thinking):
+    from maxbrrr import workloads
+    from maxbrrr.config import Profile
+    from maxbrrr.stream import Response
+
+    async def simulated(*args, **kwargs):
+        return Response(metrics={"output_tokens": output, "reasoning_tokens": thinking})
+
+    monkeypatch.setattr(workloads, "stream", simulated)
+    p = Profile(model="m", url="http://127.0.0.1:8000/v1")
+    a = Attempt(case="direct")
+    body = {"max_tokens": 32768, "chat_template_kwargs": {"enable_thinking": True}}
+    with quality_budget.direct_requests(True):
+        async with httpx.AsyncClient() as http:
+            response = await workloads.request(http, p, a, body, 10)
+    r = record("tool-decisions", False, [a])
+    quality_budget.track(r)
+    assert response.error == "over_cap" and a.status == "error" and "limit" in r.conflicts
+    usage = {
+        "completion_tokens": output,
+        "completion_tokens_details": {"reasoning_tokens": thinking},
+    }
+    event = {"choices": [{"delta": {"content": "hi"}, "finish_reason": "stop"}], "usage": usage}
+    blocks = httpx.Response(
+        200, content="data: " + json.dumps(event) + "\n\ndata: [DONE]\n\n"
+    ).aiter_bytes()
+    assert (
+        await pi._validate_response(
+            blocks, dict(body, model="m", thinking_budget_tokens=24576), None
+        )
+        == "pi_over_cap"
+    )

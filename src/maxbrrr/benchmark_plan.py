@@ -369,7 +369,12 @@ def command(
             if output == "queue":
                 raise ValueError("A result check cannot emit a queue.")
             by_suite = {}
-            seconds = check_results(jobs, check, by_suite=by_suite, split_width=bool(metadata))
+            seconds = check_results(
+                jobs,
+                check,
+                by_suite=by_suite,
+                split_width=bool(metadata) or stage in ("baseline", "load"),
+            )
             summary = {**metadata, "runs": len(jobs), "measured_hours": round(seconds / 3600, 3)}
             if by_suite:
                 summary["previous_limits_by_suite"] = by_suite

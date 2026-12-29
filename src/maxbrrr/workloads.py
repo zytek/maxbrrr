@@ -165,6 +165,8 @@ async def request(
             )
     except TimeoutError:
         result = Response(error="timeout", metrics={"elapsed_s": perf_counter() - start})
+    if not result.error and quality_budget.direct_overrun(payload, result.metrics):
+        result.error = "over_cap"
     if receipt:
         result.metrics.update(openrouter.accounting([receipt]))
         # The gateway may buffer and transform upstream events.

@@ -191,6 +191,7 @@ async def _validate_response(
     peaks: dict[str, int] | None = None,
 ) -> str | None:
     """Check each response, including compactions with smaller output budgets."""
+    from . import quality_budget
     from .stream import _events, _Failure, _Stream
 
     state = _Stream(receipt)
@@ -226,7 +227,7 @@ async def _validate_response(
                 return None if state.result.finish else "pi_missing_finish"
             event = json.loads(raw)
             state.event(event, arrival, request["model"])
-            if (state.counts["output_tokens"] or 0) > request["max_tokens"]:
+            if quality_budget.exceeds_reply(request, state.counts):
                 return "pi_over_cap"
             if forbidden:
                 for choice in event.get("choices", []):
@@ -234,6 +235,12 @@ async def _validate_response(
                     for key in ("content", "reasoning", "reasoning_content"):
                         if leaked(key, delta.get(key)):
                             return "session_leak"
+                    # The stream validated the blocks and checked that aliases agree.
+                    # Scan both the details alone and turns that switch representation.
+                    details = "".join(p["text"] for p in delta.get("reasoning_details") or [])
+                    reasoning = details or delta.get("reasoning") or delta.get("reasoning_content")
+                    if leaked("reasoning_details", details) or leaked("all_reasoning", reasoning):
+                        return "session_leak"
                     for call in delta.get("tool_calls") or []:
                         for key in ("name", "arguments"):
                             value = (call.get("function") or {}).get(key)
@@ -265,6 +272,7 @@ class _Coverage:
     route: openrouter.Route | None = None
     receipts: list[openrouter.Receipt] = field(default_factory=list)
     peaks: dict[str, int] = field(default_factory=dict)
+    requested: dict[int, int] = field(default_factory=dict)
     payloads: list[phases.Payload] = field(default_factory=list)
     treatment: harness.Treatment = field(default_factory=harness.Treatment)
     missing: set[str] = field(default_factory=set)
@@ -290,6 +298,8 @@ async def _bridge(
                 raise ValueError
             data = _request(await reader.readexactly(n), fixed, hosted=coverage.route is not None)
             modified = coverage.treatment.apply(data)
+            if "thinking_budget_tokens" in data:
+                coverage.requested[coverage.validated + 1] = data["thinking_budget_tokens"]
             receipt = None
             if coverage.route:
                 data = coverage.route.payload(data)
@@ -589,6 +599,8 @@ def _summarize(
             for key in coverage.missing:
                 metrics[key] = None
     if coverage:
+        for ordinal, budget in coverage.requested.items():
+            metrics[f"requested_thinking_{ordinal}"] = budget
         for key, peak in coverage.peaks.items():
             metrics[f"max_reply_{key}"] = peak
             if key in coverage.missing or sent is None or coverage.validated != len(sent):

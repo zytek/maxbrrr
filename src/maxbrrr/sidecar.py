@@ -126,7 +126,13 @@ def summary(run: Run, data: Sidecar) -> dict:
 
     budgets = sorted({r.thinking_budget for r in verified if r.thinking_budget is not None})
     budget = run.settings.get("thinking_budget_tokens", run.evidence.get("thinking_budget"))
-    if budget is not None and any(b != budget for b in budgets):
+    if any(
+        row.thinking_budget is not None
+        and (expected := jobs[row.job].metrics.get(f"requested_thinking_{row.ordinal}", budget))
+        is not None
+        and row.thinking_budget != expected
+        for row in verified
+    ):
         issues.append("thinking_budget_mismatch")
 
     def total(field: str):

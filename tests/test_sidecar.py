@@ -179,3 +179,20 @@ def test_compare_measured_budget_to_request(capture):
     payload["requests"][1]["thinking_budget"] = 12288
     report = sidecar.summary(run, sidecar.Sidecar.model_validate(payload))
     assert "thinking_budget_mismatch" in report["issues"]
+
+
+def test_reduced_compaction_allowance_must_match_ordinal(capture):
+    run, payload = capture
+    run.settings["thinking_budget_tokens"] = 24576
+    run.attempts[0].metrics["requested_thinking_2"] = 3072
+    for request, budget in zip(payload["requests"], (24576, 3072), strict=True):
+        request["thinking_budget"] = budget
+    assert (
+        "thinking_budget_mismatch"
+        not in sidecar.summary(run, sidecar.Sidecar.model_validate(payload))["issues"]
+    )
+    payload["requests"][1]["thinking_budget"] = 24576
+    assert (
+        "thinking_budget_mismatch"
+        in sidecar.summary(run, sidecar.Sidecar.model_validate(payload))["issues"]
+    )

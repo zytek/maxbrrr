@@ -438,6 +438,22 @@ async def test_partial_usage_and_interrupted_leak():
             events.append({"choices": [{"delta": delta}]})
         assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"
 
+    first = {"type": "reasoning.text", "format": "unknown", "index": 0, "text": "se"}
+    last = first | {"index": 1, "text": "cret"}
+    for deltas in (
+        [{"reasoning_details": [first, last]}],
+        [{"reasoning_details": [first]}, {"reasoning_details": [last]}],
+        [{"reasoning": "se"}, {"reasoning_details": [last]}],
+    ):
+        events = [{"choices": [{"delta": delta}]} for delta in deltas]
+        assert await pi._validate_response(chunks(events), req, "secret") == "session_leak"
+
+    duplicate = {"reasoning": "se", "reasoning_details": [first]}
+    events = [{"choices": [{"delta": duplicate, "finish_reason": "stop"}]}, "[DONE]"]
+    assert await pi._validate_response(chunks(events), req, "sese") is None
+    duplicate["reasoning_details"] = [{"type": "reasoning.encrypted", "data": "opaque"}]
+    assert await pi._validate_response(chunks(events), req, None) == "pi_malformed"
+
 
 def test_timeout_separates_unfinished_tests_from_completed_tool_time():
     out = (

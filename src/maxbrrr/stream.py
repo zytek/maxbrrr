@@ -82,6 +82,36 @@ def _fragment(value: object) -> str:
     return value
 
 
+def _reasoning(delta: dict) -> str:
+    """Coalesce matching representations of one reasoning delta in wire order."""
+    plain = _fragment(delta.get("reasoning"))
+    alternate = _fragment(delta.get("reasoning_content"))
+    if plain and alternate and plain != alternate:
+        raise ValueError
+    text = plain or alternate
+    details = delta.get("reasoning_details")
+    if details is None:
+        return text
+    if not isinstance(details, list):
+        raise TypeError
+    fragments = []
+    for part in details:
+        if (
+            _object(part).get("type") != "reasoning.text"
+            or set(part) - {"type", "text", "format", "index"}
+            or not isinstance(part.get("text"), str)
+            or not isinstance(part.get("format", ""), str)
+            or type(part.get("index", 0)) is not int
+            or part.get("index", 0) < 0
+        ):
+            raise ValueError
+        fragments.append(part["text"])
+    detailed = "".join(fragments)
+    if text and detailed and text != detailed:
+        raise ValueError
+    return text or detailed
+
+
 def _counter(value: object) -> int | None:
     if value is None:
         return None
@@ -163,7 +193,7 @@ class _Stream:
 
     def delta(self, delta: dict, arrival: float) -> bool:
         content = _fragment(delta.get("content"))
-        reasoning = _fragment(delta.get("reasoning")) or _fragment(delta.get("reasoning_content"))
+        reasoning = _reasoning(delta)
         if content:
             self.result.metrics.setdefault("visible_s", arrival)
             self.result.text += content

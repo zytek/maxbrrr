@@ -181,3 +181,9 @@ Under `--original`, Pi application output experiments record the effective per-r
 ## Research amendments
 
 The archive keeps original catalog claims separate from dated findings. A finding cites one or more exact catalog revisions and canonical run digests. Corrections supersede an earlier entry on the same cards. A local Git commit can anchor historical evidence outside active results. Hosted parent references use the frozen input digest. Neither reference mechanism makes the old run eligible for selection. Use `archive check --verify-archived` to resolve the actual blobs, including the hosted parents.
+
+### Reply validation and reasoning events
+
+New unified runs record `reply_validation=usage-v2`. A reported completion or reasoning count above its actual per-call ceiling invalidates that attempt and marks a limit conflict. Missing counters cannot establish enforcement. Record requested Pi thinking allowances by request ordinal so an attested compaction request can be checked against its smaller cap. Retain all earlier histories as recorded.
+
+Hosted runs record `reasoning_stream=text-details-v2`. Validated reasoning text details contribute to payload timing and session leak detection. Duplicate representations in one event count once and inconsistent or unsupported encodings fail validation. Do not mix those timing records with older hosted measurements.

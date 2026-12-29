@@ -63,6 +63,23 @@ def apply_direct(payload: dict):
         payload["thinking_budget_tokens"] = THINKING
 
 
+def direct_overrun(request: dict, counts: dict) -> bool:
+    return _direct.get() and exceeds_reply(request, counts)
+
+
+def exceeds_reply(request: dict, counts: dict) -> bool:
+    """Compare reported single-reply usage only. Absent usage is not a measured zero."""
+    return any(
+        type(request.get(cap)) is int
+        and counts.get(field) is not None
+        and counts[field] > request[cap]
+        for cap, field in (
+            ("max_tokens", "output_tokens"),
+            ("thinking_budget_tokens", "reasoning_tokens"),
+        )
+    )
+
+
 def previous(suite: str, agent: bool) -> dict[str, int]:
     """Original staged-v1 limits, including the selected 32K application controls."""
     if suite in PROBES:
@@ -81,6 +98,11 @@ def track(run: Run):
     """Compare like units. A partial maximum can prove a breach but cannot rule one out."""
     if run.settings.get("quality_budget") != VERSION:
         return
+    if (
+        any(a.error in ("over_cap", "pi_over_cap") for a in run.attempts)
+        and "limit" not in run.conflicts
+    ):
+        run.conflicts.append("limit")
     agent = "pi_request_limit" in run.settings
     old = previous(run.protocol.removesuffix("-v1"), agent)
     limits: dict[str, Value] = dict(old)
