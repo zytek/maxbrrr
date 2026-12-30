@@ -50,7 +50,15 @@ async def test_fixed_pairs_and_grades(tmp_path, monkeypatch):
     assert not parallel._scored_queue(r)
 
 
-async def test_vllm_allowances(monkeypatch):
+@pytest.mark.parametrize(
+    ("engine", "field"),
+    [
+        ("vllm", "thinking_token_budget"),
+        ("spark-cu", "thinking_budget"),
+        ("generic", "thinking_budget_tokens"),
+    ],
+)
+async def test_wire_allowances(monkeypatch, engine, field):
     body = {
         "model": "controlled",
         "stream": True,
@@ -60,8 +68,10 @@ async def test_vllm_allowances(monkeypatch):
     canonical = pi._request(
         json.dumps(body).encode(), {"max_tokens": 32768, "thinking_budget_tokens": 24576}
     )
-    quality_budget.wire_budget(canonical, "vllm")
-    assert canonical["thinking_token_budget"] == 384 and "thinking_budget_tokens" not in canonical
+    quality_budget.wire_budget(canonical, engine)
+    keys = {"thinking_budget_tokens", "thinking_budget", "thinking_token_budget"}
+    assert keys.intersection(canonical) == {field}
+    assert canonical[field] == 384
     assert quality_budget.reasoning_excess(canonical, {"reasoning_tokens": 389}) == 5
     seen = {}
 
@@ -74,12 +84,16 @@ async def test_vllm_allowances(monkeypatch):
         async with httpx.AsyncClient() as client:
             await workloads.request(
                 client,
-                Profile(engine="vllm", model="m", url="http://localhost/v1"),
+                Profile(engine=engine, model="m", url="http://localhost/v1"),
                 Attempt(case="direct"),
                 {"chat_template_kwargs": {"enable_thinking": True}, "max_tokens": 32768},
                 10,
             )
-    assert seen["thinking_token_budget"] == 24576 and "thinking_budget_tokens" not in seen
+    assert keys.intersection(seen) == {field}
+    assert seen[field] == 24576
+    untouched = {"max_tokens": 128}
+    quality_budget.wire_budget(untouched, engine)
+    assert untouched == {"max_tokens": 128}
 
 
 async def test_study_inputs_match_across_widths(tmp_path):

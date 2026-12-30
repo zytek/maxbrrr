@@ -51,6 +51,7 @@ For metered references use the [OpenRouter workflow](openrouter.md). For local p
 | vllm-ornith | 127.0.0.1:8000/v1 | ornith | 262,144 |
 | ninfer-qwen4 | 127.0.0.1:8080/v1 | qwen4-35b-a3b | 131,072 |
 | hibana-qwen4 | 127.0.0.1:30008/v1 | auto, requires one advertised model | 131,072 |
+| [spark-cu-crown-low, high, xhigh](spark-cu-crown.md) | 127.0.0.1:9003/v1 | nemochonk-nano | 262,144 |
 
 These are intended settings from the local launch plans. Inspect before use, particularly the auto-selected Hibana ID. Override the alias with `--model` or copy the TOML to a new profile for a different build, quantization or context. Keep credentials out of profiles. `MAXBRRR_API_KEY` is optional and is sent to the selected endpoint. Use trusted loopback or HTTPS endpoints.
 

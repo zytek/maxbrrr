@@ -203,3 +203,12 @@ The [width panels](width-panels.md) extend the fixed-group experiment through se
 The C1/C2 repository and application width panels exercise the same grading and isolation paths as their named workloads. They keep separate protocol identifiers, require the pinned archive or browser, and never enter baseline selection. See [the panel procedure](width-panels.md).
 
 The width report also records `queue-cost-v1` for the [cost of all selected queues](width-panels.md#budget-for-every-collected-queue). This offline calculation preserves measured time spent on unresolved grades while leaving the timing eligibility, individual verdicts and protocol versions unchanged.
+
+## Crown reasoning evidence
+
+The [spark.cu Crown profile](spark-cu-crown.md) separates effort, Tekken
+prompt mapping and the Think-Guard limit. The `spark-cu` engine translates
+the canonical quality-v1 allowance to `thinking_budget` on direct and Pi
+requests after any Pi compaction adjustment. Hash the transmitted request
+and retain the canonical limit in settings. The adapter changes the request
+contract for this engine only. Preserve generic-engine histories separately.

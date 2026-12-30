@@ -1,0 +1,18 @@
+version = 1
+model = "nemochonk-nano"
+engine = "spark-cu"
+build = "02f1c43a32ca86bedbc4334efa3c0208f4fbe0cd"
+weights = "001e8a39c5a0559a4da5683056bcc5547f0a2a18"
+# SHA-256 of src/tekken.cpp, including format_chat_v15_multimodal.
+template_sha256 = "2fde568c2226a1f39941524497b8e90b52ce1dfc94b159c8c02be94fb4734113"
+sources = [
+  "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/001e8a39c5a0559a4da5683056bcc5547f0a2a18",
+  "https://github.com/andginja/spark.cu/tree/02f1c43a32ca86bedbc4334efa3c0208f4fbe0cd/src",
+  "https://github.com/andginja/spark.cu/blob/v12.0.1/scripts/launch.sh",
+  "https://huggingface.co/andginja/NemoChonk-Nano-95B-A7B-DFlash2-v12/tree/4afc550a34ad3ccc8af2ae3c1f937b8ce724abbf",
+  "https://huggingface.co/andginja/Mistral-5-Nano-95B-A7B-EAGLE3-3Tap/blob/e325da650245f97866c5aa6b0e2398cf08d0e470/eagle3_v10_crown.safetensors"
+]
+behavior = "v12-crown with global SAM disabled and Think-Guard enabled. Low, high and xhigh select low, high and max Tekken prompts. Keep xhigh on the wire. The native defaults for low, high and xhigh are 1536, 8192 and 16384. Explicit thinking_budget overrides these defaults. Check the 75 percent reply cap."
+limitations = "The spark-cu adapter translates the Pi and direct request limit to thinking_budget. Verify actual budgets, tool streaming, sampling, cache reuse, active drafts and seed handling separately. No matched budget claim from request fields alone."
+modes = {low="low",high="high",xhigh="xhigh"}
+sampling = {temperature=1.0,top_p=1.0,min_p=0.005}

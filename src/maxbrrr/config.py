@@ -28,6 +28,7 @@ class Profile(Record):
         "ninfer",
         "hibana",
         "sglang",
+        "spark-cu",
         "generic",
         "infernix",
         "veloengine",

@@ -26,6 +26,14 @@ def test_mappings_and_recipe_drift():
             research.read(ROOT, p)
 
 
+@pytest.mark.parametrize("level", ["low", "high", "xhigh"])
+def test_crown_profile(level):
+    _, profile = config.load_profile(ROOT, f"spark-cu-crown-{level}", None, None)
+    review = research.read(ROOT, profile)
+    assert profile.engine == "spark-cu"
+    assert profile.reasoning == review.modes[level] == level
+
+
 def test_snapshot_identity(tmp_path):
     _, p = config.load_profile(ROOT, "flash-low", None, None)
     review = research.read(ROOT, p)

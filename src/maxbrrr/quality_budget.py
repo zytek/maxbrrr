@@ -63,10 +63,14 @@ def apply_direct(payload: dict):
         payload["thinking_budget_tokens"] = THINKING
 
 
+_BUDGET_FIELDS = {"vllm": "thinking_token_budget", "spark-cu": "thinking_budget"}
+
+
 def wire_budget(payload: dict, engine: str):
     """Translate after bounding compaction. Retain the canonical spelling in run settings."""
-    if engine == "vllm" and "thinking_budget_tokens" in payload:
-        payload["thinking_token_budget"] = payload.pop("thinking_budget_tokens")
+    key = _BUDGET_FIELDS.get(engine)
+    if key and "thinking_budget_tokens" in payload:
+        payload[key] = payload.pop("thinking_budget_tokens")
 
 
 def direct_overrun(request: dict, counts: dict) -> bool:
@@ -82,7 +86,9 @@ def exceeds_reply(request: dict, counts: dict) -> bool:
 def reasoning_excess(request: dict, counts: dict) -> int:
     # Forced-close tokens can be included by the engine. Preserve the reply and
     # require independent verification before accepting it as a matched budget.
-    cap = request.get("thinking_budget_tokens", request.get("thinking_token_budget"))
+    cap = request.get("thinking_budget_tokens")
+    if cap is None:
+        cap = next((request[k] for k in _BUDGET_FIELDS.values() if k in request), None)
     return max(0, (counts.get("reasoning_tokens") or 0) - cap) if type(cap) is int else 0
 
 
