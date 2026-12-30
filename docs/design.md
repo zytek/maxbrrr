@@ -212,3 +212,46 @@ the canonical quality-v1 allowance to `thinking_budget` on direct and Pi
 requests after any Pi compaction adjustment. Hash the transmitted request
 and retain the canonical limit in settings. The adapter changes the request
 contract for this engine only. Preserve generic-engine histories separately.
+
+### Pi relay shutdown
+
+The isolated HTTP relay runs on a daemon thread. A response write can fail while
+the interpreter is exiting. The standard server error handler writes a traceback
+to buffered stderr and can abort the process during shutdown. The relay records
+the exception type with one direct write to the private diagnostic pipe. This
+changes error logging only. The client must still receive a complete stream and
+finish, Pi must exit successfully and the grader must validate the task. Keep
+prior process failures in history and record any replay under its own revision.
+
+### Substitution review v2
+
+The frozen repository-hard-v1 fixture distinguishes ordinary field writes on a miss,
+but the reference can still rewrite the record when the target is NF. This affects
+submitted regression tests. The offline review reports the original grade, a
+`reference_only` grade with the repaired reference and unchanged candidate gates,
+and a separate `reviewed` grade requiring correct NF behavior for both sub and gsub
+on a match and a miss. New probes check the substitution count, field count and
+exact record bytes. The two derived grades have different meanings. Keep them out
+of the v1 baseline and preserve the original time. An ungraded attempt receives
+neither derived grade. Apply this review to an entire comparison group before
+drawing conclusions about effort or concurrency.
+
+### Repository hard grader v2
+
+The suite and queue protocol stays `repository-hard-v1`. Its new
+`settings.grader` is `repository-hard-v2`. Fixture hashes cover the new
+wording, controls, test reader and independent solution. Reports still recognize
+the old grader. Matching, diagnostic retries and the current quality plan must
+keep the grader versions separate. Use the original evaluator revision to replay
+old fixtures. The offline reviews above are sensitivity checks of old prompts.
+They do not recreate an attempt under the new instructions.
+
+The v2 Go reference skips assignment to the special NF target when a substitution
+returns zero. Both operations have positive and negative checks. Further controls
+exercise successful same-value writes and repeated misses. Field splitting now
+specifies the upstream empty-separator exception. Python occupancy requires the
+peer count at dispatch even when there is no useful event. All submissions must
+run the same test identities on all three trees. Diagnostic counts distinguish
+mixed assertions and errors in Python and subtests missing below a failed Go
+parent. Neither observation overrides a strict failure. Only counts leave the
+private grader.

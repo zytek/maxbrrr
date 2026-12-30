@@ -526,3 +526,62 @@ def test_hosted_text_reasoning_echo_only():
     ):
         with pytest.raises(ValueError):
             pi._request(raw(assistant | {"reasoning_details": [part | invalid]}), {}, hosted=True)
+
+
+def test_relay_disconnect_does_not_log_through_buffered_stderr(monkeypatch, capfd):
+    # Exercise the actual socketserver exception path without a live provider.
+    import socket
+
+    class Disconnected(_pi_child.Relay):
+        def do_POST(self):
+            raise BrokenPipeError("private response bytes")
+
+    def unexpected_stderr(*args, **kwargs):
+        pytest.fail("relay used buffered stderr on the daemon thread")
+
+    with _pi_child.RelayServer(("127.0.0.1", 0), Disconnected) as server:
+        server.timeout = 2
+        with socket.create_connection(server.server_address, timeout=2) as client:
+            client.sendall(b"POST /v1/chat/completions HTTP/1.0\r\nContent-Length: 0\r\n\r\n")
+            with monkeypatch.context() as m:
+                m.setattr(_pi_child.sys.stderr, "write", unexpected_stderr)
+                server.handle_request()
+            assert client.recv(1) == b""
+    assert capfd.readouterr().err == "Pi relay exception: BrokenPipeError\n"
+
+
+def test_relay_shutdown_with_closed_stderr():
+    import subprocess
+    import sys
+
+    child = r"""
+import os,socket,threading,sys
+import importlib.util
+spec=importlib.util.spec_from_file_location("child",sys.argv[1])
+child=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(child)
+finished=threading.Event()
+class Disconnect(child.Relay):
+    def do_POST(self):
+        raise BrokenPipeError("private message")
+class Server(child.RelayServer):
+    def handle_error(self,request,address):
+        super().handle_error(request,address)
+        finished.set()
+with Server(("127.0.0.1",0),Disconnect) as server:
+    threading.Thread(target=server.serve_forever,daemon=True).start()
+    with socket.create_connection(server.server_address,timeout=2) as c:
+        c.sendall(b"NOT A VALID REQUEST LINE\r\n\r\n")
+        assert c.recv(1024)
+    os.close(2)
+    with socket.create_connection(server.server_address,timeout=2) as c:
+        c.sendall(b"POST / HTTP/1.0\r\n\r\n")
+        assert finished.wait(2)
+"""
+    result = subprocess.run(
+        [sys.executable, "-IB", "-c", child, _pi_child.__file__],
+        check=False,
+        capture_output=True,
+        timeout=8,
+    )
+    assert result.returncode == 0 and not result.stderr

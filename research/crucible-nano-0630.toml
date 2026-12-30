@@ -1,0 +1,17 @@
+version = 1
+model = "nemochonk-nano-95b-a7b-preview"
+engine = "generic"
+build = "986eb9d1169e7678dc3c3526ae8622f01deb7b13"
+weights = "001e8a39c5a0559a4da5683056bcc5547f0a2a18"
+template_sha256 = "14e665fe1da8d0d1dcb527002d32f45737b854429aa6cd54889194aa98fb28e2"
+sources = [
+  "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview/tree/001e8a39c5a0559a4da5683056bcc5547f0a2a18",
+  "https://huggingface.co/jaedynch/NemoChonk-Nano-95B-A7B-EXL3-full-k54/tree/5ee92c6adbe501a6d158f3af1b174dc5d4ad2442",
+  "https://github.com/jaedync/crucible-strix-halo/blob/986eb9d1169e7678dc3c3526ae8622f01deb7b13/docs/models/nemochonk.md",
+  "https://github.com/jaedync/crucible-strix-halo/blob/986eb9d1169e7678dc3c3526ae8622f01deb7b13/rust/crucible-server/src/api/validate.rs",
+  "https://github.com/jaedync/crucible-strix-halo/blob/986eb9d1169e7678dc3c3526ae8622f01deb7b13/rust/crucible-chat/src/thinking.rs"
+]
+behavior = "Crucible v0.63.0 maps low, high and xhigh to low, high and max in Tekken v15. The OpenAI-compatible API accepts thinking_budget_tokens. At 32768 total the automatic 15 percent reserve allows 27853 without a request budget. An explicit 24576 fits alongside the minimum answer reserve."
+limitations = "Four streams, full-k54 EXL3 trunk overlay and built-in MTP, vision off. The pinned template is rust/crucible-chat/src/nemochonk/prompt.rs. Use the plain model alias and avoid the prime variant. The generic transport keeps the canonical budget field. Verify token accounting and the rendered effort independently."
+modes = {low="low",high="high",xhigh="xhigh"}
+sampling = {temperature=1.0,top_p=1.0,min_p=0.005,top_k=0}

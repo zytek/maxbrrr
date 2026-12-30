@@ -26,6 +26,7 @@ from . import (
     decisions,
     deployment,
     gallery,
+    hard,
     history,
     inventory,
     judge,
@@ -325,7 +326,7 @@ async def execute(
         if suite == "repository-hard" or (
             suite == "task" and task in tasks.SUITES["repository-hard"]
         ):
-            intended["grader"] = "repository-hard-v1"
+            intended["grader"] = hard.VERSION
         if unified:
             agent = intended["timing"] == "pi-json-v1"
             if agent:
@@ -335,7 +336,9 @@ async def execute(
             )
             if queued:
                 intended["concurrency"] = concurrency
-        if retry and retry[0].settings.get("grader") in ("repository-v1", "repository-hard-v1"):
+        if retry and retry[0].settings.get("grader") in ("repository-v1", *hard.GRADERS):
+            if retry[0].settings.get("grader") == "repository-hard-v1":
+                fail("Use the original evaluator to recheck repository-hard-v1.")
             intended["grader"] = retry[0].settings["grader"]
         if unified:
             intended["reply_validation"] = "usage-v2"

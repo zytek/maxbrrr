@@ -20,3 +20,18 @@ Every job uses a fresh tree. The behavioral checks build the application, run it
 Author tests through the public interpreter or parser API already present in the starting tree. For example, a test may execute an AWK program with `interp.Exec`, fail on an unexpected execution error and compare the resulting output to a literal expected value. Referencing a newly added Go field directly can prevent the original tree from compiling and will not demonstrate a failing assertion. Use `go test -mod=vendor ./...` in the isolated workspace.
 
 The calibration code in [repo_hard_go.py](../src/maxbrrr/repo_hard_go.py) keeps reference edits, representative tests and partial solutions outside the agent workspace. Every partial solution targets a particular challenge while preserving the controls. The finite probes exercise public behavior. They do not prove all integration details, such as every disassembler output or interpreter reuse scenario.
+
+## Grader v2 calibration
+
+Keep the pinned tree unchanged. The substitution reference restores the injected
+regressions and also corrects the compiler's writeback to NF on a miss. Test both
+sub and gsub, including a successful write that keeps the same field count. An
+unmodified upstream compiler must fail the miss controls. An implementation that
+simply suppresses all NF writes must fail the hit controls. Field splitting keeps
+GoAWK's character splitting for the empty string and empty regex literal. A
+nonempty nullable regex still ignores zero-width matches. Earlier prompts left
+the empty-regex case ambiguous.
+
+Keep subtest discovery independent of prerequisite assertions. Return from just
+the failed subtest or use independent top-level tests. Missing descendants are
+diagnostic evidence and still fail the strict identity rule.

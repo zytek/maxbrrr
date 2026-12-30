@@ -67,7 +67,11 @@ def python_events(output: bytes, files: dict[str, bytes]):
         return {}
     events = {}
     for key, state in json.loads(lines[0].removeprefix(b"MAXBRRR_TESTS=")):
-        if key in events or key.split("::")[0] not in files or state not in ("pass", "assertion"):
+        if (
+            key in events
+            or key.split("::")[0] not in files
+            or state not in ("pass", "assertion", "error")
+        ):
             return {}
         events[key] = state
     return events
@@ -145,6 +149,10 @@ def classify(
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         events = {}
     if events:
+        if "error" in events.values():
+            # A raised exception cannot supply the required failing assertion.
+            # Preserve the other observations for diagnostic reporting only.
+            return "invalid", events
         if result.returncode == 0 and all(v == "pass" for v in events.values()):
             return "pass", events
         if result.returncode == 1 and "assertion" in events.values():
@@ -158,7 +166,7 @@ async def score(
     start = perf_counter()
     a.metrics["test_files"] = len(files)
     go = a.case.startswith("repo-go-")
-    identities = []
+    observed = []
     try:
         for stage, source in zip(STAGES, (base, candidate, reference), strict=True):
             key = "tests_" + stage
@@ -198,14 +206,25 @@ async def score(
                     a.metrics[key + "_failed"] = sum(
                         value == "assertion" for value in events.values()
                     )
-                identities.append(set(events))
+                    errors = list(events.values()).count("error")
+                    if errors:
+                        a.metrics[key + "_errors"] = errors
+                observed.append(events)
         a.checks["tests_present"] = bool(files)
         if files:
             for stage in STAGES:
                 key = "tests_" + stage
                 a.checks[key] = a.outcomes[key] == ("assertion" if stage == "base" else "pass")
-            if all(identities):
-                a.checks["tests_consistent"] = all(ids == identities[0] for ids in identities)
+            if all(observed):
+                before, after, independent = observed
+                a.checks["tests_consistent"] = before.keys() == after.keys() == independent.keys()
+                if go and after.keys() == independent.keys() and before.keys() < after.keys():
+                    missing = after.keys() - before.keys()
+                    if all(
+                        any(before.get(k[:i]) == "assertion" for i, c in enumerate(k) if c == "/")
+                        for k in missing
+                    ):
+                        a.metrics["tests_base_unreached_descendants"] = len(missing)
         a.metrics["test_quality"] = int(
             all(v for k, v in a.checks.items() if k.startswith("tests_"))
         )
@@ -213,8 +232,8 @@ async def score(
         a.metrics["test_quality_s"] = perf_counter() - start
 
 
-def summary(attempts: list[Attempt]) -> str:
-    lines = ["## Test quality · v1", ""]
+def summary(attempts: list[Attempt], grader: str = "repository-hard-v1") -> str:
+    lines = [f"## Test quality · {grader}", ""]
     for key, label in (("functional_pass", "Implementation"), ("test_quality", "Regression tests")):
         values = [a.metrics.get(key) for a in attempts]
         lines.append(
@@ -234,6 +253,10 @@ def summary(attempts: list[Attempt]) -> str:
         count = a.metrics.get(key + "_observed")
         failed = a.metrics.get(key + "_failed")
         if count and failed is not None:
+            if errors := a.metrics.get(key + "_errors"):
+                return f"{state} ({failed} assertions failed, {errors} errors in {count} tests)"
+            if absent := a.metrics.get(key + "_unreached_descendants"):
+                return f"{state} ({failed}/{count} failed, {absent} absent under failed parents)"
             return f"{state} ({failed}/{count} failed)"
         return state
 

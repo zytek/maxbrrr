@@ -106,3 +106,34 @@ async def test_private_events_never_published(tmp_path, monkeypatch):
     await tq.score(a, tmp_path, tmp_path, tmp_path, {"tests/test_demo.py": b""}, io.BytesIO())
     assert a.outcomes["tests_candidate"] == "pass"
     assert "private_marker" not in a.model_dump_json() + tq.summary([a])
+
+
+def test_mixed_python_errors_remain_invalid():
+    raw = b'MAXBRRR_TESTS=[["f::x","assertion"],["f::y","error"]]'
+    for code in (0, 1):
+        state, events = tq.classify(sandbox.Result(code, raw, b""), {"f": b""}, False)
+        assert state == "invalid" and events == {"f::x": "assertion", "f::y": "error"}
+
+
+@pytest.mark.parametrize(
+    "parent,missing",
+    [("assertion", "TestRoot/child"), ("pass", "TestRoot/child"), ("assertion", "TestOther")],
+)
+async def test_missing_go_children_are_not_automatically_credited(
+    tmp_path, monkeypatch, parent, missing
+):
+    base = {"pkg:TestRoot": parent}
+    fixed = {"pkg:TestRoot": "pass", "pkg:" + missing: "pass"}
+    sequence = iter([("assertion", base), ("pass", fixed), ("pass", fixed)])
+
+    async def run(*args, **kwargs):
+        return sandbox.Result(0, b"", b"")
+
+    monkeypatch.setattr(tq.sandbox, "run", run)
+    monkeypatch.setattr(tq, "classify", lambda *args: next(sequence))
+    a = Attempt(case="repo-go-demo")
+    await tq.score(a, tmp_path, tmp_path, tmp_path, {"regression_test.go": b""}, io.BytesIO())
+    assert a.metrics["test_quality"] == 0 and a.checks["tests_consistent"] is False
+    assert a.metrics.get("tests_base_unreached_descendants", 0) == int(
+        parent == "assertion" and "/" in missing
+    )

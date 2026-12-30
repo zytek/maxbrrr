@@ -14,7 +14,23 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 
+class RelayServer(HTTPServer):
+    def handle_error(self, request, client_address):
+        # A downstream disconnect can race Python finalization on the daemon
+        # thread. socketserver's default traceback takes buffered stderr's lock.
+        # Leave a private diagnostic without using that lock or echoing payloads.
+        try:
+            os.write(2, f"Pi relay exception: {type(sys.exception()).__name__}\n".encode())
+        except OSError:
+            pass  # The diagnostic pipe may already have closed.
+
+
 class Relay(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        # Even malformed requests must avoid the daemon's buffered stderr.
+        # Do not log request lines, headers or client-controlled arguments.
+        return
+
     def do_POST(self):
         if self.path != "/v1/chat/completions":
             self.send_error(404)
@@ -170,7 +186,7 @@ def _prepare_fixture(control: Path, work: Path) -> None:
 
 def main():
     _prepare_fixture(Path("/control"), Path("/work"))
-    with HTTPServer(("127.0.0.1", 0), Relay) as relay:
+    with RelayServer(("127.0.0.1", 0), Relay) as relay:
         threading.Thread(target=relay.serve_forever, daemon=True).start()
         config = Path("/tmp/agent")
         config.mkdir()

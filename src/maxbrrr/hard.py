@@ -11,7 +11,8 @@ from typing import BinaryIO
 from . import repo_go, repo_hard_go, repo_hard_python, repository, sandbox, test_quality
 from .domain import Attempt, digest
 
-VERSION = "repository-hard-v1"
+VERSION = "repository-hard-v2"
+GRADERS = ("repository-hard-v1", VERSION)
 CASES = tuple(
     case for pair in zip(repo_hard_python.CASES, repo_hard_go.CASES, strict=True) for case in pair
 )
@@ -19,7 +20,10 @@ INSTRUCTIONS = """
 Add regression tests in NEW files. Do not edit any existing tests or use new dependencies.
 The same tests must fail by assertion on the original code and pass on both your
 solution and an independent implementation. Exercise the specified behavior via
-existing interfaces. No skips, build failures, panics or conditional test discovery."""
+existing interfaces. No skips, build failures, panics or conditional test discovery.
+All test and subtest names must run on all three versions. Keep prerequisite
+failures from blocking later subtests. On the original, every failing test must
+fail by assertion. Guard missing values before indexing or unpacking them."""
 PYTHON = """
 Use tests/test_*.py with synchronous pytest functions and plain assert.
 Run python3 -m pytest -q tests/test_your_file.py. Source and offline dependencies

@@ -62,7 +62,8 @@ non-finite endpoints with ValueError before mutating ANY attempt. Leave input
 lists intact. Record per-job first dispatch and last completion as extrema relative
 to start, raw request count and dispatch_i_s/complete_i_s in (begin,end) order.
 Keep client_overlap_s as union time shared with any peer. Count distinct OTHER jobs
-at first dispatch for foreground peers_at_dispatch. Preserve useful_s behavior.
+at first dispatch for foreground peers_at_dispatch, even if no useful event was
+observed. Preserve useful_s behavior.
 Add client_alone_s and client_crowded_s, each measuring union seconds for this job
 when respectively zero or at least TWO other jobs are active. Also add
 client_peer_seconds (integral of distinct active peer count over this job's union).
@@ -516,7 +517,8 @@ def run(data):
     mode,spans=data
     queue=[Attempt(case=x) for x in "abc"]
     queue[0].flags=["foreground"]
-    queue[0].metrics["visible_s"]=2
+    if mode!="missing_event":
+        queue[0].metrics["visible_s"]=2
     if mode=="replace":
         annotate(queue,{"a.1":[(10,11),(12,13)],"b.1":[(9,13)]},9)
     original=json.dumps(spans)
@@ -531,6 +533,8 @@ def run(data):
     rows=[{k:int(v) if type(v) is float and v.is_integer() else v
            for k,v in a.metrics.items()} for a in queue]
     x=rows[0]
+    if mode=="missing_event":
+        return [x.get("peers_at_dispatch"),x.get("useful_s")]
     if mode=="legacy":
         return [peak,x["requests"],x["first_request_s"],x["last_request_s"],x["client_overlap_s"],x["peers_at_dispatch"],x["useful_s"]]
     if mode=="replace":
@@ -721,6 +725,10 @@ def _busy_cases():
             [2, 2, 0, 5, 3, 1, 2],
         ],
         "control_touch": [["legacy", {"a": [[10, 12]], "b": [[12, 15]]}], [1, 1, 0, 2, 0, 0, 2]],
+        "challenge_missing_event": [
+            ["missing_event", {"a": [[10, 12]], "b": [[9, 11]]}],
+            [1, None],
+        ],
         "challenge_nested": [
             ["bins", {"a": [[11, 13], [10, 18]], "b": [[11, 15], [12, 14]], "c": [[12, 13]]}],
             [
@@ -961,6 +969,7 @@ DESCRIPTIONS = {
         "challenge_position_unicode": "Reject positions containing non-ASCII digits",
     },
     _BUSY: {
+        "challenge_missing_event": "Dispatch counts peers without a useful event",
         "control_legacy": "Preserve dispatch order and foreground latency",
         "control_touch": "Exclude intervals touching at one endpoint",
         "control_three": "Count simultaneous peers without double counting duration",

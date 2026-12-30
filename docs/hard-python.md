@@ -16,3 +16,11 @@ These six jobs use 90 Python source and test files from commit `07673bc`. After 
 Each probe receives a synthetic input, with a simulated HTTP transport for the streaming issue or a disposable snapshot for inventory. The controller checks the result against an expected value outside the sandbox. Each issue includes legacy controls, a reference change and a partial implementation that misses a specific edge case. For calibration the reference tests use existing APIs and make a behavioral assertion, so they can run against the original checkout before any solution exists.
 
 These are benchmark assignments. The proposed behaviors do not change production reporting, streaming, timing or inventory APIs. Python tasks exercise selected modules of the pinned tree. They do not certify every historical CLI path or represent an entire release qualification.
+
+## Grader v2 calibration
+
+The occupancy fixture includes an overlapping foreground dispatch with no useful
+event. It still has one peer and no useful time. A missing event cannot erase
+the dispatch count. Regression tests should assert prerequisites before indexing
+results. Mixed assertions and exceptions remain a strict failure with separate
+diagnostic counts.

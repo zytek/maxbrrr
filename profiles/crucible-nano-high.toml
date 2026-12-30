@@ -1,0 +1,13 @@
+engine = "generic"
+model = "nemochonk-nano-95b-a7b-preview"
+build = "986eb9d1169e7678dc3c3526ae8622f01deb7b13"
+weights = "001e8a39c5a0559a4da5683056bcc5547f0a2a18"
+url = "http://127.0.0.1:8791/v1"
+review = "crucible-nano-0630"
+quantization = "mxfp4-exl3-k54"
+context = 262144
+speculation = "mtp"
+cache = "on"
+reasoning = "high"
+policy = "custom"
+sampling = {temperature=1.0,top_p=1.0,min_p=0.005,top_k=0}

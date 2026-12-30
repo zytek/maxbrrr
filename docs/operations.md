@@ -233,3 +233,45 @@ Use the versioned `halogen-flash-0270-medium` profile for a first coding panel, 
 The Halogen v2 Flash Next pack includes a large memory-mapped lookup table. Record whether it lives locally or on a network mount. A warm file cache, prompt cache reuse and KV capacity have different effects. Report startup separately and record missing evidence. The evaluator never selects a launcher or changes server state.
 
 Use a separate run ID for each model and each load level. When only one four-worker guest is available, alternate whole blocks and reserve the guest for a single endpoint during a scored queue. Keep each workload's elapsed seconds and setup time separate. Use the same frozen inputs where compatible. A difference between Strix Flash Next and Spark Qwen4 changes both model and deployment and cannot establish a hardware effect.
+
+For a Pi process error, check the private trace for a relay exception and the
+last fully received event. A normal model stop does not prove that the relay,
+Pi process and task checks all succeeded. On older snapshots a fatal buffered
+stderr lock at interpreter shutdown can follow a response write error. Preserve
+that infrastructure error and any new replay independently. Relay diagnostics
+now record the exception class without including response bodies.
+
+### Offline review of Go substitutions
+
+A v1 reference assigns to NF even when sub or gsub found no match. The assignment
+normalizes the record's spaces. Preserve the v1 run and audit every selected
+submission with the same reviewer. Run only inside its original isolated Lima job,
+without a competing measured workload. Copy the trusted
+[review script](../ops/review_substitution.py) to a temporary file outside
+the job. From the job root invoke the following with the original run ID.
+
+```sh
+.venv/bin/python -IB "$review_script" "$run_id"
+```
+
+The reviewer reads the checked private patch, restores it in a temporary sandbox,
+and verifies the regenerated patch hash, v1 checks, result and regression stages.
+It also requires the corrected reference to pass the existing functional gates
+and two hit and two miss controls. Inspect the emitted JSON before archiving.
+Keep the original ID, run digest, reviewer digest and all three outcomes.
+Only use rows with reproduced evidence for comparisons. Treat missing patches,
+incomplete attempts and unstable replays as unknown. Leave originals untouched.
+
+For the related [hard-task audit](../ops/review_hard_edges.py), use the same
+invocation with the other script in the original job. It checks every fields and
+occupancy submission plus other failed regression gates, excluding substitutions.
+It compares reconstructed v1 checks with saved checks before running additional
+probes. Extra probes and the regression breakdown explain sensitivity. They never
+supply a replacement score. Missing descendants under failed Go parents can mean
+early exit or conditional discovery. Inspect the retained private test before
+drawing conclusions. A mixed pytest error stream alone cannot identify its cause.
+
+New hard jobs use grader `repository-hard-v2` under the same queue protocol.
+Start a fresh comparison group, verify the grader in the plan and all results,
+and requalify the guest after upgrading the evaluator. Keep v1 summaries for
+historical comparisons and select new baselines explicitly.

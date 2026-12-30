@@ -8,7 +8,7 @@ from typing import Literal
 
 import typer
 
-from . import parallel, quality_budget
+from . import hard, parallel, quality_budget
 
 # Keep three serial draws for the full suite. The paired width pilot showed
 # repeat losses under load, so loaded repetitions form a separate sample.
@@ -64,6 +64,8 @@ class Job:
             "attempts": ATTEMPTS[self.suite],
             "required_grader": "application-v2" if self.suite in APPS else None,
         }
+        if self.suite == "repository-hard":
+            spec["required_grader"] = "repository-hard-v1" if self.original else hard.VERSION
         if self.original:
             old = quality_budget.previous(self.suite, agent)
             return {
@@ -72,8 +74,6 @@ class Job:
                 "max_tokens_per_reply": old["output"],
                 "pi_request_limit": old.get("requests"),
             }
-        if self.suite == "repository-hard":
-            spec["required_grader"] = "repository-hard-v1"
         return {
             **spec,
             "pi_request_limit": None,

@@ -33,7 +33,14 @@ def test_hard_go_uses_real_app_and_distinct_public_interface(case, tmp_path):
     assert len(changed) >= 2
     assert all(hard.allowed(case, p) and not p.endswith("_test.go") for p in changed)
     if case in (hard.FIELDS, hard.SUB, hard.ARRAYS):
-        repo_go.verify(work)
+        restored = tmp_path / "restored"
+        shutil.copytree(work, restored)
+        if case == hard.SUB:
+            # Only the compiler fix differs from the upstream tree.
+            compiler = "internal/compiler/compiler.go"
+            assert compiler in changed
+            shutil.copyfile(GOAWK / compiler, restored / compiler)
+        repo_go.verify(restored)
     path, old, partial, check = hard.MUTATIONS[case]
     assert check in checks and check.startswith("challenge_")
     assert old != partial and (work / path).read_text().count(old) == 1

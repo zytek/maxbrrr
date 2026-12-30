@@ -47,10 +47,13 @@ Regex separators must retain leading and trailing empty fields, ignore zero-widt
 matches, and work in split as well as record parsing. In paragraph mode (RS="")
 also split on embedded newlines for a single-character FS, including Unicode,
 without applying that rule to multicharacter regexes. Keep empty records and
-ordinary whitespace behavior intact.""",
+ordinary whitespace behavior intact. Preserve GoAWK's special case for empty
+separators, including split(s,a,//), which splits into individual characters.""",
     SUB: r"""Repair sub and gsub replacement and writeback behavior. With no matches
 preserve the target's original value and type, including field references that
-must not rebuild $0, change NF or normalize spacing. For replacement strings
+must not rebuild $0, change NF or normalize spacing. This includes NF itself
+as the target. A successful substitution on NF must update the field count
+and rebuild the record normally. For replacement strings
 AFTER AWK literal parsing, & expands the match, \& means literal &, \\ means
 one backslash and a backslash before anything else stays literal. Handle mixed
 escapes, trailing backslashes and replacements without ampersands. Keep first
@@ -336,10 +339,35 @@ def _quote(work: Path):
     )
 
 
+def _fix_nf(tree: Path) -> None:
+    # The built-in leaves [count, value]. Storing even an unchanged NF
+    # rebuilds $0. Pop the unused value on a miss, keeping the count.
+    old = "\t\t\t\tc.add(CallBuiltin, Opcode(op))\n\t\t\t\tc.assign(target)"
+    new = """\t\t\t\tc.add(CallBuiltin, Opcode(op))
+                name := target.(*ast.VarExpr).Name
+                if scope, _ := c.scalarInfo(name); scope == resolver.Special && name == "NF" {
+                    c.add(Swap)
+                    c.add(Dupe)
+                    missing := c.jumpForward(JumpFalse)
+                    c.add(Swap)
+                    c.assign(target)
+                    done := c.jumpForward(Jump)
+                    c.patchForward(missing)
+                    c.add(Swap)
+                    c.add(Drop)
+                    c.patchForward(done)
+                } else {
+                    c.assign(target)
+                }"""
+    repo_go._replace(tree, "internal/compiler/compiler.go", old, new.replace("    ", "\t"))
+
+
 def solve(case: str, work: Path):
     if case in _BUGS:
         for path, old, bad in reversed(_BUGS[case]):
             repo_go._replace(work, path, bad, old)
+        if case == SUB:
+            _fix_nf(work)
     else:
         {CAPTURES: _captures, FPAT: _fpat, QUOTE: _quote}[case](work)
 
@@ -474,6 +502,10 @@ def _quote_checks():
 def _fields_checks():
     return {
         "control_space": _check('{print NF,"[" $1 "]"}', "2 [a]\n0 []\n", " a   b \n\n"),
+        "control_empty_string": _check('BEGIN{print split("a界b",a,""),a[2]}', "3 界\n"),
+        "control_empty_input": _check('BEGIN{print split("",a,//),split("",a,"")}', "0 0\n"),
+        "control_nullable": _check('BEGIN{print split("abc",a,/z*/),a[1]}', "1 abc\n"),
+        "control_empty_separator": _check('BEGIN{print split("a界b",a,//),a[2]}', "3 界\n"),
         "control_regex": _check('BEGIN{FS="x*"}{print NF,$1,$2}', "2 ab cd\n", "abxxcd\n"),
         "control_paragraph": _check('BEGIN{RS=""; FS=":+"}{print NF}', "3\n", "a:b\nc:d\n"),
         "challenge_snapshot": _check(
@@ -512,6 +544,26 @@ def _sub_checks():
         "control_zero_width": _check('BEGIN{s="é日"; n=gsub(//,"-",s); print n,s}', "3 -é-日-\n"),
         "control_ampersand": _check(
             'BEGIN{s="A"; sub(/A/,$0,s)} {s="A"; sub(/A/,$0,s); print s}', "&A\n", "\\&&\n"
+        ),
+        "challenge_nf_sub": _check(
+            '{n=sub(/zz/,"1",NF); print n,NF,"[" $0 "]"}', "0 2 [alpha   beta]\n", "alpha   beta\n"
+        ),
+        "control_nf_sub": _check(
+            '{n=sub(/2/,"1",NF); print n,NF,"[" $0 "]"}', "1 1 [alpha]\n", "alpha   beta\n"
+        ),
+        "challenge_nf_gsub": _check(
+            '{n=gsub(/zz/,"1",NF); print n,NF,"[" $0 "]"}', "0 2 [alpha   beta]\n", "alpha   beta\n"
+        ),
+        "control_nf_gsub": _check(
+            '{n=gsub(/2/,"1",NF); print n,NF,"[" $0 "]"}', "1 1 [alpha]\n", "alpha   beta\n"
+        ),
+        "control_same_nf": _check(
+            '{print gsub(/2/,"2",NF),NF,"[" $0 "]"}', "1 2 [alpha beta]\n", "alpha   beta\n"
+        ),
+        "challenge_nested_nf": _check(
+            '{n=sub(/zz/,"1",NF)+gsub(/zz/,"1",NF); print n,(NF<10),"[" $0 "]"}',
+            "0 1 [alpha   beta]\n",
+            "alpha   beta\n",
         ),
         "challenge_spacing": _check(
             '{n=sub(/z/,"X",$2); print n,"[" $0 "]"}', "0 [  a    b]\n", "  a    b\n"
@@ -664,6 +716,10 @@ DESCRIPTIONS = {
     },
     FIELDS: {
         "control_space": "Whitespace and blank record behavior remains intact",
+        "control_empty_string": "Empty string separators split into Unicode characters",
+        "control_empty_input": "Empty input has no fields with empty separators",
+        "control_nullable": "Nullable nonempty patterns ignore zero-width matches",
+        "control_empty_separator": "Empty separators split into Unicode characters",
         "control_regex": "Zero-width separator matches do not split fields",
         "control_paragraph": "Multicharacter regexes preserve embedded paragraph newlines",
         "challenge_snapshot": "Separator changes respect already acquired records",
@@ -680,6 +736,12 @@ DESCRIPTIONS = {
         "control_side_effect": "Array target indices are evaluated exactly once",
         "control_zero_width": "Empty matches respect Unicode character boundaries",
         "control_ampersand": "Escaped and expanding ampersands coexist in replacements",
+        "challenge_nf_sub": "sub on NF, miss preserves the exact record",
+        "control_nf_sub": "sub on NF, hit updates field count and record",
+        "challenge_nf_gsub": "gsub on NF, miss preserves the exact record",
+        "control_nf_gsub": "gsub on NF, hit updates field count and record",
+        "control_same_nf": "Successful same-value substitutions still rebuild the record",
+        "challenge_nested_nf": "Repeated misses preserve field count type and spacing",
         "challenge_spacing": "Unmatched field substitutions preserve original spacing",
         "challenge_missing": "Missing field substitutions do not extend records",
         "challenge_type": "Unmatched scalar substitutions preserve numeric type",

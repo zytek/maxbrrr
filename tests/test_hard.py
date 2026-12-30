@@ -162,3 +162,56 @@ async def test_missing_python_tools_do_not_abandon_run(tmp_path, monkeypatch):
     p = config.Profile(model="demo", url="http://127.0.0.1:8000/v1", context=65536)
     await tasks.agent(tmp_path, run, p, 30, lambda: None)
     assert [a.error for a in run.attempts] == ["missing_toolchain"] * 2
+
+
+def test_hard_versions_stay_distinct():
+    from maxbrrr import benchmark_plan, history, repo_hard_go
+    from maxbrrr.domain import Run
+
+    assert hard.VERSION == "repository-hard-v2"
+    assert (
+        benchmark_plan.Job("repository-hard", 101, "high", original=True).specification()[
+            "required_grader"
+        ]
+        == "repository-hard-v1"
+    )
+    assert (
+        benchmark_plan.Job("repository-hard", 101, "high", 2).specification()["required_grader"]
+        == hard.VERSION
+    )
+    v2 = Run(
+        profile="p",
+        engine="generic",
+        model="m",
+        evaluator="test",
+        protocol="repository-hard-v1",
+        settings={"grader": hard.VERSION},
+        attempts=[hard.plan(repo_hard_go.SUB)],
+    )
+    v1 = v2.model_copy(update={"settings": {"grader": "repository-hard-v1"}})
+    assert "Test quality · repository-hard-v2" in history.report(v2)
+    assert history.matched(v2, v2)
+    assert not history.matched(v1, v2)
+    assert all("Test quality" in history.report(r) for r in (v1, v2))
+
+
+@pytest.mark.slow
+async def test_nf_miss_was_invisible_to_the_old_controls(tmp_path, monkeypatch):
+    from maxbrrr import repo_hard_go as go
+
+    case = go.SUB
+    base = tmp_path / "base"
+    assert "NF itself" in hard.stage(case, base)
+    work = tmp_path / "work"
+    shutil.copytree(base, work)
+    with monkeypatch.context() as legacy:
+        legacy.setattr(go, "_fix_nf", lambda tree: None)
+        go.solve(case, work)
+    a = hard.plan(case)
+    with (tmp_path / "diagnostic").open("wb") as log:
+        await hard.behavior(case, work, log, a)
+    assert {k for k, ok in a.checks.items() if not ok} == {
+        "challenge_nf_sub",
+        "challenge_nf_gsub",
+        "challenge_nested_nf",
+    }

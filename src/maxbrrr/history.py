@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 from statistics import median
 
-from . import app_cases, efficiency, inventory, quality, quality_budget
+from . import app_cases, efficiency, hard, inventory, quality, quality_budget
 from .config import CRITICAL
 from .domain import Attempt, Run, digest, utc
 from .workloads import speed_plan, speed_request
@@ -431,10 +431,10 @@ def report(r: Run) -> str:
         out.append(
             "Checks share page state. One failed interaction can affect later results. Use the private gallery to inspect each attempt."
         )
-    if r.settings.get("grader") == "repository-hard-v1":
+    if r.settings.get("grader") in hard.GRADERS:
         from .test_quality import summary as test_summary
 
-        out.extend(["", test_summary(r.attempts)])
+        out.extend(["", test_summary(r.attempts, str(r.settings["grader"]))])
     if (pi or r.settings.get("grader") in app_cases.GRADERS) and any(a.checks for a in r.attempts):
         from .assessment import breakdown, project
 
@@ -693,11 +693,17 @@ def compare(x: Run, y: Run) -> str:
             out.extend(["", foreground_change(x, y)])
 
     for label, run in (("A", x), ("B", y)):
-        if run.settings.get("grader") == "repository-hard-v1":
+        if run.settings.get("grader") in hard.GRADERS:
             from .reliability import diagnostics
             from .test_quality import summary as test_summary
 
-            out.extend(["", f"## Deployment {label}", test_summary(run.attempts)])
+            out.extend(
+                [
+                    "",
+                    f"## Deployment {label}",
+                    test_summary(run.attempts, str(run.settings["grader"])),
+                ]
+            )
             if any(a.status != "pass" for a in run.attempts):
                 out.extend(diagnostics([run]))
     excluded = timing_exclusions(x, y, pairs)
