@@ -1,0 +1,13 @@
+engine = "generic"
+model = "halogen-qwen3.8-flash-next"
+build = "halogen-0.27.0"
+weights = "73854aea140ad33cd300912dc89f111f24c3eee8"
+url = "http://127.0.0.1:8731/v1"
+review = "flash-halogen-0270"
+quantization = "halogen-v2"
+context = 262144
+speculation = "mtp"
+cache = "on"
+reasoning = "medium"
+policy = "custom"
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import socket
@@ -159,7 +160,16 @@ def _stream(lines, target):
         target.flush()
 
 
+def _prepare_fixture(control: Path, work: Path) -> None:
+    # Only the two flat core panels opt in. Set mtimes in the actual sandbox
+    # after tmpfs import and before the agent can create files or edit them.
+    if (control / "panel-fixture-v1").is_file():
+        for path in (work, *work.iterdir()):
+            os.utime(path, (946684800, 946684800), follow_symlinks=False)
+
+
 def main():
+    _prepare_fixture(Path("/control"), Path("/work"))
     with HTTPServer(("127.0.0.1", 0), Relay) as relay:
         threading.Thread(target=relay.serve_forever, daemon=True).start()
         config = Path("/tmp/agent")

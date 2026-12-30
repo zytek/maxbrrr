@@ -10,7 +10,7 @@ import typer
 from pydantic import Field
 
 from . import config, workloads
-from .domain import Label, Record, Run, digest
+from .domain import WIDTH_LIMITS, Label, Record, Run, digest
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -124,7 +124,7 @@ def launch_evidence(
             raise ValueError("incomplete launch evidence")
     request_only = (
         unified
-        and suite == "width-study"
+        and suite in WIDTH_LIMITS
         and expected_budget is None
         and data.get("thinking_budget_source") == "request-only"
         and "thinking_budget" not in data

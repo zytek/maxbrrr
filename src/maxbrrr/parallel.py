@@ -10,9 +10,9 @@ import httpx
 
 from . import intervals, quality_budget, single, tasks, workloads
 from .config import Profile
-from .domain import Attempt, Run, digest
+from .domain import WIDTH_LIMITS, WIDTH_PROTOCOLS, Attempt, Run, digest
 
-SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", "width-study", "foreground")
+SUITES = ("parallel-speed", "parallel-agent", "mixed-agent", *WIDTH_LIMITS, "foreground")
 WIDTHS = (1, 2, 3, 4, 8)
 
 # These suites have independent cases. Their normal fixture order is preserved.
@@ -20,8 +20,10 @@ FLEXIBLE = ("full", "expansion", "application", "application-single")
 QUALITY_WIDTHS = {**{suite: (1, 2, 3, 4) for suite in FLEXIBLE}, "repository-hard": (1, 2)}
 SCORED = {suite + "-v1": suite for suite in QUALITY_WIDTHS} | {
     "mixed-agent-v1": "full",
-    "width-study-v1": "full",
+    **{protocol: "full" for protocol in WIDTH_PROTOCOLS},
     "application-single-v1": "application",
+    "width-repository-v1": "repository",
+    "width-app-v1": "application",
 }
 
 
@@ -45,15 +47,42 @@ STUDY = (
 )
 
 
+HOLDOUT = (
+    "go-cancellation-fix",
+    "python-batches-review",
+    "python-spans-clean",
+    "go-snapshots-review",
+    "go-leases-clean",
+    "typescript-quota-clean",
+    "typescript-prices-investigation",
+    "bash-filter-clean",
+)
+
+
+def panel_fixtures(suite: str):
+    if suite == "width-holdout":
+        return HOLDOUT
+    if suite in ("width-panel", "width-study"):
+        return STUDY
+    return tasks.SUITES[SCORED[suite + "-v1"]]
+
+
+def panel_cases(suite: str, seed: int | None) -> list[str]:
+    if suite not in WIDTH_LIMITS or type(seed) is not int or not 0 <= seed < 2**31:
+        raise ValueError("A width panel requires an explicit 32-bit nonnegative sampling seed.")
+    cases = panel_fixtures(suite)
+    return sorted(cases, key=lambda k: digest([seed, k]))
+
+
 def plan(root: Path, suite: str, width: int, seed=None):
     if width not in WIDTHS:
         raise ValueError("invalid width")
-    if suite == "width-study":
-        if width not in (1, 2) or type(seed) is not int:
-            raise ValueError("The diagnostic panel requires an explicit seed and C1 or C2.")
-        available = {a.case: a for a in tasks.select(root, "full", None, 1)}
+    if suite in WIDTH_LIMITS:
+        if width not in WIDTH_LIMITS[suite]:
+            raise ValueError(f"{suite} requires a width in {WIDTH_LIMITS[suite]}.")
+        available = {a.case: a for a in tasks.select(root, SCORED[suite + "-v1"], None, 1)}
         # Deterministic order and pairings independent of host, width and completion time.
-        return [available[k] for k in sorted(STUDY, key=lambda k: digest([seed, k]))]
+        return [available[k] for k in panel_cases(suite, seed)]
     if suite == "mixed-agent":
         # Identical submitted work at every width, interleaved by language and kind.
         rows = tasks.select(root, "full", None, 1)
@@ -197,7 +226,7 @@ async def run(
                     # Dispatch background streams first, without waiting for any output.
                     await asyncio.sleep(0)
                     group.create_task(job(batch[-1]))
-        elif r.protocol == "width-study-v1":
+        elif r.protocol in WIDTH_PROTOCOLS:
             for i in range(0, len(r.attempts), width):
                 async with asyncio.TaskGroup() as group:
                     for a in r.attempts[i : i + width]:
@@ -229,7 +258,12 @@ async def run(
 def _scored_queue(r: Run) -> bool:
     # Failed answers and exhausted budgets consume real queue time. Missing execution
     # or a broken grader cannot establish a valid throughput measurement.
-    expected = STUDY if r.protocol == "width-study-v1" else tasks.SUITES[SCORED[r.protocol]]
+    if r.protocol in WIDTH_PROTOCOLS:
+        expected = panel_fixtures(r.protocol.removesuffix("-v1"))
+        if r.settings.get("concurrency") not in WIDTH_LIMITS[r.protocol.removesuffix("-v1")]:
+            return False
+    else:
+        expected = tasks.SUITES[SCORED[r.protocol]]
     return (
         len(r.attempts) == len(expected)
         and {a.case for a in r.attempts} == set(expected)

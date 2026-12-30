@@ -15,7 +15,7 @@ from pydantic import Field
 
 from . import quality_budget
 from .config import Profile
-from .domain import Label, Record, Run, digest
+from .domain import WIDTH_LIMITS, WIDTH_PROTOCOLS, Label, Record, Run, digest
 
 
 class ReplayError(ValueError):
@@ -82,7 +82,7 @@ def _contract(run: Run) -> str:
         "purpose",
         "pi_output_limit",
     )
-    if run.protocol == "width-study-v1":
+    if run.protocol in WIDTH_PROTOCOLS:
         # Width is the treatment. Every other workload keeps its original contract.
         keys = tuple(k for k in keys if k != "concurrency") + ("seed",)
     if run.settings.get("quality_budget"):
@@ -154,7 +154,7 @@ def _resolve_harness(source: Run, override: str | None, expected: str | None) ->
         "journey",
         "parallel-agent",
         "mixed-agent",
-        "width-study",
+        *WIDTH_LIMITS,
     ):
         if override not in (None, "stock") or expected is not None:
             raise ReplayError("Harness controls require a Pi workload.")

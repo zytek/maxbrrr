@@ -37,6 +37,12 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
     else:
         command = "test ! -e /deps && " + command
 
+    if reasoning == "xhigh":
+        command = (
+            'test "$(stat -c %Y /work)" = 946684800 && '
+            'test "$(stat -c %Y AGENTS.md)" = 946684800 && ' + command
+        )
+
     async def handle(reader, writer):
         head = await reader.readuntil(b"\r\n\r\n")
         headers.append(head)
@@ -100,6 +106,7 @@ async def test_real_pi_tool_and_followup(tmp_path, monkeypatch, reasoning, limit
             context=131072,
             reasoning=reasoning,
             python_tests=reasoning == "low",
+            panel_fixture=reasoning == "xhigh",
             timeout=15,
             api_key="synthetic-credential",
             sampling={"temperature": 0.3, "seed": 123},

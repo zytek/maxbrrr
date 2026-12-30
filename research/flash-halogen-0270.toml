@@ -1,0 +1,19 @@
+version = 1
+model = "halogen-qwen3.8-flash-next"
+engine = "generic"
+build = "halogen-0.27.0"
+weights = "73854aea140ad33cd300912dc89f111f24c3eee8"
+# Digest of the active LF-normalized template reported by /health.
+template_sha256 = "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041"
+sources = [
+  "https://huggingface.co/Qwen/Qwen3.8-Flash-Next/blob/812d96e10a0dd82b69d749e68693698cf6c36daa/README.md",
+  "https://huggingface.co/peonist-ai/halogen-qwen3.8-flash-next/tree/73854aea140ad33cd300912dc89f111f24c3eee8",
+  "https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.0/docs/token-budgets.md",
+  "https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.0/deploy/entrypoint.sh",
+  "https://github.com/peonist-ai/halogen-flash-server/blob/v0.27.0/docs/performance.md"
+]
+behavior = "Flash Next v2 on Strix Halo. Use the native medium effort for a middle setting. High maps to xhigh on Flash Next. A greedy speed control disables thinking. For the coding panel use the thinking sampler from the model card and an explicit launch and request thinking allowance of 24576."
+limitations = "The launch budget is a diagnostic control. Confirm actual counts and answer reserve. This pack uses a separate lookup table, so record backing storage, memory pressure and warm-up. Never pool with hosted Flash, other packs or Qwen4."
+thinking_budget = 24576
+modes = {off="off",low="low",medium="medium",high="xhigh",xhigh="xhigh"}
+sampling = {temperature=1.0,top_p=0.95,top_k=20,min_p=0.0,presence_penalty=0.0}

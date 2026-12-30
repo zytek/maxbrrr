@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from . import application, hard, repository, sandbox, verification
 from .config import Profile
-from .domain import Attempt, Run, digest
+from .domain import WIDTH_PROTOCOLS, Attempt, Run, digest
 from .history import valid_id
 from .workloads import marker
 
@@ -368,7 +368,8 @@ async def agent(
             route=p.openrouter,
             engine=p.engine,
             sampling=dict(p.sampling),
-            diagnostic_dir=folder if r.protocol == "width-study-v1" else None,
+            diagnostic_dir=folder if r.protocol in WIDTH_PROTOCOLS else None,
+            panel_fixture=r.protocol in ("width-panel-v1", "width-holdout-v1"),
             python_tests=python_tests,
             output_limit=a.cap,
             thinking_budget=budget if type(budget) is int else None,

@@ -44,11 +44,12 @@ from . import (
     tasks,
     upstream,
     viewer,
+    width,
     workloads,
 )
 from . import harness as treatments
 from . import runner as lima
-from .domain import Run, digest, safe_alias
+from .domain import WIDTH_LIMITS, Run, digest, safe_alias
 
 app = typer.Typer(no_args_is_help=True, pretty_exceptions_enable=False, add_completion=False)
 app.add_typer(deployment.app, name="deployment")
@@ -62,6 +63,7 @@ app.add_typer(campaign.app, name="campaign")
 app.add_typer(archive.app, name="archive")
 app.add_typer(assessment.app, name="assessment")
 app.add_typer(coding.app, name="coding")
+app.add_typer(width.app, name="width")
 app.add_typer(research.app, name="research")
 app.add_typer(lima.app, name="runner")
 app.add_typer(sidecar.app, name="sidecar")
@@ -164,11 +166,13 @@ async def execute(
         fail(
             "Use a positive thinking budget below the reply cap on local app suites with an explicit reasoning effort."
         )
-    if suite == "width-study":
+    if suite in WIDTH_LIMITS:
         from .peer_probe import _endpoint
 
         if not unified or p.openrouter or p.api_key():
             fail("The diagnostic panel requires local, credential-free quality-v1 runs.")
+        if concurrency not in WIDTH_LIMITS[suite] or type(seed) is not int or not 0 <= seed < 2**31:
+            fail(f"{suite} requires an explicit seed and width in {WIDTH_LIMITS[suite]}.")
         _endpoint(guest_job.endpoint.url if guest_job else p.url)
     router_key = openrouter.key(p.url) if p.openrouter and suite else None
     if p.openrouter:
@@ -189,7 +193,7 @@ async def execute(
             "journey",
             "parallel-agent",
             "mixed-agent",
-            "width-study",
+            *WIDTH_LIMITS,
         )
     ):
         fail("Unsupported harness.")
@@ -274,7 +278,7 @@ async def execute(
             "diagnostic",
             "parallel-agent",
             "mixed-agent",
-            "width-study",
+            *WIDTH_LIMITS,
         ):
             intended["harness"] = harness
             if harness != "stock":
@@ -295,7 +299,7 @@ async def execute(
             intended["controlled"] = True
             intended["bridge"] = "sse-validated-v2"
         if (
-            suite in ("application", "application-single")
+            suite in ("application", "application-single", "width-app")
             or (suite == "task" and task in application.CASES)
             or (retry and retry[0].settings.get("grader") in app_cases.GRADERS)
         ):
@@ -314,7 +318,9 @@ async def execute(
                 fail(
                     "Application grader unavailable. Install the pinned guest browser with ops/lima/browser.sh."
                 )
-        if suite == "repository" or (suite == "task" and task in tasks.SUITES["repository"]):
+        if suite in ("repository", "width-repository") or (
+            suite == "task" and task in tasks.SUITES["repository"]
+        ):
             intended["grader"] = "repository-v1"
         if suite == "repository-hard" or (
             suite == "task" and task in tasks.SUITES["repository-hard"]
@@ -700,7 +706,7 @@ def run(
         0, min=0, max=240, help="Approximate Ki tokens of extra work for session B"
     ),
 ):
-    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, width-study, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
+    """Run application, application-single, parallel-speed, parallel-agent, mixed-agent, width-study, width-panel, width-holdout, width-repository, width-app, foreground, speed, agent-probe, tool-decisions, stability, sessions, journey, screen, expansion, repository, repository-hard, task ID, quality, agent, repairs, full, confirmation, single-coding, single-repair[-quick/-standard/-full/-variants] or context-curve."""
     if (compact_at or padding) and suite != "sessions":
         fail("Use compaction and padding options with sessions.")
     if sizes and suite != "context-curve" or limit and suite not in single.SUITES:

@@ -643,6 +643,7 @@ async def run_pi(
     unified: bool = False,
     engine: str = "generic",
     diagnostic_dir: Path | None = None,
+    panel_fixture: bool = False,
 ) -> PiResult:
     from . import test_quality
 
@@ -719,6 +720,8 @@ async def run_pi(
             control = Path(tmp)
             (control / "provider").write_text(json.dumps(_provider(context, cap)))
             (control / "prompt").write_text(prompt)
+            if panel_fixture:
+                (control / "panel-fixture-v1").touch()
             if compact_at is not None:
                 if not 1024 <= compact_at <= context - cap:
                     raise ValueError("invalid compaction threshold")
