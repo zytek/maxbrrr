@@ -1,0 +1,7 @@
+[
+  {"name":"same-round-dependency","from":"slot[p]+1","to":"slot[p]","witness":"reverse-chain"},
+  {"name":"cpu-overcommit","from":"cpu > d.Capacity[0]","to":"cpu > d.Capacity[0]+1","witness":"cpu-bound"},
+  {"name":"memory-overcommit","from":"mem > d.Capacity[1]","to":"mem > d.Capacity[1]+1","witness":"memory-bound"},
+  {"name":"first-feasible","from":"best != nil && end >= len(best)","to":"best != nil","witness":"critical-path"},
+  {"name":"no-full-round","from":"cpu > d.Capacity[0]","to":"cpu >= d.Capacity[0]","witness":"dual-fit"}
+]

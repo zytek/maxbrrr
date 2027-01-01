@@ -1,0 +1,8 @@
+[
+  {"name":"reject-full","from":"r.Cost <= limit","to":"r.Cost < limit","witness":"exact-limit"},
+  {"name":"closed-window","from":"At <= r.At-window","to":"At < r.At-window","witness":"expiry"},
+  {"name":"charge-denials","from":"used[r.Key] += r.Cost\n\t\t}","to":"}\n\t\tused[r.Key] += r.Cost","witness":"retry"},
+  {"name":"refund-denials","from":"if out[left]","to":"if true","witness":"phantom-refund"},
+  {"name":"shared-bucket","from":"if used[r.Key]+r.Cost","to":"if used[0]+r.Cost","witness":"key-isolation"},
+  {"name":"expire-only-one","from":"for left < i","to":"if left < i","witness":"mass-expiry"}
+]
