@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -15,6 +16,8 @@ import (
 // provider-supplied identifiers, or grader stderr belong in this projection.
 type publicRow struct {
 	Task, TaskDigest, RequestDigest, Outcome string
+	SourceFormat                             string
+	CaseStatus                               []string
 	Lane, HTTP, Checks, Passed               int
 	Dispatch, Service, Validated, Grading    float64
 	First, Visible                           *float64
@@ -113,6 +116,24 @@ func row(t task, a attempt, root, base string, audits map[string]grade) publicRo
 		panic("invalid attempt")
 	}
 	r := publicRow{Task: t.Name, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
+	prefix := "../.local/v2/" + root + "/" + strings.TrimSuffix(base, ".json")
+	r.SourceFormat = "absent"
+	if data, err := os.ReadFile(prefix + ".answer"); err == nil {
+		r.SourceFormat = "bare"
+		if clean(string(data)) != strings.TrimSpace(string(data)) {
+			r.SourceFormat = "fenced"
+		}
+	} else if !os.IsNotExist(err) {
+		panic(err)
+	}
+	if slices.Contains([]string{"pass", "wrong", "query", "sql_budget"}, g.Status) {
+		var guest struct{ Stdout []byte }
+		check(json.Unmarshal([]byte(read(prefix+".guest")), &guest))
+		r.CaseStatus = caseDetails(t, guest.Stdout)
+		if g.Status == "pass" && slices.ContainsFunc(r.CaseStatus, func(x string) bool { return x != "pass" }) {
+			panic("primary disagreement")
+		}
+	}
 	if h, ok := audits[root+"/"+base]; ok {
 		ht := holdout(t)
 		if !knownStatus(h.Status) || h.Total != len(ht.Cases) || h.Passed < 0 || h.Passed > h.Total || h.Status == "pass" && h.Passed != h.Total {
@@ -183,4 +204,31 @@ func report(root, audit string) publicReport {
 		}
 	}
 	return p
+}
+
+// Per-case diagnostics continue after the first SQL exception. The original
+// Passed counter and whole-task outcome remain as recorded.
+func caseDetails(t task, out []byte) []string {
+	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
+	if len(lines) != len(t.Cases) {
+		panic("missing output")
+	}
+	var result []string
+	for i, c := range t.Cases {
+		status := "wrong"
+		var problem struct{ Error string }
+		switch {
+		case same(lines[i], c.Want):
+			status = "pass"
+		case !valid(lines[i]):
+			status = "format"
+		case t.SQL && json.Unmarshal(lines[i], &problem) == nil && problem.Error != "":
+			status = "query"
+			if problem.Error == "steps" {
+				status = "sql_budget"
+			}
+		}
+		result = append(result, status)
+	}
+	return result
 }

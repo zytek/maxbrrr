@@ -59,3 +59,25 @@ func TestAuditStable(t *testing.T) {
 		}
 	}
 }
+
+func TestDisjoint(t *testing.T) {
+	for _, n := range panel {
+		base := load(n)
+		h := holdout(base)
+		for _, a := range base.Cases {
+			for _, b := range h.Cases {
+				if same(a.Input, b.Input) {
+					t.Errorf("overlap %s %s %s", n, a.Name, b.Name)
+				}
+			}
+		}
+	}
+}
+func TestCompleteSQLDetail(t *testing.T) {
+	q := load("ledger")
+	q.Cases = q.Cases[:3]
+	got := caseDetails(q, []byte("[]\n{\"error\":\"steps\"}\n{\"error\":\"steps\"}\n"))
+	if strings.Join(got, ",") != "pass,sql_budget,sql_budget" {
+		t.Fatal(got)
+	}
+}
