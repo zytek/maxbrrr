@@ -39,3 +39,23 @@ func TestStream(t *testing.T) {
 		}
 	}
 }
+
+func TestOccupancy(t *testing.T) {
+	pairs := []publicRow{{Dispatch: 0, Service: 2}, {Dispatch: 1, Service: 2}, {Dispatch: 2, Service: 4}}
+	peak, elapsed := occupancy(pairs, 2)
+	if peak != 2 || elapsed != 2 {
+		t.Fatalf("%d %v", peak, elapsed)
+	}
+	if peak, elapsed = occupancy(nil, 4); peak != 0 || elapsed != 0 {
+		t.Fatal("empty")
+	}
+}
+func TestAuditStable(t *testing.T) {
+	for _, n := range panel {
+		base := load(n)
+		h := holdout(base)
+		if h.ID == base.ID || h.ID != holdout(base).ID || len(h.Cases) < 12 {
+			t.Fatal(n)
+		}
+	}
+}
