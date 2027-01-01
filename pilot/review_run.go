@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"maxbrrr/pilot/internal/probes"
 	"os"
@@ -17,6 +18,11 @@ func reviewRun(id string) any {
 	root := stageRoot(id)
 	if _, err := os.Stat(root); err != nil {
 		panic("unknown run")
+	}
+	if strings.HasSuffix(id, "-retry429") {
+		var parent string
+		readRecord(root+"parent", &parent)
+		return retryCampaign(context.Background(), parent, id, false)
 	}
 	if strings.HasSuffix(id, "-pair") {
 		return pairReport(id)
