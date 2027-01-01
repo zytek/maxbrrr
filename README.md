@@ -1,5 +1,7 @@
 # maxbrrr
 
+For 0.2 development see the [working plan](docs/v2-plan.md), [Go migration review](docs/v2-go.md) and [isolated pilot](pilot/README.md). The commands below describe the established evaluator.
+
 Benchmark local LLMs and inference engines on coding quality, latency, throughput and deployment cost. The CLI is `brrr`. Use a full clone for the Git-based repair benchmarks.
 
 ```sh

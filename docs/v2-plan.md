@@ -4,7 +4,7 @@ Optimize **correct work delivered per elapsed hour** under a stated latency and 
 
 ## What to change first
 
-Recalculated from the sibling results checkout, reports/qwen4-runtime-20261229.csv, serial_matrix=1. The 162 Spark runs spent 805 of 1,193 minutes on hard repositories, 203 on four app variants. Strix's 159 observed runs spent 772 of 1,225 minutes on repositories with three runs absent. The 19.89/23.64 h reference includes estimates for missing Strix runs. Median validated minus elapsed in qwen4-panel-attempts.csv was 0.15 s for discovery, 0.99 s for apps and 4.79 s for repository repairs against median elapsed 11.78, 52.96 and 77.53 s respectively. These deltas are proxies including orchestration. The fastest improvement comes from reducing repeated long generations. Measure Go's incremental gain separately with identical response replays.
+Recalculated from the sibling results checkout, reports/qwen4-runtime-20261229.csv, serial_matrix=1. The 162 Spark runs spent 805 of 1,194 minutes on hard repositories, 203 on four app variants. Strix's 159 observed runs spent 772 of 1,225 minutes on repositories with three runs absent. The 19.89/23.64 h reference includes estimates for missing Strix runs. Median validated minus elapsed in qwen4-panel-attempts.csv was 0.15 s for discovery, 0.99 s for apps and 4.79 s for repository repairs against median elapsed 11.78, 52.96 and 77.53 s respectively. These deltas are proxies including orchestration. The fastest improvement comes from reducing repeated long generations. Measure Go's incremental gain separately with identical response replays.
 
 Discovery (96 attempts per width) Infernix 73/75/64, Basalt 71/75/72 and Flash Next 76/70/67 for C1/2/4. Flash's apparent C2 throughput advantage depended on one seed. Nano lost eight high-effort hard successes across two hosts at C2, all at deadline. Preserve timeout, malformed output, request, compile, execution, semantic and infrastructure categories. Never infer engine fault from disagreement alone.
 
@@ -38,3 +38,33 @@ C1 is the anchor. At 60 s per answer, perfect packing would take 42 minutes for 
 ### D4 · hosted core freeze after screen
 
 The screen took 74 seconds for four calls, with the parser using 11,611 of 12,288 tokens. Freeze 24,576 per answer for the separate core, 270 s per request, three hours maximum, high effort, requested seeds 201–203, standard panel order and rotated widths above. Count all 72 attempts. A lane becomes available after validation. Grade the same retained responses on a disjoint audit set separately. The screen and one protocol smoke do not enter core statistics. Preserve client failures even when a diagnostic replay succeeds. Show provider-reported usage and cost separately from any account deltas.
+
+## Progress after independent review · draft 2
+
+Read [Go migration and production gates](v2-go.md) with the [pilot commands](../pilot/README.md). The latter describes what actually runs. The production requirements are stricter.
+
+- Private evidence audit matched all 396 Nano comparison rows to traces. Of 84 hard attempts, 73 had a patch and grader log. All 73 recorded functional success under the initial rubric, 11 missed an additional requirement. Nine other attempts timed out and two hit request limits. Preserve test-authoring quality as a separate outcome, including after oracle correction.
+- The 0.1 tool bridge and deployment archives stay available. First extract the direct controller and semantic tasks. Next require frozen simulation parity, operational recovery, verified isolation, provider adapters and a paired scheduler. Migrate remaining tools by measured value. Retain the Python sandbox until replacement passes the same escape, cancellation, archive and measurement tests.
+- During the pilot multiple fresh SSH handshakes stalled. Use a private, per-invocation multiplexed connection with forwarding disabled for the prototype. Reject damaged replies. Exclude overlapping qualification sessions. Existing controller concurrency includes grading in each worker's occupancy. Version the future decoupled request and grading queues separately.
+- Independent review led to per-lane locks, wrapped application exits, SQL schema/setup error separation, overflow and tombstone checks, bounded graphs, a scaled algorithm workload and named witnesses for all mutations. Enforced CPU set partitioning, connection lifecycle review, cancellation, complete provenance and release-grade recovery remain gates.
+
+### Task groups and what they measure
+
+| Group | Task | Primary / audit cases | Diagnostic value |
+|---|---|---:|---|
+| Simple | delta | 6 / 32 | Resets, modular counters, wide accumulators |
+| Simple | merge | 6 / 32 | Tombstones, stale writes and equal revisions |
+| Data | ledger | 7 / 12 | Temporal fee selection, NULLs and grouping |
+| Data | lineage | 9 / 12 | Cycle-safe traversal and shortest paths |
+| Implementation | parser | 21 / 32 | Quoting, Unicode source offsets and errors |
+| Implementation | envelope | 16 / 18 | Library interoperability and authenticated failure behavior |
+| Stateful | simulation | 9 / 12 | Fair queues, redelivery, stale tokens and expiry |
+| Algorithm | algorithm | 18 / 32 | Sparse signed intervals, plateaus, ties and large coordinates |
+
+All 92 primary cases, 41 negative controls and 182 disjoint reference checks passed at calibration. Audit cases use constructed outputs, a second algorithm or additional known answers. Passing controls can expose a flawed reference but cannot prove completeness. Historical prompt examples are never a substitute for hidden boundary checks. Use whole-task pass as the primary unit. Each failing named case is diagnostic, never fractional credit across unrelated workloads.
+
+### Further candidates
+
+The replica merge and leased spooler go beyond parsing, database queries, cryptography and numeric optimization. A third family would ask for a deployment schedule on a tiny dependency DAG. Check precedence, worker limits and makespan against exhaustive search, accepting every optimum. Limit to eight jobs, reject illegal duplicate placements, and test at least two valid optima. Add if the pilot has a ceiling. For WASM use a fixed host ABI, bounded linear memory and fuel plus the same functional oracle as a native twin. Measure packaging and instantiation separately. Defer until a pinned guest runtime and demonstrated incremental value exist.
+
+For performance, first require correctness on every input, including a large independent oracle. Build once inside isolation, warm once, alternate reference and candidate on the same lane at increasing input sizes with at least five timed trials. Separate process startup, decoding and kernel time where observable. Report paired medians, dispersion and timeouts. Do not rank below timer resolution or mix concurrent host grading with this track.
