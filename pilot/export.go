@@ -123,7 +123,7 @@ func campaignReport(id string) campaignProjection {
 		panic("inconsistent campaign timing or effort")
 	}
 	checkHoldouts(screen, direct, static)
-	out := campaignProjection{Version: "direct-campaign-v1", SimpleSeconds: s.Seconds, CampaignSeconds: c.Seconds, Probes: tests, Screen: screen, Direct: direct, Static: static, Sensitivity: sensitivities(direct, static)}
+	out := campaignProjection{Version: "direct-campaign-v2", SimpleSeconds: s.Seconds, CampaignSeconds: c.Seconds, Probes: tests, Screen: screen, Direct: direct, Static: static, Sensitivity: sensitivities(direct, static)}
 	for _, n := range []int{3, 5} {
 		if len(direct.Blocks) < 3*n {
 			break

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -260,5 +261,28 @@ func TestBindingAndSelectiveReplay(t *testing.T) {
 	q.Prompt += " more"
 	if regradeAction(r, q, h, 301, p) != "prompt-changed" {
 		t.Fatal("silent prompt substitution")
+	}
+}
+func TestRangeAndPortAliases(t *testing.T) {
+	c, _ := pairFixtures(t)
+	for _, port := range []string{"08000", "0", "65536"} {
+		c.Sides[0].URL = "http://127.0.0.1:" + port + "/v1"
+		rejectPair(t, c.validate)
+	}
+	makeRow := func(n int) pairCell { return pairCell{Usage: &usage{In: 100, Out: n}} }
+	a, b, c1 := makeRow(1000), makeRow(960), makeRow(1050)
+	if !matchedVolume(a, b) || !matchedVolume(a, c1) || matchedVolume(b, c1) {
+		t.Fatal("range tolerance")
+	}
+	v := 10
+	a.Usage.Prompt.Cached = &v
+	if matchedVolume(a, b) {
+		t.Fatal("inconsistent cache evidence")
+	}
+	var u usage
+	readBytes := encode(a.Usage)
+	check(json.Unmarshal(readBytes, &u))
+	if u.Prompt.Cached == nil || *u.Prompt.Cached != 10 {
+		t.Fatal("lost cache evidence")
 	}
 }

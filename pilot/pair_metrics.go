@@ -19,7 +19,7 @@ func diagnose(s pairSummary) *dualGate {
 		side int
 		task string
 	}
-	ref := map[key]pairCell{}
+	ref := map[key][]pairCell{}
 	var solo, paired, grade, drain [2][]float64
 	var grades []float64
 	for _, b := range s.Blocks {
@@ -46,15 +46,12 @@ func diagnose(s pairSummary) *dualGate {
 						g.WorkMatched = false
 						continue
 					}
-					if a, ok := ref[key]; ok {
-						// Use task-level volumes, so opposite length changes cannot cancel out.
-						x, y := float64(a.Usage.Out), float64(r.Usage.Out)
-						if max(x, y) > 1.05*min(x, y) || a.Usage.In != r.Usage.In || a.Outcome != r.Outcome || a.Audit != r.Audit {
+					for _, a := range ref[key] {
+						if !matchedVolume(a, r) {
 							g.WorkMatched = false
 						}
-					} else {
-						ref[key] = r
 					}
+					ref[key] = append(ref[key], r)
 				}
 			}
 			if b.Kind == "solo" {
@@ -229,4 +226,15 @@ func assessTiming(s *pairSummary) {
 	}
 	s.RecoveryTiming = s.FirstTiming && s.RecoveryComplete && revisionOK
 	s.TimingEligible = s.Complete && s.FirstTiming && repeatOK && (!standard || s.RecoveryTiming)
+}
+
+// Compare every pair, including the extremes, independent of visit order.
+func matchedVolume(a, b pairCell) bool {
+	if a.Usage == nil || b.Usage == nil {
+		return false
+	}
+	x, y := float64(a.Usage.Out), float64(b.Usage.Out)
+	u, v := a.Usage.Prompt.Cached, b.Usage.Prompt.Cached
+	cacheMatch := u == nil && v == nil || u != nil && v != nil && *u == *v
+	return cacheMatch && min(x, y) > 0 && max(x, y) <= 1.05*min(x, y) && a.Usage.In == b.Usage.In && a.Outcome == b.Outcome && a.Audit == b.Audit
 }

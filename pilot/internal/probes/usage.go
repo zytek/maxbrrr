@@ -9,6 +9,9 @@ import (
 // Counters is a complete token report. Cost and reasoning remain independently
 // optional. Stored reports must not decode a missing token count as zero.
 type Counters struct {
+	Prompt struct {
+		Cached *int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details,omitzero"`
 	In      int      `json:"prompt_tokens"`
 	Out     int      `json:"completion_tokens"`
 	Cost    *float64 `json:"cost"`
@@ -99,5 +102,6 @@ func (t *UsageTracker) Observe(data []byte) *Counters {
 	}
 	report := &Counters{In: *u.In, Out: *u.Out, Cost: u.Cost}
 	report.Details.Reasoning = u.Reasoning
+	report.Prompt.Cached = u.Prompt.Cached
 	return report
 }

@@ -117,7 +117,7 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 				panic("missing coverage or occupancy")
 			}
 			st.LastValidation += b.Seconds
-			if in.Protocol == protocol || in.Protocol == "hosted-direct-v5" || in.Protocol == "hosted-direct-v4" {
+			if in.Protocol == protocol || in.Protocol == "hosted-direct-v6" || in.Protocol == "hosted-direct-v5" || in.Protocol == "hosted-direct-v4" {
 				if b.Status != "completed" || b.Drain < b.Seconds {
 					panic("unverified terminal state")
 				}

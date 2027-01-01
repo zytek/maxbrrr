@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const dualVersion = "local-pair-v3"
+const dualVersion = "local-pair-v4"
 
 type blockPlan struct {
 	Kind                    string

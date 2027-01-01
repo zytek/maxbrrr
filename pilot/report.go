@@ -85,7 +85,8 @@ func (g holdEvidence) verify(h task, source string) {
 	}
 	verifySourceGrade(h, attempt{Lane: 7, Grade: g.grade}, g.base, source)
 }
-func audited(path string) map[string]holdEvidence {
+func audited(path string) map[string]holdEvidence { return auditSubset(path, nil) }
+func auditSubset(path string, keep map[string]bool) map[string]holdEvidence {
 	result := map[string]holdEvidence{}
 	if path == "" {
 		return result
@@ -95,6 +96,7 @@ func audited(path string) map[string]holdEvidence {
 	defer f.Close()
 	s := bufio.NewScanner(f)
 	var ticket string
+	index := 0
 	for s.Scan() {
 		var row []json.RawMessage
 		check(json.Unmarshal(s.Bytes(), &row))
@@ -112,7 +114,11 @@ func audited(path string) map[string]holdEvidence {
 			panic("invalid holdout receipt")
 		}
 		ticket = dir
-		proof := holdEvidence{g, filepath.Join("../.local/v2", dir, fmt.Sprint(len(result)))}
+		proof := holdEvidence{g, filepath.Join("../.local/v2", dir, fmt.Sprint(index))}
+		index++
+		if keep != nil && !keep[n] {
+			continue
+		}
 		if !slices.Contains(allTasks, n) || holdout(load(n)).ID != id {
 			panic("audit drift")
 		}

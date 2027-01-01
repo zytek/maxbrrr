@@ -67,13 +67,16 @@ func regrade(root, projection string) {
 	check(json.Unmarshal(raw, &p))
 	parent := parsedID(raw)
 	plan := schedule(seriesMode(root))
-	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4", "hosted-direct-v5", protocol}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
+	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4", "hosted-direct-v5", "hosted-direct-v6", protocol}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
 		panic("unsupported panel")
 	}
 	if file := stageRoot(root) + "summary"; exists(file) && parsedID([]byte(read(file))) != parent {
 		panic("different archived projection")
 	}
 	sources := map[[2]int]string{}
+	keep := map[string]bool{}
+	auditPath := stageRoot(root) + "audit"
+	haveAudit := exists(auditPath)
 	for i, b := range p.Blocks {
 		n := len(plan.Orders[0])
 		if p.Protocol != "hosted-direct-v3" && (b.Status != "completed" || b.Drain <= 0 || b.Drain < b.Seconds) {
@@ -90,7 +93,7 @@ func regrade(root, projection string) {
 				panic("bad lane")
 			}
 			t := load(r.Task)
-			if (p.Protocol == protocol || p.Protocol == "hosted-direct-v5") && r.AllowanceSeconds != int(plan.RequestTime/time.Second) {
+			if (p.Protocol == protocol || p.Protocol == "hosted-direct-v6" || p.Protocol == "hosted-direct-v5") && r.AllowanceSeconds != int(plan.RequestTime/time.Second) {
 				panic("changed allowance")
 			}
 			if regradeAction(r, t, holdout(t), b.Seed, p) == "prompt-changed" {
@@ -104,8 +107,15 @@ func regrade(root, projection string) {
 			}
 			if src, ok := originalSource(root, p, b, r, t); ok {
 				sources[[2]int{i, j}] = src
+				if haveAudit && regradeAction(r, t, holdout(t), b.Seed, p) == "unchanged" {
+					keep[r.Task] = true
+				}
 			}
 		}
+	}
+	var inherited map[string]holdEvidence
+	if len(keep) > 0 {
+		inherited = auditSubset(auditPath, keep)
 	}
 	dst := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-regrade"
 	check(os.Mkdir(dst, 0700))
@@ -120,7 +130,19 @@ func regrade(root, projection string) {
 			name := fmt.Sprintf("%s/%d-c%d-%s", dst, b.Seed, b.Width, t.Name)
 			row := recheck{Seed: b.Seed, Width: b.Width, Task: r.Task, Original: r.Outcome, OriginalAudit: r.Audit, Now: "absent", Audit: "absent", TaskDigest: t.ID, AuditDigest: h.ID}
 			row.Action = regradeAction(r, t, h, b.Seed, p)
+			if row.Action == "unchanged" && !haveAudit {
+				row.Action = "regrade"
+			}
 			if row.Action == "unchanged" {
+				base := fmt.Sprintf("%d-c%d-%s", b.Seed, b.Width, t.Name)
+				var a attempt
+				readRecord(stageRoot(root)+base+".json", &a)
+				src := verifyGrade(t, a, stageRoot(root)+base)
+				proof, ok := inherited[root+"/"+base+".json"]
+				if !ok || proof.Status != r.Audit || proof.Passed != r.AuditPassed || proof.Total != r.AuditChecks {
+					panic("unverified inherited verdict")
+				}
+				proof.verify(h, src)
 				row.Now = r.Outcome
 				row.Audit = r.Audit
 			} else if row.Action == "regrade" {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -39,6 +40,10 @@ func (c pairConfig) validate() {
 		u, e := url.Parse(p.URL)
 		if e != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" || u.Port() == "" || u.User != nil || p.URL != "http://"+u.Host+"/v1" {
 			panic("expected a dedicated loopback /v1 endpoint")
+		}
+		port, err := strconv.Atoi(u.Port())
+		if err != nil || port < 1 || port > 65535 || strconv.Itoa(port) != u.Port() {
+			panic("noncanonical loopback port")
 		}
 		for _, s := range []string{p.Model, p.Engine, p.Build, p.Weights, p.Recipe, p.Launch} {
 			if !safeLabel.MatchString(s) {

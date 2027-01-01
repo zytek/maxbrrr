@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-const protocol = "hosted-direct-v6"
-const revisionVersion = "direct-recovery-v5-"
+const protocol = "hosted-direct-v7"
+const revisionVersion = "direct-recovery-v6-"
 const reserve = 55 * time.Second // allow one grade, one reference and final persistence
 
 // Each block has a receipt written only after all of its lanes drain.
