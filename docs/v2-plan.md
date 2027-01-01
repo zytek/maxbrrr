@@ -72,3 +72,12 @@ For performance, first require correctness on every input, including a large ind
 ### D5 · secondary confirmation
 
 Lineage seed 201 C1 reached the 24,576 ceiling entirely in reasoning. Predeclare a separate eight-task low-effort pass at seed 201, width order 4/2/1, after high drains. Match limits, prompts, sampling and route. Include every task regardless of high outcome. This tests an effort policy in one block. It does not estimate a causal effort effect or a true repair policy. Compare all attempts and separately only pairs with trustworthy transport. Preserve missing usage and absent answers explicitly.
+
+## Four-hour investigation window
+
+Start 2027-01-01 11:24 UTC, report no earlier than 15:24 UTC. Keep both machines idle. Reserve the VM for one experiment at a time. Stop paid admissions on identity, authorization or funding errors and keep partial receipts. Never relabel a repeat as the original.
+
+1. Complete high core then the single low block. Replay submitted programs with independent oracles. Reconcile missing usage and inspect disagreements before modifying anything. Measure algorithm invocation under idle guest conditions.
+2. Repeat isolated calibration with counterbalanced CPU groups. Test simultaneous load across separate simulated clients, stream accounting and grade backlog. Separate the throughput penalty from the latency ratio. Preserve a red qualification if CPU isolation or paired fairness cannot be proved.
+3. Stress the most useful comparison with extra seeds, a repeated control and a bounded retry. Prefer a small matched effort contrast to broad sweeps. Keep repair cost, new success and unresolved evidence separate. Include endpoint and tool protocol probes. Retain time for a slower client and bench regressions.
+4. Run offline validation in isolation, independent review, re-evaluate the task selection and commit the reviewed reports. Publish achieved and pending gates, exact provenance, exclusions, risk and operating guidance. No merge or baseline promotion.
