@@ -29,7 +29,7 @@ func syntheticForecast() (publicReport, publicReport) {
 			b := publicBlock{Seed: d.First + i, Width: w, Complete: true, Planned: len(d.Names)}
 			r := publicBlock{Seed: b.Seed + 1000, Width: w, Complete: true}
 			for _, name := range d.Names {
-				x := publicRow{Task: name, AllowanceSeconds: 270, TaskDigest: digest([]byte(name)), RequestDigest: "original", Usage: &usage{Out: 10}, Outcome: "pass", SourceFormat: "bare"}
+				x := publicRow{Task: name, AuditDigest: digest([]byte("audit-" + name)), AllowanceSeconds: 270, TaskDigest: digest([]byte(name)), RequestDigest: "original", Usage: &usage{Out: 10}, Outcome: "pass", SourceFormat: "bare"}
 				if name == "algorithm" {
 					x.Outcome, x.SourceFormat = "length", "absent"
 				}
@@ -180,5 +180,23 @@ func TestPrimaryAndAuditedComparison(t *testing.T) {
 	repeat, _ := aggregate(p, base)
 	if repeat.Results[1].AuditedVsOriginal.Unresolved != 1 {
 		t.Fatal(repeat)
+	}
+}
+
+func TestCompareHoldoutIdentity(t *testing.T) {
+	p, c := syntheticForecast()
+	p.Blocks[0].Attempts[0].Audit = "pass"
+	c.Blocks[0].Attempts[0].Audit = "wrong"
+	checkHoldouts(p, c)
+	for _, changed := range []string{"", "other"} {
+		t.Run("holdout-"+changed, func(t *testing.T) {
+			c.Blocks[0].Attempts[0].AuditDigest = changed
+			defer func() {
+				if recover() == nil {
+					t.Fatal("mismatched audit accepted")
+				}
+			}()
+			checkHoldouts(p, c)
+		})
 	}
 }

@@ -41,6 +41,7 @@ func joined(p, c publicReport, seeds, width int) delivery {
 		p.Model != c.Model || p.Route != c.Route || p.Effort != c.Effort || p.Limit != c.Limit || len(p.Blocks) != len(c.Blocks) {
 		panic("incompatible policy reports")
 	}
+	checkHoldouts(p, c)
 	d := delivery{Width: width, Seeds: seeds}
 	seen := map[int]bool{}
 	for i, b := range p.Blocks {

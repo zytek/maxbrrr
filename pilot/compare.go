@@ -39,6 +39,25 @@ type series struct {
 func unresolved(r publicRow) bool {
 	return slices.Contains(strings.Fields("infra request_timeout cancelled stage_deadline transport identity incomplete protocol provider_error http absent"), r.Outcome)
 }
+
+// An absent or pending holdout gets no audited credit. A supplied
+// verdict must identify the same fixture set throughout a comparison.
+func checkHoldouts(reports ...publicReport) {
+	ids := map[string]string{}
+	for _, p := range reports {
+		for _, b := range p.Blocks {
+			for _, r := range b.Attempts {
+				if r.Audit == "" || r.Audit == "pending" {
+					continue
+				}
+				if r.AuditDigest == "" || (ids[r.Task] != "" && ids[r.Task] != r.AuditDigest) {
+					panic("missing or inconsistent holdout digest")
+				}
+				ids[r.Task] = r.AuditDigest
+			}
+		}
+	}
+}
 func auditedSample(rows sample) sample {
 	out := sample{}
 	for k, r := range rows {
@@ -54,7 +73,7 @@ func compareCells(x, y sample) comparison {
 	var d comparison
 	for key, a := range x {
 		b, ok := y[key]
-		if !ok || a.TaskDigest != b.TaskDigest || a.RequestDigest != b.RequestDigest {
+		if !ok || a.TaskDigest != b.TaskDigest || a.RequestDigest != b.RequestDigest || a.AuditDigest != "" && b.AuditDigest != "" && a.AuditDigest != b.AuditDigest {
 			panic("different task or request")
 		}
 		switch {
@@ -81,6 +100,7 @@ func quantiles(xs []float64) (*float64, *float64) {
 	return &mid, &hi
 }
 func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
+	checkHoldouts(in)
 	s := series{Protocol: in.Protocol, Effort: in.Effort, Model: in.Model, Route: in.Route, Limit: in.Limit}
 	cells := map[int]sample{}
 	for _, w := range []int{1, 2, 4} {
@@ -175,6 +195,7 @@ func summarize(files []string) {
 		} else if first.Protocol != in.Protocol || first.Model != in.Model || first.Route != in.Route || first.Limit != in.Limit || first.Effort != in.Effort {
 			panic("incompatible repeat")
 		}
+		checkHoldouts(first, in)
 		s, cells := aggregate(in, base)
 		if i == 0 {
 			base = cells
