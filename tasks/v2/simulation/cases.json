@@ -15,6 +15,14 @@
     "want":[null,false,false,true,{"id":"a","token":1},null,false,true,false,null]
   },
   {
+    "name":"escaped-id-reissued",
+    "input":{"ttl":1,"events":[
+      {"at":0,"op":"push","id":"\u0000<&>\"\\\t\n0123456789abcdef🦊🦊","team":"队"},
+      {"at":0,"op":"take"},{"at":1,"op":"take"}
+    ]},
+    "want":[true,{"id":"\u0000<&>\"\\\t\n0123456789abcdef🦊🦊","token":1},{"id":"\u0000<&>\"\\\t\n0123456789abcdef🦊🦊","token":2}]
+  },
+  {
     "name":"team-round-robin",
     "input":{"ttl":5,"events":[
       {"at":1,"op":"push","id":"z","team":"B"},{"at":1,"op":"push","id":"b","team":"B"},

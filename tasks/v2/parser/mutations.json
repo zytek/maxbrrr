@@ -2,6 +2,7 @@
   {"name": "lost-empty-word", "from": "if start >= 0 {", "to": "if start >= 0 && text.Len() > 0 {", "witness": "empty-spans"},
   {"name": "hash-anywhere", "from": "if b == '#' && start < 0 {", "to": "if b == '#' && quote == 0 {", "witness": "hash-after-empty"},
   {"name": "escape-inside-single", "from": "case b == '\\\\' && quote != '\\'':", "to": "case b == '\\\\':", "witness": "single-backslash"},
+  {"name": "omit-zero-error-offset", "from": "At    int    `json:\"at\"`", "to": "At    int    `json:\"at,omitempty\"`", "witness": "escape-at-zero"},
   {"name": "wrong-error-offset", "from": "return failure{\"quote\", opened}", "to": "return failure{\"quote\", opened+1}", "witness": "quote-priority"},
   {"name": "rune-offset", "from": "word{start, text.String()}", "to": "word{len([]rune(s[:start])), text.String()}", "witness": "unicode-offsets"}
 ]

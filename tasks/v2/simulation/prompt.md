@@ -1,5 +1,13 @@
 Replay a fair print spooler with expiring leases. Each request starts empty and has an integer ttl (1 to 1000) and an array events (0 to 2000). Process events in given order. Each has an integer at (0 to 1000000, nondecreasing) and a string op. Return an array with one result per event, including failed operations. Times are logical ticks. Input tokens range from -10000 to 10000.
 
+Job IDs and team names are case-sensitive strings of 1 to 32 UTF-8 bytes
+each after JSON decoding. All strings contain valid Unicode scalar values.
+Compare them exactly, without normalization. Each compact input line fits in
+1 MiB. One invocation receives at most 32 requests and 10000 events in total,
+with at most 5 MiB of input including newlines. Compact results using Go's
+standard JSON encoder fit in 512 KiB per line and 3 MiB in total, including
+escaping and newlines. The worker caps total stdout at 4 MiB.
+
 Keep a FIFO of ready jobs for each team and one FIFO of teams with ready jobs. To enqueue a job, append it to its team's queue. If the queue had been empty, append the team to the team FIFO. A leased job is no longer ready. A team may hold multiple leases.
 
 Before **every** event, expire all active leases with deadline <= at. Enqueue the expired jobs on their original teams, in increasing order of deadline, breaking ties by increasing lease token. Use the same enqueue rule as for new jobs. Expiry itself emits no result.

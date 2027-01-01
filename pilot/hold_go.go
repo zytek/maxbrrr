@@ -31,6 +31,17 @@ func goHoldouts(name string) []example {
 			Want:  encode(want),
 		})
 	}
+	// Only the primary set can contain the single-byte dangling escape.
+	// Use different unterminated spans here to require an explicit zero.
+	if name == "parser" {
+		for i, line := range []string{"'猫\\", "\"a\\\""} {
+			out = append(out, example{
+				Name:  fmt.Sprintf("audit-parser-zero-%d", i),
+				Input: encode(map[string]string{"line": line}),
+				Want:  encode(map[string]any{"error": "quote", "at": 0}),
+			})
+		}
+	}
 	return out
 }
 

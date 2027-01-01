@@ -14,6 +14,8 @@
   {"name":"unicode-offsets","input":{"line":"é\t猫 \\🙂 a"},"want":{"words":[{"at":0,"text":"é"},{"at":3,"text":"猫"},{"at":7,"text":"🙂"},{"at":13,"text":"a"}]}},
   {"name":"literal-whitespace","input":{"line":"a\nb\rc\u00a0d\u0000e"},"want":{"words":[{"at":0,"text":"a\nb\rc\u00a0d\u0000e"}]}},
   {"name":"tab-in-span","input":{"line":"\"a\tb\" c\\\td"},"want":{"words":[{"at":0,"text":"a\tb"},{"at":6,"text":"c\td"}]}},
+  {"name":"escape-at-zero","input":{"line":"\\"},"want":{"error":"escape","at":0}},
+  {"name":"quote-at-zero","input":{"line":"'"},"want":{"error":"quote","at":0}},
   {"name":"bare-escape-error","input":{"line":"x y\\"},"want":{"error":"escape","at":3}},
   {"name":"escape-priority","input":{"line":"é \"ab\\"},"want":{"error":"escape","at":6}},
   {"name":"quote-priority","input":{"line":"ok 'ab\\"},"want":{"error":"quote","at":3}},
