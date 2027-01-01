@@ -156,3 +156,11 @@ func TestNewTaskWiring(t *testing.T) {
 		t.Fatal("planner must grade any optimal schedule")
 	}
 }
+func TestLocalShadowingAllowed(t *testing.T) {
+	for _, name := range []string{"main", "print", "println", "_driverOS", "_driverJSON"} {
+		src := "func admit(limit,window int,requests []Request) []bool { " + name + ":=make([]bool,len(requests));return " + name + " }"
+		if patchProgram(src) != patchDriver+src {
+			t.Fatal(name)
+		}
+	}
+}

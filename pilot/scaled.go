@@ -45,6 +45,8 @@ func scaled(n int) example {
 }
 func extended(t *task) {
 	switch t.Name {
+	case "planner":
+		checkPlannerCases(t.Cases)
 	case "algorithm":
 		t.Cases = append(t.Cases, scaled(5000))
 	case "repair":

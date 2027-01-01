@@ -43,7 +43,9 @@ func identity(t task) taskIdentity {
 	switch t.Name {
 	case "packing":
 		files = append(files, "packing.go")
-	case "planner", "patch":
+	case "patch":
+		files = append(files, "patch.go")
+	case "planner":
 		files = append(files, "newtasks.go")
 	}
 	return taskIdentity{digest([]byte(t.Prompt)), digest(encode([]any{t.Cases, t.SQL})), hashFiles(files), runtimeID()}
