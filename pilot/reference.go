@@ -27,7 +27,7 @@ func bundle(id string, trial int) {
 	check(os.Mkdir(root, 0700))
 	var text strings.Builder
 	for i := range allTasks {
-		t := load(allTasks[(i+3*(trial-1))%len(allTasks)])
+		t := taskPrompt(allTasks[(i+3*(trial-1))%len(allTasks)])
 		fmt.Fprintf(&text, "\n## %s.answer\n\n%s\n", t.Name, t.Prompt)
 	}
 	check(os.WriteFile(root+"/questions.md", []byte(text.String()), 0600))

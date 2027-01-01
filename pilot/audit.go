@@ -16,6 +16,9 @@ import (
 // from this campaign are replayed. Never rebuild a missing submission.
 func holdout(t task) task {
 	t.Cases = append(append(goHoldouts(t.Name), stateHoldouts(t.Name)...), sqlHoldouts(t.Name)...)
+	if t.Name == "planner" || t.Name == "patch" {
+		t.Cases = newTaskHoldouts(t.Name)
+	}
 	if t.Name == "repair" || t.Name == "packing" {
 		check(json.Unmarshal([]byte(read("../tasks/v2/"+t.Name+"/holdout.json")), &t.Cases))
 	}
@@ -33,7 +36,7 @@ func holdout(t task) task {
 	if len(t.Cases) == 0 {
 		panic(t.Name)
 	}
-	t.ID = digest(encode([]any{"hold-v3", t.ID, t.Cases}))
+	t.ID = digest(encode([]any{"hold-v4", identity(t).Comparator, identity(t).Runtime, t.Name, t.Cases}))
 	t.Inputs = nil
 	for _, c := range t.Cases {
 		if t.Name == "packing" && !packingOK(c.Input, c.Want) {

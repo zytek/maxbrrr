@@ -20,7 +20,7 @@ import (
 
 var panel = []string{"delta", "merge", "ledger", "parser", "envelope", "simulation", "lineage", "algorithm"}
 
-var allTasks = append(slices.Clone(panel), "repair", "packing")
+var allTasks = append(slices.Clone(panel), "repair", "packing", "planner", "patch")
 
 func check(e error) {
 	if e != nil {
@@ -44,7 +44,7 @@ type task struct {
 	Inputs                       []byte
 }
 
-func load(name string) task {
+func taskPrompt(name string) task {
 	d := "../tasks/v2/" + name + "/"
 	t := task{Name: name}
 	prompt := read(d + "prompt.md")
@@ -57,12 +57,21 @@ func load(name string) task {
 		t.Ref = read(d + "reference.go")
 		t.Prompt = prompt + "\nReturn only one complete Go 1.26 standard-library main program. No markdown. Read newline-delimited JSON from stdin until EOF. Write exactly one compact JSON value per input line, in order. Integers only for numbers. No extra output. Independent requests. Maximum record size 4 MiB."
 	}
+	if name == "planner" || name == "patch" {
+		newTaskPrompt(&t)
+	}
+	return t
+}
+func load(name string) task {
+	d := "../tasks/v2/" + name + "/"
+	t := taskPrompt(name)
 	check(json.Unmarshal([]byte(read(d+"cases.json")), &t.Cases))
 	check(json.Unmarshal([]byte(read(d+"mutations.json")), &t.Mutants))
 	if len(t.Cases) == 0 || len(t.Mutants) < 3 {
 		panic(name)
 	}
 	extended(&t)
+
 	seen := map[string]bool{}
 	for _, c := range t.Cases {
 		if t.Name == "packing" && !packingOK(c.Input, c.Want) {
@@ -79,7 +88,7 @@ func load(name string) task {
 		}
 		t.Inputs = append(t.Inputs, append(encode(input), '\n')...)
 	}
-	t.ID = digest(encode([]any{"typed-v5", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
+	t.ID = identity(t).key()
 	return t
 }
 
@@ -144,6 +153,12 @@ func caseGrade(t task, c example, line []byte) string {
 	if !valid(line) {
 		return "format"
 	}
+	if t.Name == "planner" {
+		if plannerOK(c.Input, line) {
+			return "pass"
+		}
+		return "wrong"
+	}
 	if t.Name == "packing" {
 		if packingOK(c.Input, line) {
 			return "pass"
@@ -201,7 +216,11 @@ func jobBytes(t task, src string, lane int, nonce string) []byte {
 	if err != nil || len(b) != 16 {
 		panic("invalid job nonce")
 	}
-	return encode(map[string]any{"nonce": nonce, "lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs})
+	source := clean(src)
+	if t.Name == "patch" {
+		source = patchProgram(source)
+	}
+	return encode(map[string]any{"nonce": nonce, "lane": lane, "sql": t.SQL, "answer": source, "inputs": t.Inputs})
 }
 func reply(t task, wire, b []byte) grade {
 	var r struct {

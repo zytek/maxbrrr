@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"math"
+	"maxbrrr/pilot/internal/routecheck"
 	"net/http"
 	"os"
 	"strings"
@@ -216,15 +217,15 @@ func TestDeadlineMatchesDispatch(t *testing.T) {
 	defer func() { client = previous }()
 	zero := time.Now()
 	a := attempt{AllowanceSeconds: 90}
-	_, reason := dispatch(context.Background(), []byte("{}"), &a, t.TempDir()+"/request", zero, nil)
+	_, reason := dispatch(context.WithValue(context.Background(), windowKey{}, routecheck.Window(65536)), payload(task{Prompt: "x"}, 1, "low", 1), &a, t.TempDir()+"/request", zero, nil)
 	if reason != "transport" || math.Abs(mock.deadline.Sub(zero).Seconds()-a.Dispatch-90) > 1e-8 {
 		t.Fatal(reason, mock.deadline, a.Dispatch)
 	}
 	mock.deadline = time.Time{}
-	ctx, stop := context.WithTimeout(context.Background(), time.Second)
+	ctx, stop := context.WithTimeout(context.WithValue(context.Background(), windowKey{}, routecheck.Window(65536)), time.Second)
 	defer stop()
 	a = attempt{AllowanceSeconds: 90}
-	_, reason = dispatch(ctx, []byte("{}"), &a, t.TempDir()+"/request", zero, nil)
+	_, reason = dispatch(ctx, payload(task{Prompt: "x"}, 1, "low", 1), &a, t.TempDir()+"/request", zero, nil)
 	if reason != "stage_deadline" || a.Dispatch != 0 || !mock.deadline.IsZero() {
 		t.Fatal("late dispatch", reason)
 	}

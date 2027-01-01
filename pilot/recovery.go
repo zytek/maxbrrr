@@ -71,7 +71,7 @@ func recoverPanel(parentCtx context.Context, parent string, control bool) string
 		panic("fresh study requires low effort")
 	}
 	plan := schedule(seriesMode(parent))
-	admit(parentCtx)
+	parentCtx = admit(parentCtx)
 	if !fullOpportunity(parentCtx, time.Now(), plan.RequestTime) {
 		panic("insufficient revision budget")
 	}

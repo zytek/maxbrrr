@@ -28,7 +28,7 @@ func TestTyped(t *testing.T) {
 }
 func TestStream(t *testing.T) {
 	const content = `data: {"model":"qwen/qwen4-35b-a3b","provider":"Featherless","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}` + "\r\n\r\n"
-	const trailer = `data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"completion_tokens":9,"cost":0.001}}` + "\n\n"
+	const trailer = `data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":9,"cost":0.001}}` + "\n\n"
 	const end = "data: [DONE]\n\n"
 	var a attempt
 	if s, r := stream(strings.NewReader(content+trailer+end), &a, time.Now()); s != "ok" || r != "" || a.Usage == nil || a.Usage.Out != 9 {

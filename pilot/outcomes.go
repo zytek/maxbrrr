@@ -9,6 +9,8 @@ import (
 // Each arm is a separate policy on the same initial panel. Pending audits,
 // unattempted repairs and transport failures cannot silently disappear.
 type delivery struct {
+	BareFirstAudited, BareRecoveredAudited, BareEventualAudited                              int
+	BareFirstPerHour, FirstPerHour, BareEventualPerHour, EventualPerHour                     float64
 	Width, Seeds, Planned, First, FirstAudited, FirstUnresolved, NoSource                    int
 	Eligible, Attempted, Recovered, RecoveredAudited, StillFailed, RepairUnresolved, Missing int
 	Eventual, EventualAudited, AuditLoss, AuditUnknown                                       int
@@ -42,6 +44,7 @@ func joined(p, c publicReport, seeds, width int) delivery {
 		panic("incompatible policy reports")
 	}
 	checkHoldouts(p, c)
+	var directDrain float64
 	d := delivery{Width: width, Seeds: seeds}
 	seen := map[int]bool{}
 	for i, b := range p.Blocks {
@@ -54,6 +57,7 @@ func joined(p, c publicReport, seeds, width int) delivery {
 		}
 		seen[b.Seed] = true
 		d.Planned += b.Planned
+		directDrain += b.Drain
 		d.FirstSeconds += b.Seconds
 		d.AddedSeconds += r.Seconds
 		d.MeasuredDrain += b.Drain + r.Drain
@@ -70,6 +74,9 @@ func joined(p, c publicReport, seeds, width int) delivery {
 				d.First++
 				if d.verified(a) {
 					d.FirstAudited++
+					if a.SourceFormat == "bare" {
+						d.BareFirstAudited++
+					}
 				}
 			case a.SourceFormat == "absent":
 				d.NoSource++
@@ -92,6 +99,9 @@ func joined(p, c publicReport, seeds, width int) delivery {
 				d.Recovered++
 				if d.verified(a) {
 					d.RecoveredAudited++
+					if a.SourceFormat == "bare" {
+						d.BareRecoveredAudited++
+					}
 				}
 			default:
 				d.StillFailed++
@@ -105,6 +115,15 @@ func joined(p, c publicReport, seeds, width int) delivery {
 	}
 	d.Eventual = d.First + d.Recovered
 	d.EventualAudited = d.FirstAudited + d.RecoveredAudited
+	d.BareEventualAudited = d.BareFirstAudited + d.BareRecoveredAudited
+	if directDrain > 0 {
+		d.FirstPerHour = 3600 * float64(d.FirstAudited) / directDrain
+		d.BareFirstPerHour = 3600 * float64(d.BareFirstAudited) / directDrain
+	}
+	if d.MeasuredDrain > 0 && d.IncompleteBlocks == 0 {
+		d.EventualPerHour = 3600 * float64(d.EventualAudited) / d.MeasuredDrain
+		d.BareEventualPerHour = 3600 * float64(d.BareEventualAudited) / d.MeasuredDrain
+	}
 	return d
 }
 

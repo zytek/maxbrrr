@@ -28,7 +28,7 @@ type forecastRow struct {
 // without attempting to reconstruct private prompts, outputs or receipts.
 func forecastPair(p, c publicReport) {
 	legacy := p.Protocol == "hosted-direct-v3" && c.Protocol == "direct-recovery-v2-static"
-	current := p.Protocol == "hosted-direct-v4" && c.Protocol == "direct-recovery-v3-static" || p.Protocol == protocol && c.Protocol == revisionVersion+"static"
+	current := p.Protocol == "hosted-direct-v5" && c.Protocol == "direct-recovery-v4-static" || p.Protocol == "hosted-direct-v4" && c.Protocol == "direct-recovery-v3-static" || p.Protocol == protocol && c.Protocol == revisionVersion+"static"
 	mode := "challenge5"
 	if current && len(p.Blocks) > 0 && p.Blocks[0].Planned == 6 {
 		mode = "standard5"

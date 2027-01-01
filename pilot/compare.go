@@ -27,7 +27,8 @@ type stats struct {
 	Outcomes                                                            map[string]int
 	VsSerial                                                            *comparison
 	VsOriginal                                                          *comparison
-	AuditedPerHour                                                      float64
+	BareAudited                                                         int
+	BareAuditedPerHour, AuditedPerHour                                  float64
 	AuditedVsSerial, AuditedVsOriginal                                  *comparison
 }
 type series struct {
@@ -116,7 +117,7 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 				panic("missing coverage or occupancy")
 			}
 			st.LastValidation += b.Seconds
-			if in.Protocol == protocol || in.Protocol == "hosted-direct-v4" {
+			if in.Protocol == protocol || in.Protocol == "hosted-direct-v5" || in.Protocol == "hosted-direct-v4" {
 				if b.Status != "completed" || b.Drain < b.Seconds {
 					panic("unverified terminal state")
 				}
@@ -140,6 +141,9 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 					}
 					if r.Audit == "pass" {
 						st.Audited++
+						if r.SourceFormat == "bare" {
+							st.BareAudited++
+						}
 					}
 				}
 				if r.Audit == "pending" || r.Audit == "absent" {
@@ -165,6 +169,7 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 			panic("missing width")
 		}
 		st.DeliveredPerHour = 3600 * float64(st.Delivered) / st.Wall
+		st.BareAuditedPerHour = 3600 * float64(st.BareAudited) / st.Wall
 		st.AuditedPerHour = 3600 * float64(st.Audited) / st.Wall
 		st.MedValidated, st.P95Validated = quantiles(validated)
 		st.MedGrade, st.P95Grade = quantiles(grading)

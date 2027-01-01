@@ -16,8 +16,9 @@ type sensitivity struct {
 	OmitTask         []omission
 }
 type widthResult struct {
-	Planned, Audited, Unknown int
-	Seconds, PerHour, AtWidth float64
+	Planned, Audited, BareAudited, Unknown int
+	BarePerHour                            float64
+	Seconds, PerHour, AtWidth              float64
 }
 type omission struct {
 	Seed         int    `json:",omitempty"`
@@ -69,12 +70,16 @@ func policyCells(p, c publicReport, width, seeds int, revise bool) (sample, widt
 			result.Planned++
 			if r.Outcome == "pass" {
 				result.Audited++
+				if picked.SourceFormat == "bare" {
+					result.BareAudited++
+				}
 			}
 			if unresolved(r) {
 				result.Unknown++
 			}
 		}
 	}
+	result.BarePerHour = 3600 * float64(result.BareAudited) / result.Seconds
 	result.PerHour = 3600 * float64(result.Audited) / result.Seconds
 	return rows, result
 }
@@ -91,7 +96,7 @@ func omit(a, b sample, seed int, name string) omission {
 func sensitivities(p, c publicReport) []sensitivity {
 	forecastPair(p, c)
 	checkHoldouts(p, c)
-	if p.Protocol != protocol && p.Protocol != "hosted-direct-v4" {
+	if p.Protocol != protocol && p.Protocol != "hosted-direct-v5" && p.Protocol != "hosted-direct-v4" {
 		panic("requires drain receipts")
 	}
 	var out []sensitivity

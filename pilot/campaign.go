@@ -21,7 +21,7 @@ type observation struct {
 func diagnostics(ctx context.Context) string {
 	ctx, stop := context.WithTimeout(ctx, 5*time.Minute)
 	defer stop()
-	admit(ctx)
+	ctx = admit(ctx)
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-probes"
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
