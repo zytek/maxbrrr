@@ -1,4 +1,5 @@
 [
+  {"name":"ignore-late-right-edge","from":"events[max(0, b-r.Width)] -= v","to":"if b <= last { events[max(0, b-r.Width)] -= v }","witness":"wide-window-right-edge"},
   {"name": "negative-default", "from": "best := answer{score, 0, 1}", "to": "best := answer{max(0, score), 0, 1}", "witness": "full-signed"},
   {"name": "plateau-count", "from": "candidate.Count = steps", "to": "candidate.Count = 1", "witness": "empty-long"},
   {"name": "forget-prior-ties", "from": "best.Count += candidate.Count", "to": "best = candidate", "witness": "empty-long"},

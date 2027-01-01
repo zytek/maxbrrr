@@ -250,3 +250,40 @@ func TestTrustedEnvelope(t *testing.T) {
 		}
 	}
 }
+
+// Exhaust the small input domain for each checked-in window fixture. This
+// path deliberately does not know how the optimized sweep represents gaps.
+func TestWindowFixtures(t *testing.T) {
+	for _, c := range load("algorithm").Cases {
+		var in struct {
+			Ticks, Width int
+			Spans        [][3]int
+		}
+		check(json.Unmarshal(c.Input, &in))
+		if in.Ticks > 1000 {
+			continue
+		}
+		var best, first, count int
+		for start := 0; start+in.Width <= in.Ticks; start++ {
+			sum := 0
+			for tick := start; tick < start+in.Width; tick++ {
+				for _, s := range in.Spans {
+					if s[0] <= tick && tick < s[1] {
+						sum += s[2]
+					}
+				}
+			}
+			if start == 0 || sum > best {
+				best = sum
+				first = start
+				count = 0
+			}
+			if sum == best {
+				count++
+			}
+		}
+		if !same(encode(map[string]int{"first": first, "score": best, "count": count}), c.Want) {
+			t.Fatal(c.Name)
+		}
+	}
+}

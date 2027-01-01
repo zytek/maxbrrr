@@ -1,4 +1,6 @@
 [
+  {"name":"wide-window-right-edge","input":{"ticks":10,"width":6,"spans":[[1,8,1]]},"want":{"score":6,"first":1,"count":2}},
+  {"name":"wide-window-late-ridge","input":{"ticks":14,"width":9,"spans":[[8,10,5]]},"want":{"score":10,"first":1,"count":5}},
   {"name":"one-tick","input":{"ticks":1,"width":1,"spans":[]},"want":{"score":0,"first":0,"count":1}},
   {"name":"empty-long","input":{"ticks":1000000000,"width":1,"spans":[]},"want":{"score":0,"first":0,"count":1000000000}},
   {"name":"full-signed","input":{"ticks":7,"width":7,"spans":[[1,3,5],[0,6,-2],[6,7,1]]},"want":{"score":-1,"first":0,"count":1}},
