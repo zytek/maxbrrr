@@ -113,6 +113,7 @@ async def run(
     extra_ro: dict[str, Path] | None = None,
     env: dict[str, str] | None = None,
     discard: bool = False,
+    lane: int | None = None,
 ) -> Result:
     """Run in a bounded copy of the workspace or fail closed.
 
@@ -124,6 +125,15 @@ async def run(
         raise ValueError("a command and a finite positive timeout are required")
     if workspace.is_symlink() or not workspace.is_dir():
         raise ValueError("sandbox workspace must be a directory, not a symlink")
+    if lane is not None and (type(lane) is not int or not 0 <= lane < 8):
+        raise ValueError("invalid pilot lane")
+    limits = _CHECK_LIMITS
+    cpu, memory = "200%", "2G"
+    if lane is not None:
+        cpu, memory = "100%", "1536M"
+        limits = limits.replace('"$quota" -le $((2 * period))', '"$quota" -eq "$period"').replace(
+            "2147483648", "1610612736"
+        )
     mode = "discard" if discard or grader is not None else "export"
     helper = Path(__file__).with_name("_sandbox_workspace.py").absolute()
     options = f"size={_WORK_BYTES},nr_inodes={_WORK_INODES},mode=0700,nosuid,nodev"
@@ -134,11 +144,12 @@ async def run(
         args = [
             "/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect",
             "--expand-environment=no", "--no-ask-password",
-            "-p", "CPUQuota=200%", "-p", "MemoryMax=2G", "-p", "MemorySwapMax=0",
+            "-p", f"CPUQuota={cpu}", "-p", f"MemoryMax={memory}", "-p", "MemorySwapMax=0",
             "-p", "TasksMax=128", "-p", f"RuntimeMaxSec={math.ceil(timeout) + 2}s",
             "-p", "TimeoutStopSec=1s", "--",
             "/usr/bin/unshare", "--map-current-user", "--mount", "--keep-caps",
-            "/usr/bin/bash", "-ec", _CHECK_LIMITS, "check-limits", options, scratch,
+            *(["/usr/bin/taskset", "-c", str(lane)] if lane is not None else []),
+            "/usr/bin/bash", "-ec", limits, "check-limits", options, scratch,
             "/usr/bin/setpriv", "--ambient-caps=-all", "--inh-caps=-all",
             "/usr/bin/python3", "-IS", str(helper), str(workspace.absolute()), scratch,
             str(_WORK_BYTES), str(_WORK_INODES), mode,
