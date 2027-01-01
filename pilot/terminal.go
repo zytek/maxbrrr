@@ -51,7 +51,7 @@ func finishBlock(root string, b *publicBlock) {
 	check(e)
 	var r terminal
 	check(json.Unmarshal(data, &r))
-	if r.Width != b.Width || r.Seed != b.Seed || r.Planned != b.Planned || r.Drain < b.Seconds || r.Drain <= 0 || !slices.Contains([]string{"completed", "deadline", "identity", "authorization", "control", "stopped"}, r.Status) {
+	if r.Width != b.Width || r.Seed != b.Seed || r.Planned != b.Planned || r.Drain < b.Seconds || r.Drain <= 0 || !slices.Contains([]string{"completed", "budget", "deadline", "identity", "authorization", "control", "stopped"}, r.Status) {
 		panic("bad block receipt")
 	}
 	b.Status = r.Status
@@ -61,7 +61,7 @@ func finishBlock(root string, b *publicBlock) {
 	}
 	controls := 0
 	for _, a := range b.Attempts {
-		if a.Outcome == "identity" || fatalCode(a.HTTP) || fatalCode(a.StreamError) {
+		if a.OverBudget || a.Outcome == "identity" || fatalCode(a.HTTP) || fatalCode(a.StreamError) {
 			panic("fatal attempt marked complete")
 		}
 		if a.Outcome != "infra" {

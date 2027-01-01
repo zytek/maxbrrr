@@ -17,6 +17,7 @@ import (
 // report is an allowlist. No response text, file names, exception strings,
 // provider-supplied identifiers, or grader stderr belong in this projection.
 type publicRow struct {
+	OverBudget                               bool `json:",omitempty"`
 	Task, TaskDigest, RequestDigest, Outcome string
 	AllowanceSeconds                         int `json:",omitempty"`
 	SourceFormat                             string
@@ -140,7 +141,7 @@ func row(t task, a attempt, root, base string, audits map[string]holdEvidence) p
 	if a.Version != protocol || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort, a.Limit)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
 		panic("invalid attempt")
 	}
-	r := publicRow{Task: t.Name, AllowanceSeconds: a.AllowanceSeconds, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, StreamError: a.StreamError, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
+	r := publicRow{OverBudget: exceeds(a.Usage, a.Limit), Task: t.Name, AllowanceSeconds: a.AllowanceSeconds, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, StreamError: a.StreamError, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
 	prefix := "../.local/v2/" + root + "/" + strings.TrimSuffix(base, ".json")
 	r.SourceFormat = "absent"
 	if g.AnswerHash != "" {

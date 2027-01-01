@@ -84,7 +84,7 @@ func main() {
 		id := startPair(os.Args[2], file, started)
 		s := pairReport(id)
 		fmt.Println(string(encode(s)))
-		if !s.Complete || s.Gate != nil && !s.Gate.Eligible {
+		if !s.TimingEligible {
 			os.Exit(1)
 		}
 	case "standard", "standard-low", "standard5", "standard5-low", "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":

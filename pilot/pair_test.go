@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -132,7 +133,7 @@ func TestPairRefillAndRotation(t *testing.T) {
 func TestPolicyRates(t *testing.T) {
 	s := pairSummary{Complete: true, Profile: "standard"}
 	for _, w := range []int{1, 2, 4} {
-		b := blockResult{blockPlan: blockPlan{Width: w, Kind: "first", Seed: 301}}
+		b := blockResult{Complete: true, TimingComparable: true, blockPlan: blockPlan{Width: w, Kind: "first", Seed: 301}}
 		b.Sides[0] = sideResult{Planned: 2, Audited: 1, Drain: 20, Rows: []pairCell{{Task: "one", Format: "fenced", Outcome: "pass", Audit: "pass"}, {Task: "two", Outcome: "wrong", Audit: "wrong"}}}
 		s.Blocks = append(s.Blocks, b)
 		if w == 1 {
@@ -144,9 +145,92 @@ func TestPolicyRates(t *testing.T) {
 		b.Sides[0] = sideResult{Planned: 1, Audited: 1, BareAudited: 1, Drain: 10, Rows: []pairCell{{Task: "two", Format: "bare", Outcome: "pass", Audit: "pass"}}}
 		s.Blocks = append(s.Blocks, b)
 	}
+	assessTiming(&s)
 	totals := summarizeSide(s, 0)
 	r := totals.Widths[1]
-	if r.AuditedPerHour != 180 || r.BarePerHour != 0 || r.EventualPerHour != 240 || r.EventualBarePerHour != 120 || r.EventualVsSerial.Both != 2 || totals.RepeatVsSerial.Both != 1 {
+	if *r.AuditedPerHour != 180 || *r.BarePerHour != 0 || *r.EventualPerHour != 240 || *r.EventualBarePerHour != 120 || r.EventualVsSerial.Both != 2 || totals.RepeatVsSerial.Both != 1 {
 		t.Fatalf("bad policy %+v", r)
+	}
+}
+
+func TestLateAdmissionDrainsPeers(t *testing.T) {
+	c, ends := pairFixtures(t)
+	p := planPair("standard", c)
+	p.Blocks[0].Width = 1
+	root := t.TempDir() + "/"
+	// Allow only the first two admissions regardless of host race-test speed.
+	var count atomic.Int32
+	admit := func(context.Context) bool { return count.Add(1) <= 2 }
+	fake := func(q task, src string, lane int, base string) grade {
+		time.Sleep(40 * time.Millisecond)
+		return grade{Status: "pass"}
+	}
+	if dispatchBlock(t.Context(), root, p, 0, ends, fake, admit) {
+		t.Fatal("admitted past cutoff")
+	}
+	var receipt pairDrain
+	readRecord(root+"000.drain", &receipt)
+	if receipt.Reason != "deadline" {
+		t.Fatal(receipt)
+	}
+	for side := range 2 {
+		var row pairCell
+		readRecord(cellPath(root, 0, side, p.Design.Names[0])+".done", &row)
+		if row.Outcome != "pass" || row.Audit != "pass" || exists(cellPath(root, 0, side, p.Design.Names[1])+".request") {
+			t.Fatal("lost admitted work or refilled after cutoff")
+		}
+	}
+}
+func TestEachWidthRotates(t *testing.T) {
+	for _, effort := range []string{"low", "high"} {
+		p := planPair("standard", pairConfig{Effort: effort})
+		groups := map[int]int{}
+		for _, b := range p.Blocks {
+			if b.Kind == "first" {
+				groups[b.Width] |= 1 << b.Swap
+			}
+		}
+		for _, w := range []int{1, 2, 4} {
+			if groups[w] != 3 {
+				t.Fatal(w, effort)
+			}
+		}
+	}
+}
+func TestNonComparableRates(t *testing.T) {
+	s := pairSummary{Complete: true, Profile: "standard"}
+	for _, w := range []int{1, 2, 4} {
+		b := blockResult{blockPlan: blockPlan{Width: w, Kind: "first", Mask: 3}, Complete: true, TimingComparable: w != 4}
+		b.Sides[0].Drain = 1
+		s.Blocks = append(s.Blocks, b)
+	}
+	assessTiming(&s)
+	if s.TimingEligible || summarizeSide(s, 0).Widths[2].AuditedPerHour != nil {
+		t.Fatal("promoted failed timing")
+	}
+	s.Blocks[2].TimingComparable = true
+	s.Complete = false
+	s.Blocks = append(s.Blocks, blockResult{blockPlan: blockPlan{Kind: "static", Width: 4}})
+	assessTiming(&s)
+	r := summarizeSide(s, 0).Widths[2]
+	if !s.FirstComplete || r.AuditedPerHour == nil || r.EventualPerHour != nil || r.EventualVsSerial != nil {
+		t.Fatal("incorrect partial recovery")
+	}
+}
+func TestLocalReasoningAndLimits(t *testing.T) {
+	for _, conflict := range []bool{false, true} {
+		delta := map[string]string{"reasoning_content": "think"}
+		if conflict {
+			delta["reasoning"] = "contradiction"
+		}
+		wire := "data: " + string(encode(map[string]any{"model": "test", "choices": []any{map[string]any{"index": 0, "delta": delta}}})) + "\n"
+		var a attempt
+		_, reason := streamFor(strings.NewReader(wire), &a, time.Now(), "test")
+		if conflict && reason != "protocol" || !conflict && (reason != "incomplete" || a.First == nil || a.Visible != nil) {
+			t.Fatal(reason)
+		}
+	}
+	if !exceeds(&usage{Out: 30000}, 24576) || exceeds(nil, 24576) || exceeds(&usage{Out: 24576}, 24576) {
+		t.Fatal("budget guard")
 	}
 }

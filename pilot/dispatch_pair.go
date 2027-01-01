@@ -10,16 +10,18 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
-const dualVersion = "local-pair-v2"
+const dualVersion = "local-pair-v3"
 
 type blockPlan struct {
 	Kind                    string
 	Width, Seed, Mask, Swap int
 }
 type dualPlan struct {
+	Holdouts                                  map[string]string
 	Version, Build, Profile, Schedule, Worker string
 	Config                                    pairConfig
 	Design                                    design
@@ -28,7 +30,7 @@ type dualPlan struct {
 }
 
 func planPair(profile string, c pairConfig) dualPlan {
-	p := dualPlan{Version: dualVersion, Profile: profile, Config: c, Build: buildID(), Tasks: map[string]taskIdentity{}}
+	p := dualPlan{Holdouts: map[string]string{}, Version: dualVersion, Profile: profile, Config: c, Build: buildID(), Tasks: map[string]taskIdentity{}}
 	mode := "standard"
 	if profile == "standard5" {
 		mode += "5"
@@ -65,8 +67,8 @@ func planPair(profile string, c pairConfig) dualPlan {
 		}
 	case "standard", "standard5":
 		for i, widths := range d.Orders {
-			for j, w := range widths {
-				add("first", w, d.First+i, 3, (i+j)%2)
+			for _, w := range widths {
+				add("first", w, d.First+i, 3, i%2)
 			}
 		}
 		// A separate repeat is deliberately excluded from the first-pass denominator.
@@ -82,13 +84,16 @@ func planPair(profile string, c pairConfig) dualPlan {
 	d.Effort = c.Effort
 	p.Design = d
 	for _, n := range d.Names {
-		p.Tasks[n] = identity(load(n))
+		t := load(n)
+		p.Tasks[n] = identity(t)
+		p.Holdouts[n] = holdout(t).ID
 	}
-	p.Schedule = digest(encode([]any{dualVersion, d, p.Blocks, p.Tasks}))
+	p.Schedule = digest(encode([]any{dualVersion, d, p.Blocks, p.Tasks, p.Holdouts}))
 	return p
 }
 
 type pairCell struct {
+	OverBudget                                                    bool
 	Task, TaskID, AuditID, Workload, Wire, Outcome, Audit, Format string
 	Lane, HTTP                                                    int
 	Dispatch, Service, Wait, Grading, End                         float64
@@ -112,7 +117,7 @@ func pairTasks(p dualPlan, root string, i, side int) []task {
 	var list []task
 	for _, n := range p.Design.Names {
 		t := load(n)
-		if identity(t) != p.Tasks[n] {
+		if identity(t) != p.Tasks[n] || holdout(t).ID != p.Holdouts[n] {
 			panic("task drift")
 		}
 		if b.Kind == "static" {
@@ -157,9 +162,16 @@ func evaluateItem(item workItem, lane int, zero time.Time, gradeOne gradeFunc) p
 // Width is the number of HTTP requests. Each endpoint has a bounded,
 // independent four-lane grading pool. Both drains include the audit.
 func executePair(ctx context.Context, root string, p dualPlan, i int, ends [2]localEndpoint, gradeOne gradeFunc) bool {
+	return dispatchBlock(ctx, root, p, i, ends, gradeOne, func(ctx context.Context) bool { return fullOpportunity(ctx, time.Now(), p.Design.RequestTime) })
+}
+func dispatchBlock(ctx context.Context, root string, p dualPlan, i int, ends [2]localEndpoint, gradeOne gradeFunc, canAdmit func(context.Context) bool) bool {
 	b := p.Blocks[i]
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	var closed atomic.Bool
+	var once sync.Once
+	reason := "completed"
+	fatal := func(s string) { once.Do(func() { reason = s; stop() }) }
 	var zero time.Time
 	var ready, all sync.WaitGroup
 	release := make(chan struct{})
@@ -180,13 +192,10 @@ func executePair(ctx context.Context, root string, p dualPlan, i int, ends [2]lo
 		for j := range 4 {
 			workers.Go(func() {
 				for item := range grades {
-					if ctx.Err() != nil {
-						return
-					}
 					row := evaluateItem(item, group+j, zero, gradeOne)
 					atomicRecord(item.base+".done", row)
 					if row.Outcome == "infra" || row.Audit == "infra" {
-						stop()
+						fatal("grader")
 						return
 					}
 				}
@@ -198,8 +207,8 @@ func executePair(ctx context.Context, root string, p dualPlan, i int, ends [2]lo
 				ready.Done()
 				<-release
 				for t := range jobs {
-					if !fullOpportunity(ctx, time.Now(), p.Design.RequestTime+reserve) {
-						stop()
+					if closed.Load() || !canAdmit(ctx) {
+						closed.Store(true)
 						return
 					}
 					base := cellPath(root, i, side, t.Name)
@@ -209,12 +218,17 @@ func executePair(ctx context.Context, root string, p dualPlan, i int, ends [2]lo
 					r := pairCell{Task: t.Name, TaskID: t.ID, Workload: digest(payload(t, b.Seed, p.Design.Effort, p.Design.Limit)), Wire: digest(data), Lane: -1, Format: "absent", Audit: "absent"}
 					src, status := ends[side].generate(ctx, data, base, zero, p.Design.RequestTime, &a)
 					r.HTTP, r.Dispatch, r.Service, r.Usage, r.First, r.Visible = a.HTTP, a.Dispatch, a.Service, a.Usage, a.First, a.Visible
+					r.OverBudget = exceeds(a.Usage, p.Design.Limit)
 					if status != "" {
 						r.Outcome = status
 						r.End = time.Since(zero).Seconds()
 						atomicRecord(base+".done", r)
-						if status == "identity" || status == "capacity" || status == "stage_deadline" || fatalCode(a.HTTP) || fatalCode(a.StreamError) {
-							stop()
+						if status == "stage_deadline" {
+							closed.Store(true)
+							return
+						}
+						if status == "identity" || status == "capacity" || fatalCode(a.HTTP) || fatalCode(a.StreamError) {
+							fatal(status)
 							return
 						}
 						continue
@@ -238,12 +252,21 @@ func executePair(ctx context.Context, root string, p dualPlan, i int, ends [2]lo
 	zero = time.Now()
 	close(release)
 	all.Wait()
-	ok := ctx.Err() == nil
-	atomicRecord(filepath.Join(root, fmt.Sprintf("%03d.drain", i)), sealBlock(root, p, i, ok, drains))
+	if reason == "completed" {
+		switch {
+		case ctx.Err() == context.Canceled:
+			reason = "cancelled"
+		case closed.Load() || ctx.Err() != nil:
+			reason = "deadline"
+		}
+	}
+	ok := reason == "completed"
+	atomicRecord(filepath.Join(root, fmt.Sprintf("%03d.drain", i)), sealBlock(root, p, i, reason, drains))
 	return ok
 }
 
 type pairDrain struct {
+	Reason   string
 	Complete bool
 	Binding  string
 	Seconds  [2]float64
@@ -251,12 +274,12 @@ type pairDrain struct {
 
 // Bind private receipts to the exact plan, side, block and all request,
 // terminal and stream records. Replaying a receipt from another block fails.
-func sealBlock(root string, p dualPlan, i int, ok bool, drains [2]float64) pairDrain {
-	ids := []string{digest(encode([]any{p, i, ok, drains}))}
+func sealBlock(root string, p dualPlan, i int, reason string, drains [2]float64) pairDrain {
+	ids := []string{digest(encode([]any{p, i, reason, drains}))}
 	for side := range 2 {
 		for _, n := range p.Design.Names {
 			base := cellPath(root, i, side, n)
-			for _, ext := range []string{".request", ".done", ".stream"} {
+			for _, ext := range []string{".request", ".done", ".stream", ".answer", ".grade", ".guest", ".audit", ".hold.guest"} {
 				v := "absent"
 				if exists(base + ext) {
 					v = digest([]byte(read(base + ext)))
@@ -265,7 +288,7 @@ func sealBlock(root string, p dualPlan, i int, ok bool, drains [2]float64) pairD
 			}
 		}
 	}
-	return pairDrain{ok, digest(encode(ids)), drains}
+	return pairDrain{reason, reason == "completed", digest(encode(ids)), drains}
 }
 
 type pairEnd struct {

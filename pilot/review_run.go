@@ -21,6 +21,18 @@ func reviewRun(id string) any {
 	if strings.HasSuffix(id, "-pair") {
 		return pairReport(id)
 	}
+	if strings.HasSuffix(id, "-campaign") {
+		return campaignProgress(id)
+	}
+	if exists(root + "owner") {
+		var owner string
+		readRecord(root+"owner", &owner)
+		return campaignProgress(owner)
+	}
+	return reviewStage(id)
+}
+func reviewStage(id string) any {
+	root := stageRoot(id)
 	if exists(root + "campaign") {
 		return campaignReport(id)
 	}

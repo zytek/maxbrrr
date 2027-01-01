@@ -87,6 +87,9 @@ func recoverPanel(parentCtx context.Context, parent string, control bool) string
 		root := "../.local/v2/" + id + "-" + arm
 		check(os.Mkdir(root, 0700))
 		check(os.WriteFile(root+"/parent", []byte(parent), 0600))
+		if arm == "static" {
+			trackStage(ctx, root, "Static")
+		}
 		fmt.Fprintln(os.Stderr, filepath.Base(root))
 	}
 	for i, b := range p.Blocks {

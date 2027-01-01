@@ -40,8 +40,11 @@ type frame struct {
 	Model, Provider string
 	Error           json.RawMessage
 	Choices         []struct {
-		Index  int
-		Delta  struct{ Content, Reasoning string }
+		Index int
+		Delta struct {
+			Content, Reasoning string
+			Alias              string `json:"reasoning_content"`
+		}
 		Finish string `json:"finish_reason"`
 	}
 	Usage *json.RawMessage
@@ -114,6 +117,12 @@ func streamFor(body io.Reader, a *attempt, start time.Time, localModel string) (
 		}
 		if len(f.Choices) == 1 {
 			c := f.Choices[0]
+			if c.Delta.Alias != "" {
+				if c.Delta.Reasoning != "" && c.Delta.Reasoning != c.Delta.Alias {
+					return "", "protocol"
+				}
+				c.Delta.Reasoning = c.Delta.Alias
+			}
 			if c.Index != 0 || finish != "" && (c.Delta.Content != "" || c.Delta.Reasoning != "" || (c.Finish != "" && (c.Finish != finish || f.Usage == nil))) {
 				return "", "protocol"
 			}
@@ -228,6 +237,11 @@ func hosted(parent context.Context, mode string) string {
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
+	kind := "Screen"
+	if isPanel(mode) {
+		kind = "Direct"
+	}
+	trackStage(parent, root, kind)
 	plan := schedule(mode)
 	tasks := make([]task, len(plan.Names))
 	for i, n := range plan.Names {
@@ -236,7 +250,7 @@ func hosted(parent context.Context, mode string) string {
 	effort, orders, budget := plan.Effort, plan.Orders, plan.Budget
 	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
-	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go"), plan, installedID(), protocol}), 0600))
+	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go"), plan, installedID(), protocol, buildID(), digest(encode(plan))}), 0600))
 	for j, widths := range orders {
 		for _, w := range widths {
 			seed := plan.First + j
@@ -309,6 +323,8 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 					unhealthy = control.Status != "pass"
 				}
 				switch {
+				case exceeds(a.Usage, a.Limit):
+					abort("budget")
 				case reason == "identity":
 					abort("identity")
 				case fatalCode(a.HTTP) || fatalCode(a.StreamError):
@@ -331,3 +347,5 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 }
 
 func fatalCode(code int) bool { return code == 401 || code == 402 || code == 403 }
+
+func exceeds(u *usage, limit int) bool { return u != nil && u.Out > limit }

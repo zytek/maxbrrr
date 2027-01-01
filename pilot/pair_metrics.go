@@ -3,16 +3,23 @@ package main
 // Diagnostics and repeat controls are deliberately separate from first-pass
 // quality. Rates charge the endpoint's full block drain, including audits.
 type dualGate struct {
-	Eligible                       bool
-	Solo, Paired, Slowdown         [2]float64
-	GradeP95, GradeSkew, DrainSkew float64
+	WorkMatched                            bool
+	SoloTokens, PairedTokens, MissingUsage [2]int
+	Eligible                               bool
+	Solo, Paired, Slowdown                 [2]float64
+	GradeP95, GradeSkew, DrainSkew         float64
 }
 
 func diagnose(s pairSummary) *dualGate {
 	if !s.Complete || (s.Profile != "simulate" && s.Profile != "check") {
 		return nil
 	}
-	g := dualGate{Eligible: true}
+	g := dualGate{Eligible: true, WorkMatched: true}
+	type key struct {
+		side int
+		task string
+	}
+	ref := map[key]pairCell{}
 	var solo, paired, grade, drain [2][]float64
 	var grades []float64
 	for _, b := range s.Blocks {
@@ -25,6 +32,30 @@ func diagnose(s pairSummary) *dualGate {
 			}
 			if v.FullWidth <= 0 || v.Unresolved > 0 || v.Drain <= 0 || s.Profile == "simulate" && v.Audited != v.Planned {
 				g.Eligible = false
+			}
+			if b.Kind == "solo" {
+				g.SoloTokens[k] += v.ReportedOutputTokens
+			} else {
+				g.PairedTokens[k] += v.ReportedOutputTokens
+			}
+			g.MissingUsage[k] += v.MissingUsage
+			if s.Profile == "check" {
+				for _, r := range v.Rows {
+					key := key{k, r.Task}
+					if r.Usage == nil || r.Usage.Out <= 0 || r.OverBudget {
+						g.WorkMatched = false
+						continue
+					}
+					if a, ok := ref[key]; ok {
+						// Use task-level volumes, so opposite length changes cannot cancel out.
+						x, y := float64(a.Usage.Out), float64(r.Usage.Out)
+						if max(x, y) > 1.05*min(x, y) || a.Usage.In != r.Usage.In || a.Outcome != r.Outcome || a.Audit != r.Audit {
+							g.WorkMatched = false
+						}
+					} else {
+						ref[key] = r
+					}
+				}
 			}
 			if b.Kind == "solo" {
 				solo[k] = append(solo[k], v.Drain)
@@ -62,13 +93,14 @@ func diagnose(s pairSummary) *dualGate {
 	g.DrainSkew = skew(drain)
 	_, p95 := quantiles(grades)
 	g.GradeP95 = *p95
-	g.Eligible = g.Eligible && g.GradeSkew <= .1 && g.DrainSkew <= .1 && *p95 <= 2
+	g.Eligible = g.Eligible && g.WorkMatched && g.GradeSkew <= .1 && g.DrainSkew <= .1 && *p95 <= 2
 	return &g
 }
 
 type pairedRate struct {
 	Width, Planned, Audited, BareAudited, Unresolved, Revised, Recovered, RevisionUnresolved, EventualBare int
-	Seconds, RevisionSeconds, AuditedPerHour, BarePerHour, EventualPerHour, EventualBarePerHour            float64
+	Seconds, RevisionSeconds                                                                               float64
+	AuditedPerHour, BarePerHour, EventualPerHour, EventualBarePerHour                                      *float64
 	VsSerial, BareVsSerial, EventualVsSerial                                                               *comparison
 }
 type sideSummary struct {
@@ -85,7 +117,7 @@ func pairSample(r pairCell, bare bool) publicRow {
 }
 func summarizeSide(s pairSummary, k int) sideSummary {
 	var totals sideSummary
-	if !s.Complete || (s.Profile != "standard" && s.Profile != "standard5") {
+	if !s.FirstComplete || (s.Profile != "standard" && s.Profile != "standard5") {
 		return totals
 	}
 	var serial, serialBare, serialFinal sample
@@ -111,12 +143,18 @@ func summarizeSide(s pairSummary, k int) sideSummary {
 					final[key] = initial[key]
 				}
 			case "repeat":
+				if !s.RepeatComplete {
+					continue
+				}
 				for _, r := range v.Rows {
 					key := cell{b.Seed, r.Task}
 					repeat[key] = pairSample(r, false)
 					original[key] = initial[key]
 				}
 			case "static":
+				if !s.RecoveryComplete {
+					continue
+				}
 				a.Revised += v.Planned
 				a.Recovered += v.Audited
 				a.RevisionUnresolved += v.Unresolved
@@ -134,21 +172,61 @@ func summarizeSide(s pairSummary, k int) sideSummary {
 		if a.Seconds <= 0 {
 			panic("missing first-pass wall")
 		}
-		a.AuditedPerHour = 3600 * float64(a.Audited) / a.Seconds
-		a.BarePerHour = 3600 * float64(a.BareAudited) / a.Seconds
-		a.EventualPerHour = 3600 * float64(a.Audited+a.Recovered) / (a.Seconds + a.RevisionSeconds)
-		a.EventualBarePerHour = 3600 * float64(a.EventualBare) / (a.Seconds + a.RevisionSeconds)
+		rate := func(n int, seconds float64) *float64 { v := 3600 * float64(n) / seconds; return &v }
+		if s.FirstTiming {
+			a.AuditedPerHour = rate(a.Audited, a.Seconds)
+			a.BarePerHour = rate(a.BareAudited, a.Seconds)
+		}
+		if s.RecoveryTiming {
+			a.EventualPerHour = rate(a.Audited+a.Recovered, a.Seconds+a.RevisionSeconds)
+			a.EventualBarePerHour = rate(a.EventualBare, a.Seconds+a.RevisionSeconds)
+		}
 		if w == 1 {
 			serial, serialBare, serialFinal = initial, bare, final
 			x := compareCells(original, repeat)
-			totals.RepeatVsSerial = &x
+			if s.RepeatComplete {
+				totals.RepeatVsSerial = &x
+			}
 		} else {
 			x, y, z := compareCells(serial, initial), compareCells(serialBare, bare), compareCells(serialFinal, final)
 			a.VsSerial = &x
 			a.BareVsSerial = &y
-			a.EventualVsSerial = &z
+			if s.RecoveryComplete {
+				a.EventualVsSerial = &z
+			}
 		}
 		totals.Widths = append(totals.Widths, a)
 	}
 	return totals
+}
+
+// A drained stage can have usable correctness observations without valid
+// comparative timing. Never promote a sparse repair to a full-width trial.
+func assessTiming(s *pairSummary) {
+	s.FirstComplete = true
+	s.FirstTiming = true
+	standard := s.Profile == "standard" || s.Profile == "standard5"
+	s.RepeatComplete = standard
+	s.RecoveryComplete = standard
+	repeatOK, revisionOK := true, true
+	for _, b := range s.Blocks {
+		switch b.Kind {
+		case "static":
+			s.RecoveryComplete = s.RecoveryComplete && b.Complete
+			for _, v := range b.Sides {
+				revisionOK = revisionOK && v.Unresolved+v.OverBudget == 0
+			}
+		case "repeat":
+			s.RepeatComplete = s.RepeatComplete && b.Complete
+			repeatOK = repeatOK && b.TimingComparable
+		default:
+			s.FirstComplete = s.FirstComplete && b.Complete
+			s.FirstTiming = s.FirstTiming && b.Complete && (b.Mask != 3 || b.TimingComparable)
+		}
+	}
+	if s.Profile == "check" || s.Profile == "simulate" {
+		s.FirstTiming = s.FirstTiming && s.Gate != nil && s.Gate.Eligible
+	}
+	s.RecoveryTiming = s.FirstTiming && s.RecoveryComplete && revisionOK
+	s.TimingEligible = s.Complete && s.FirstTiming && repeatOK && (!standard || s.RecoveryTiming)
 }

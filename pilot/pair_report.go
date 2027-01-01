@@ -12,6 +12,7 @@ import (
 )
 
 type sideResult struct {
+	OverBudget, ReportedOutputTokens                                                     int
 	OutputTokensPerSecond                                                                *float64
 	Planned, Admitted, Terminal, Missing, Unresolved, Audited, BareAudited, MissingUsage int
 	Drain, FullWidth, GradeWait                                                          float64
@@ -19,6 +20,7 @@ type sideResult struct {
 	Rows                                                                                 []pairCell
 }
 type blockResult struct {
+	Reason string
 	blockPlan
 	Sides                              [2]sideResult
 	Complete, TimingComparable         bool
@@ -26,8 +28,10 @@ type blockResult struct {
 	Matched                            *comparison `json:",omitempty"`
 }
 type pairSummary struct {
-	Gate   *dualGate `json:",omitempty"`
-	Totals [2]sideSummary
+	FirstComplete, RepeatComplete, RecoveryComplete, FirstTiming, RecoveryTiming, TimingEligible bool
+	Holdouts                                                                                     map[string]string
+	Gate                                                                                         *dualGate `json:",omitempty"`
+	Totals                                                                                       [2]sideSummary
 
 	Version, Profile, Build, Schedule, Worker string
 	Deployments                               [2]string
@@ -52,7 +56,7 @@ func verifiedPairCell(base string, t task, p dualPlan, b blockPlan, side int) pa
 	readRecord(base+".done", &r)
 	d := p.Config.Sides[side]
 	wire := localPayload(d, t, b.Seed, p.Design)
-	if read(base+".request") != string(wire) || digest(wire) != r.Wire || r.TaskID != t.ID || r.Task != t.Name || r.Workload != digest(payload(t, b.Seed, p.Design.Effort, p.Design.Limit)) || r.Dispatch < 0 || r.Service < 0 || r.Grading < 0 || r.Wait < 0 || r.End+1e-6 < r.Dispatch+r.Service+r.Wait+r.Grading || !knownStatus(r.Outcome) || !knownStatus(r.Audit) {
+	if r.OverBudget != exceeds(r.Usage, p.Design.Limit) || read(base+".request") != string(wire) || digest(wire) != r.Wire || r.TaskID != t.ID || r.Task != t.Name || r.Workload != digest(payload(t, b.Seed, p.Design.Effort, p.Design.Limit)) || r.Dispatch < 0 || r.Service < 0 || r.Grading < 0 || r.Wait < 0 || r.End+1e-6 < r.Dispatch+r.Service+r.Wait+r.Grading || !knownStatus(r.Outcome) || !knownStatus(r.Audit) {
 		panic("invalid paired evidence")
 	}
 	if r.Format == "absent" {
@@ -103,10 +107,10 @@ func readPair(root string) pairSummary {
 	p.Config.validate()
 	expected := planPair(p.Profile, p.Config)
 	validID := regexp.MustCompile("^[a-f0-9]{64}$")
-	if !validID.MatchString(p.Build) || !validID.MatchString(p.Worker) || p.Version != dualVersion || !reflect.DeepEqual(expected.Design, p.Design) || !reflect.DeepEqual(expected.Blocks, p.Blocks) || !reflect.DeepEqual(expected.Tasks, p.Tasks) || p.Schedule != expected.Schedule {
+	if !reflect.DeepEqual(expected.Holdouts, p.Holdouts) || !validID.MatchString(p.Build) || !validID.MatchString(p.Worker) || p.Version != dualVersion || !reflect.DeepEqual(expected.Design, p.Design) || !reflect.DeepEqual(expected.Blocks, p.Blocks) || !reflect.DeepEqual(expected.Tasks, p.Tasks) || p.Schedule != expected.Schedule {
 		panic("incompatible paired plan")
 	}
-	s := pairSummary{Version: p.Version, Profile: p.Profile, Build: p.Build, Schedule: p.Schedule, Worker: p.Worker, Tasks: p.Tasks, Effort: p.Config.Effort}
+	s := pairSummary{Holdouts: p.Holdouts, Version: p.Version, Profile: p.Profile, Build: p.Build, Schedule: p.Schedule, Worker: p.Worker, Tasks: p.Tasks, Effort: p.Config.Effort}
 	for i, e := range p.Config.Sides {
 		s.Deployments[i] = digest(encode(e))
 	}
@@ -117,11 +121,15 @@ func readPair(root string) pairSummary {
 		file := fmt.Sprintf("%s%03d.drain", root, i)
 		if exists(file) {
 			readRecord(file, &receipt)
-			if receipt != sealBlock(root, p, i, receipt.Complete, receipt.Seconds) || !complete {
+			if receipt != sealBlock(root, p, i, receipt.Reason, receipt.Seconds) || !complete {
 				panic("changed or out-of-order receipt")
 			}
 		}
 		r.Complete = receipt.Complete
+		r.Reason = receipt.Reason
+		if !slices.Contains([]string{"", "completed", "cancelled", "deadline", "grader", "capacity", "identity", "http", "provider_error"}, r.Reason) {
+			panic("invalid reason")
+		}
 		samples := [2]sample{{}, {}}
 		var all []publicRow
 		first, last := 1e10, 0.
@@ -162,6 +170,9 @@ func readPair(root string) pairSummary {
 				v.Rows = append(v.Rows, x)
 				v.Terminal++
 				v.GradeWait += x.Wait
+				if x.OverBudget {
+					v.OverBudget++
+				}
 				if x.Usage == nil {
 					v.MissingUsage++
 				} else {
@@ -189,7 +200,8 @@ func readPair(root string) pairSummary {
 			if r.Complete && (v.Missing != 0 || v.Admitted != v.Planned) {
 				panic("missing terminal record")
 			}
-			if r.Complete && v.MissingUsage == 0 && end > start && tokens > 0 {
+			v.ReportedOutputTokens = tokens
+			if r.Complete && v.OverBudget == 0 && v.Unresolved == 0 && v.MissingUsage == 0 && end > start && tokens > 0 {
 				rate := float64(tokens) / (end - start)
 				v.OutputTokensPerSecond = &rate
 			}
@@ -220,7 +232,7 @@ func readPair(root string) pairSummary {
 		if r.Complete && b.Mask == 3 && b.Kind != "static" {
 			x := compareCells(samples[0], samples[1])
 			r.Matched = &x
-			r.TimingComparable = r.JointFullWidth > 0 && r.LaunchSpread <= .1 && x.Unresolved == 0
+			r.TimingComparable = r.JointFullWidth > 0 && r.LaunchSpread <= .1 && x.Unresolved == 0 && r.Sides[0].OverBudget+r.Sides[1].OverBudget == 0
 		}
 		complete = complete && r.Complete
 		s.Blocks = append(s.Blocks, r)
@@ -241,6 +253,7 @@ func readPair(root string) pairSummary {
 		s.Complete = complete && s.Seconds > 0
 	}
 	s.Gate = diagnose(s)
+	assessTiming(&s)
 	for k := range 2 {
 		s.Totals[k] = summarizeSide(s, k)
 	}

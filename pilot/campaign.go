@@ -25,6 +25,7 @@ func diagnostics(ctx context.Context) string {
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-probes"
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
+	trackStage(ctx, root, "Probes")
 	var rows []observation
 	zero := time.Now()
 	for _, p := range probes.Plans() {
@@ -97,6 +98,7 @@ func campaign(start time.Time, mode string) {
 	p := schedule(mode)
 	ctx, cancel := context.WithDeadline(context.Background(), start.Add(6*time.Hour))
 	defer cancel()
+	ctx = beginCampaign(ctx, mode)
 	screen := simple(ctx, start, p.Effort)
 	direct := hosted(ctx, mode)
 	firstAudit := verifySeries(ctx, direct)
