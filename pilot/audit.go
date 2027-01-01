@@ -22,6 +22,9 @@ func holdout(t task) task {
 	if t.Name == "repair" {
 		t.Cases = append(t.Cases, uploadLimit())
 	}
+	if t.Name == "parser" {
+		t.Cases = append(t.Cases, example{"empty-success", encode(map[string]string{"line": " \t \t# 🦊 ignored ' open"}), encode(map[string]any{"words": []any{}})})
+	}
 	if t.Name == "algorithm" {
 		c := scaled(20000)
 		c.Name = "audit-scale-20k"
@@ -30,7 +33,7 @@ func holdout(t task) task {
 	if len(t.Cases) == 0 {
 		panic(t.Name)
 	}
-	t.ID = digest(encode([]any{"hold-v2", t.ID, t.Cases}))
+	t.ID = digest(encode([]any{"hold-v3", t.ID, t.Cases}))
 	t.Inputs = nil
 	for _, c := range t.Cases {
 		if t.Name == "packing" && !packingOK(c.Input, c.Want) {

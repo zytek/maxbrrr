@@ -324,3 +324,52 @@ func TestMixedWaves(t *testing.T) {
 		t.Fatal(seen)
 	}
 }
+
+func TestLargeRetryRecord(t *testing.T) {
+	c := largeRetry()
+	if len(c.Input) <= 65536 || len(c.Input) > 4<<20 {
+		t.Fatal(len(c.Input))
+	}
+	var in struct {
+		Size   int
+		Chunks []struct {
+			At   int
+			Data []int
+		}
+	}
+	var out struct {
+		Bytes    []int
+		Receipts []struct {
+			OK   bool
+			Next int
+		}
+	}
+	check(json.Unmarshal(c.Input, &in))
+	check(json.Unmarshal(c.Want, &out))
+	if len(in.Chunks) > 500 || len(in.Chunks) != len(out.Receipts) || in.Size != len(out.Bytes) {
+		t.Fatal("out of contract")
+	}
+	got := map[int]int{}
+	for i, ch := range in.Chunks {
+		for j, b := range ch.Data {
+			x := ch.At + j
+			prev, seen := got[x]
+			if b < 0 || b > 255 || x < 0 || x >= in.Size || seen && prev != b || out.Bytes[x] != b {
+				t.Fatal(i, x, b)
+			}
+			got[x] = b
+		}
+		next := 0
+		for ; next < in.Size; next++ {
+			if _, ok := got[next]; !ok {
+				break
+			}
+		}
+		if !out.Receipts[i].OK || out.Receipts[i].Next != next {
+			t.Fatal(i, next)
+		}
+	}
+	if len(got) != in.Size {
+		t.Fatal("missing data")
+	}
+}

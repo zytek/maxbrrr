@@ -4,5 +4,6 @@
   {"name":"partial-write","from":"p := c.At + j","to":"p := c.At + j\n\t\t\t\tif buf[p] == -1 { buf[p] = v }","witness":"atomic-conflict"},
   {"name":"stop-at-chunk-end","from":"for next < n && buf[next] >= 0 {","to":"for next < end && buf[next] >= 0 {","witness":"bridge"},
   {"name":"rewind-on-retry","from":"receipts = append(receipts, Receipt{OK: ok, Next: next})","to":"if ok && end < next { next = end }; receipts = append(receipts, Receipt{OK: ok, Next: next})","witness":"prefix-retry"},
-  {"name":"reject-matching-overlap","from":"if buf[p] >= 0 && buf[p] != v {","to":"if buf[p] >= 0 && v >= 0 {","witness":"matching-overlap"}
+  {"name":"reject-matching-overlap","from":"if buf[p] >= 0 && buf[p] != v {","to":"if buf[p] >= 0 && v >= 0 {","witness":"matching-overlap"},
+  {"name":"drop-large-tail","from":"receipts, buf := receive(req.Size, req.Chunks)","to":"if len(req.Chunks) > 100 { req.Chunks = req.Chunks[:100] }; receipts, buf := receive(req.Size, req.Chunks)","witness":"large-retries"}
 ]

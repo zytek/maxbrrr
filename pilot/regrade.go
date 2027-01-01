@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Regrade only direct-v3 panels that the frozen reader already verified.
+// Regrade only direct-v3 or direct-v4 panels that the frozen reader already verified.
 // Cross-check each private submission, stream and exchange against that
 // run. Never patch the original evidence or send another model request.
 type recheck struct {
@@ -25,7 +25,7 @@ func originalSource(root string, p publicReport, b publicBlock, r publicRow, t t
 	var a attempt
 	check(json.Unmarshal([]byte(read(prefix+".json")), &a))
 	want := payload(t, b.Seed, p.Effort, p.Limit)
-	if a.Version != "hosted-direct-v3" || a.Width != b.Width || a.Seed != b.Seed || a.Name != t.Name || a.ID != r.TaskDigest || a.Request != r.RequestDigest || a.Request != digest(want) || read(prefix+".request") != string(want) || a.Grade.Status != r.Outcome || a.Grade.Passed != r.Passed || a.Grade.Total != r.Checks || a.Lane != r.Lane || a.Effort != p.Effort || a.End != r.Validated {
+	if a.Version != p.Protocol || a.Width != b.Width || a.Seed != b.Seed || a.Name != t.Name || a.ID != r.TaskDigest || a.Request != r.RequestDigest || a.Request != digest(want) || read(prefix+".request") != string(want) || a.Grade.Status != r.Outcome || a.Grade.Passed != r.Passed || a.Grade.Total != r.Checks || a.Lane != r.Lane || a.Effort != p.Effort || a.End != r.Validated {
 		panic("different source panel")
 	}
 	if r.SourceFormat == "absent" {
@@ -51,12 +51,15 @@ func regrade(root, projection string) {
 	check(json.Unmarshal(raw, &p))
 	parent := parsedID(raw)
 	plan := schedule(seriesMode(root))
-	if p.Protocol != "hosted-direct-v3" || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
+	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4"}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
 		panic("unsupported panel")
 	}
 	sources := map[[2]int]string{}
 	for i, b := range p.Blocks {
 		n := len(plan.Orders[0])
+		if p.Protocol == "hosted-direct-v4" && (b.Status != "completed" || b.Drain <= 0 || b.Drain < b.Seconds) {
+			panic("missing v4 receipt")
+		}
 		if !b.Complete || b.Planned != len(plan.Names) || len(b.Attempts) != b.Planned || b.Seed != plan.First+i/n || b.Width != plan.Orders[i/n][i%n] {
 			panic("incomplete or unexpected block")
 		}

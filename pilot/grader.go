@@ -79,7 +79,7 @@ func load(name string) task {
 		}
 		t.Inputs = append(t.Inputs, append(encode(input), '\n')...)
 	}
-	t.ID = digest(encode([]any{"typed-v4", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
+	t.ID = digest(encode([]any{"typed-v5", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
 	return t
 }
 
