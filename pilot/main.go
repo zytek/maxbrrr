@@ -23,6 +23,13 @@ func main() {
 		forecast(os.Args[2:])
 		return
 	}
+	if os.Args[1] == "revision-bundle" {
+		if len(os.Args) != 3 {
+			usageError()
+		}
+		revisionBundle(os.Args[2])
+		return
+	}
 	if os.Args[1] == "bundle" {
 		if len(os.Args) != 4 {
 			usageError()

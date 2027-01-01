@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -31,6 +32,44 @@ func bundle(id string, trial int) {
 	}
 	check(os.WriteFile(root+"/questions.md", []byte(text.String()), 0600))
 }
+func referenceTasks(id string) []string {
+	parent, rev := strings.CutSuffix(id, "-rev")
+	if !rev {
+		return allTasks
+	}
+	if strings.HasSuffix(parent, "-rev") {
+		panic("one revision only")
+	}
+	var names []string
+	for _, n := range allTasks {
+		base := controlDir(parent) + "/evidence/" + n
+		var g grade
+		check(json.Unmarshal([]byte(read(base+".0.grade")), &g))
+		if g.Status == "pass" || g.Status == "infra" {
+			continue
+		}
+		verified := verifySourceGrade(load(n), attempt{Lane: 0, Grade: g}, base+".0", read(base+".answer"))
+		if len(verified) > 0 {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+func revisionBundle(parent string) {
+	id := parent + "-rev"
+	root := controlDir(id)
+	var text strings.Builder
+	for _, n := range referenceTasks(id) {
+		t := load(n)
+		fmt.Fprintf(&text, "\n## %s.answer\n\nUser\n%s\n\nAssistant\n%s\n\nUser\n%s\n", n, t.Prompt, read(controlDir(parent)+"/evidence/"+n+".answer"), revisionPrompt)
+	}
+	if text.Len() == 0 {
+		panic("no eligible answers")
+	}
+	check(os.Mkdir(root, 0700))
+	check(os.WriteFile(root+"/questions.md", []byte(text.String()), 0600))
+}
 func reference(id string) bool {
 	root := controlDir(id)
 	f, e := os.OpenRoot(root)
@@ -39,7 +78,7 @@ func reference(id string) bool {
 	dst := root + "/evidence"
 	check(os.Mkdir(dst, 0700))
 	good := true
-	for _, n := range allTasks {
+	for _, n := range referenceTasks(id) {
 		t := load(n)
 		h := holdout(t)
 		name := n + ".answer"
