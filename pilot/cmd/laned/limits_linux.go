@@ -147,7 +147,10 @@ func inspect() {
 	}
 	require(start > 0 && end > start)
 	r := execute(0, "sqltest", nil, nil, "")
-	require(r.Code == 0 && !r.Timeout && !r.Truncated && strings.Contains(string(r.Stdout), "PASS"))
+	if r.Code != 0 || r.Timeout || r.Truncated || !strings.Contains(string(r.Stdout), "PASS") {
+		fmt.Fprintf(os.Stderr, "synthetic SQL controls failed (%d) %.1000s %.500s\n", r.Code, r.Stdout, r.Stderr)
+		panic("sql controls")
+	}
 	must(json.NewEncoder(os.Stdout).Encode(map[string]any{"before": before, "after": capacity(), "overlap_ms": (end - start) * 1000}))
 }
 

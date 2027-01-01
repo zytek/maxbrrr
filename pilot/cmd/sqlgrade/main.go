@@ -19,7 +19,14 @@ static int authorize(void *ctx, int op, const char *table, const char *fn,
                      const char *db, const char *origin) {
 	if (op == SQLITE_SELECT || op == SQLITE_RECURSIVE) return SQLITE_OK;
 	if (op == SQLITE_FUNCTION && !forbidden(fn)) return SQLITE_OK;
-	if (op == SQLITE_READ && table && (
+	// Constant projections and COUNT(*) on a derived table may have
+ // no DB or column. Exclude SQLite's reserved catalog namespace
+ // explicitly even on a zero-column read. Each fresh DB contains only
+ // the approved fixture tables, and no attached databases or views.
+ if (op == SQLITE_READ && !db && fn && !*fn && table &&
+     sqlite3_strnicmp(table, "sqlite_", 7) && sqlite3_strnicmp(table, "pragma_", 7))
+     return SQLITE_OK;
+ if (op == SQLITE_READ && table && (
 		!strcmp(table,"merchants") || !strcmp(table,"rates") ||
 		!strcmp(table,"sales") || !strcmp(table,"releases") ||
 		!strcmp(table,"packages") || !strcmp(table,"dependencies")

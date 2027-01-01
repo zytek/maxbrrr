@@ -24,6 +24,8 @@ func TestGrade(t *testing.T) {
 		{"second-statement", "SELECT 1,2,3,4; /*ok*/ SELECT 5", queryError},
 		{"bind", "SELECT 1,2,3,?", queryError},
 		{"embedded-null", "SELECT 1,2,3,4\x00", queryError},
+		{"cte-count", "WITH c(x) AS (SELECT id FROM merchants) SELECT count(*),2,3,4 FROM c", "[[2, 2, 3, 4]]"},
+		{"metadata-count", "SELECT count(*),2,3,4 FROM sqlite_master", queryError},
 		{"metadata", "SELECT 1,2,3,name FROM sqlite_master", queryError},
 		{"write", "DELETE FROM merchants RETURNING 1,2,3,4", queryError},
 		{"pragma", "PRAGMA database_list", queryError},
@@ -63,6 +65,6 @@ func TestMalformedInput(t *testing.T) {
 func TestRowsAtLimit(t *testing.T) {
 	result, err := grade("", "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1024) SELECT 1,2,3,4 FROM n")
 	if err != nil || strings.Count(string(result), "[1, 2, 3, 4]") != 1024 {
-		t.Fatalf("limit rejected: %v", err)
+		t.Fatalf("limit rejected: %v %.80s", err, result)
 	}
 }
