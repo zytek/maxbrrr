@@ -6,14 +6,14 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
 	}
-	if os.Args[1] != "report" && os.Args[1] != "replay" && os.Args[1] != "compare" {
+	if os.Args[1] != "policy" && os.Args[1] != "report" && os.Args[1] != "replay" && os.Args[1] != "compare" {
 		preflight()
 	}
 	switch os.Args[1] {
@@ -24,6 +24,11 @@ func main() {
 			usageError()
 		}
 		recoverPanel(os.Args[2], os.Args[1] == "recovery-study")
+	case "policy":
+		if len(os.Args) != 5 {
+			usageError()
+		}
+		policy(os.Args[2], os.Args[3], os.Args[4])
 	case "compare":
 		if len(os.Args) < 3 {
 			usageError()

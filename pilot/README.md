@@ -85,3 +85,11 @@ Audit and report each child ID separately. The repair seed is the original plus 
 Run `bash pilot/run.sh paired` on an otherwise idle VM. The controller alternates solo and simultaneous four-request loopback clients in ten ABBA cycles. The fixture streams a trusted reference over 300–675 ms, staggered by slot. Each slot then performs real isolated grading. Inspect all 240 results, simulated request overlap, spread, grade p95, whole-wave slowdown and group completion medians. A spread over 100 ms fails the diagnostic. Apply the same 2 s p95, 15% slowdown and 10% skew gates as the synchronized grade load. The staggered run models separated arrivals. It cannot certify simultaneous bursts or replace two actual endpoints.
 
 An isolated infrastructure exit leaves the original attempt unresolved. The controller retains a private control grade for the same task and lane, and requires that reference to pass before more work on the lane. If the check fails, the block stops. The projected block duration ends at the last attempt validation, so a trailing diagnostic is outside that interval. Keep the operator wall clock separately.
+
+Use the following offline command with the actual recovery ID. Pass the original and recovery audit files in that order. Run separately for the optional fresh control.
+
+```sh
+(cd pilot && go run . policy CHILD_ID PARENT_AUDIT CHILD_AUDIT)
+```
+
+The three-seed checkpoint is a subset of the five-seed result. Eventual counts each original cell at most once. EventualAudited requires the selected answer to pass the independent checks too. AddedSeconds includes failed revisions. A missing child leaves no measured time for that cell. For an incomplete queue the sum of recorded intervals is a lower bound. ReportedCost covers ChargedRows only and may exclude billable interruptions.
