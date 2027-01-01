@@ -129,7 +129,10 @@ func policy(root, parentAudit, childAudit string) {
 }
 func projectionID(p publicReport) string {
 	// Match parsed JSON independently of incidental whitespace.
+	return parsedID(encode(p))
+}
+func parsedID(data []byte) string {
 	var value any
-	check(json.Unmarshal(encode(p), &value))
+	check(json.Unmarshal(data, &value))
 	return digest(encode(value))
 }

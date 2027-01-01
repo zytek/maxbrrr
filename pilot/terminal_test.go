@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,5 +45,41 @@ func TestAdmissionReserve(t *testing.T) {
 	cancel()
 	if _, ok := cutoff(ctx, now, 90*time.Second); ok {
 		t.Fatal("canceled campaign")
+	}
+}
+
+func TestVerifiedLaneControl(t *testing.T) {
+	dir := t.TempDir()
+	q := load("delta")
+	nonce := strings.Repeat("0", 32)
+	wire := jobBytes(q, q.Ref, 0, nonce)
+	var stdout []byte
+	for _, c := range q.Cases {
+		stdout = append(stdout, c.Want...)
+		stdout = append(stdout, '\n')
+	}
+	buf := encode(map[string]any{"request": digest(wire), "code": 0, "timeout": false, "truncated": false, "start": 1.2, "seconds": .05, "stdout": stdout, "stderr": ""})
+	g := reply(q, wire, buf)
+	g.Nonce = nonce
+	g.Exchange = digest(buf)
+	g.AnswerHash = digest([]byte(q.Ref))
+	if g.Status != "pass" {
+		t.Fatal(g)
+	}
+	path := dir + "/301-c1-delta.control"
+	atomicRecord(path, g)
+	check(os.WriteFile(path+".guest", buf, 0600))
+	b := publicBlock{Width: 1, Seed: 301, Planned: 1, Seconds: 2, Attempts: []publicRow{{Task: "delta", Outcome: "infra", Service: 1, Validated: 2}}}
+	atomicRecord(receiptName(dir, 301, 1), terminal{Seed: 301, Width: 1, Planned: 1, Drain: 3, Status: "completed", Controls: 1})
+	finishBlock(dir, &b)
+	if !b.Complete || b.Attempts[0].Outcome != "infra" {
+		t.Fatal(b)
+	}
+}
+func TestHistoricalDigest(t *testing.T) {
+	a := []byte(`{"Version":"earlier","Blocks":[{"Seed":301}]}`)
+	b := []byte(`{ "Blocks": [ { "Seed": 301 } ], "Version": "earlier"}`)
+	if parsedID(a) != parsedID(b) || parsedID(a) != digest([]byte(`{"Blocks":[{"Seed":301}],"Version":"earlier"}`)) {
+		t.Fatal("projection drift")
 	}
 }

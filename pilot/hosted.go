@@ -177,6 +177,9 @@ func admit(ctx context.Context) {
 	check(ctx.Err())
 	check(routecheck.Check(ctx))
 	for _, n := range []string{"delta", "ledger"} {
+		if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
+			panic("insufficient admission budget")
+		}
 		t := load(n)
 		if run(t, t.Ref, 0, "").Status != "pass" {
 			panic("reference admission failed")

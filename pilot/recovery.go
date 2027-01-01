@@ -72,6 +72,9 @@ func recoverPanel(parentCtx context.Context, parent string, control bool) string
 	}
 	plan := schedule(seriesMode(parent))
 	admit(parentCtx)
+	if _, ok := cutoff(parentCtx, time.Now(), plan.RequestTime); !ok {
+		panic("insufficient revision budget")
+	}
 	atomicRecord("../.local/v2/"+parent+"/revision.claim", map[string]any{"fresh": control})
 	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Minute)
 	defer cancel()

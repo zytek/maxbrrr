@@ -71,7 +71,7 @@ func finishBlock(root string, b *publicBlock) {
 		base := fmt.Sprintf("%s/%d-c%d-%s.control", root, b.Seed, b.Width, a.Task)
 		var g grade
 		check(json.Unmarshal([]byte(read(base)), &g))
-		if g.Status != "pass" || g.Lane != a.Lane || verifyGrade(t, attempt{Lane: a.Lane, Grade: g}, base) != t.Ref {
+		if g.Status != "pass" || g.Lane != a.Lane || verifySourceGrade(t, attempt{Lane: a.Lane, Grade: g}, base, t.Ref) != t.Ref {
 			panic("unverified control")
 		}
 	}

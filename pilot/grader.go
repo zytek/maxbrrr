@@ -263,7 +263,9 @@ func validReply(b []byte, target any) bool {
 	return d.Decode(target) == nil && d.Decode(new(any)) == io.EOF
 }
 func verifyGrade(t task, a attempt, base string) string {
-	src := read(base + ".answer")
+	return verifySourceGrade(t, a, base, read(base+".answer"))
+}
+func verifySourceGrade(t task, a attempt, base, src string) string {
 	g := a.Grade
 	b, e := os.ReadFile(base + ".guest")
 	check(e)

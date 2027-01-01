@@ -50,7 +50,7 @@ func holdout(t task) task {
 	return t
 }
 func audit(ctx context.Context, w io.Writer, roots []string) bool {
-	good := true
+
 	for _, name := range allTasks {
 		t := load(name)
 		h := holdout(t)
@@ -60,8 +60,7 @@ func audit(ctx context.Context, w io.Writer, roots []string) bool {
 		g := run(h, t.Ref, 7, "")
 		fmt.Fprintln(w, string(encode([]any{name, "reference", h.ID, g})))
 		if g.Status != "pass" {
-			good = false
-			continue
+			return false
 		}
 		for _, root := range roots {
 			if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
@@ -91,12 +90,12 @@ func audit(ctx context.Context, w io.Writer, roots []string) bool {
 				}
 				fmt.Fprintln(w, string(encode([]any{name, root + "/" + entry.Name(), h.ID, g})))
 				if g.Status == "infra" {
-					good = false
+					return false
 				}
 			}
 		}
 	}
-	return good
+	return true
 }
 
 // A conflict at the last byte must not write the preceding 255 missing bytes.

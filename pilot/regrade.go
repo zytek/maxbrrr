@@ -47,16 +47,14 @@ func regrade(root, projection string) {
 		panic("expected private run ID")
 	}
 	var p publicReport
-	check(json.Unmarshal([]byte(read(projection)), &p))
+	raw := []byte(read(projection))
+	check(json.Unmarshal(raw, &p))
+	parent := parsedID(raw)
 	plan := schedule(seriesMode(root))
 	if p.Protocol != "hosted-direct-v3" || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
 		panic("unsupported panel")
 	}
-	dst := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-regrade"
-	check(os.Mkdir(dst, 0700))
-	fmt.Fprintln(os.Stderr, filepath.Base(dst))
-	atomicRecord(dst+"/source", []string{root, projectionID(p), workerID(), installedID()})
-	var results []recheck
+	sources := map[[2]int]string{}
 	for i, b := range p.Blocks {
 		n := len(plan.Orders[0])
 		if !b.Complete || b.Planned != len(plan.Names) || len(b.Attempts) != b.Planned || b.Seed != plan.First+i/n || b.Width != plan.Orders[i/n][i%n] {
@@ -66,26 +64,46 @@ func regrade(root, projection string) {
 			if r.Task != plan.Names[j] || !slices.Contains(allTasks, r.Task) || !knownStatus(r.Outcome) || !knownStatus(r.Audit) {
 				panic("missing verified grade")
 			}
+			if r.Lane < 0 || r.Lane >= b.Width {
+				panic("bad lane")
+			}
+			if src, ok := originalSource(root, p, b, r, load(r.Task)); ok {
+				sources[[2]int{i, j}] = src
+			}
+		}
+	}
+	dst := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-regrade"
+	check(os.Mkdir(dst, 0700))
+	fmt.Fprintln(os.Stderr, filepath.Base(dst))
+	atomicRecord(dst+"/source", []string{root, parent, workerID(), installedID()})
+	var results []recheck
+
+	for i, b := range p.Blocks {
+		for j, r := range b.Attempts {
 			t := load(r.Task)
 			h := holdout(t)
 			name := fmt.Sprintf("%s/%d-c%d-%s", dst, b.Seed, b.Width, t.Name)
 			row := recheck{Seed: b.Seed, Width: b.Width, Task: r.Task, Original: r.Outcome, OriginalAudit: r.Audit, Now: "absent", Audit: "absent", TaskDigest: t.ID, AuditDigest: h.ID}
-			if src, ok := originalSource(root, p, b, r, t); ok {
+			if src, ok := sources[[2]int{i, j}]; ok {
 				g := run(t, src, r.Lane, name)
+				atomicRecord(name+".primary", g)
+				if g.Status == "infra" {
+					panic("ambiguous primary, inspect lane")
+				}
 				a := run(h, src, r.Lane, name+".hold")
-				atomicRecord(name+".grades", []grade{g, a})
+				atomicRecord(name+".audit", a)
 				row.Now = g.Status
 				row.Audit = a.Status
 				row.GradeSeconds = g.Wall
 				row.AuditSeconds = a.Wall
-				if g.Status == "infra" || a.Status == "infra" {
+				if a.Status == "infra" {
 					panic("ambiguous regrade, inspect lane")
 				}
 			}
 			results = append(results, row)
 		}
 	}
-	out := map[string]any{"Protocol": "isolated-regrade-v1", "OriginalProjection": projectionID(p), "Worker": installedID(), "Rows": results}
+	out := map[string]any{"Protocol": "isolated-regrade-v1", "OriginalProjection": parent, "Worker": installedID(), "Rows": results}
 	atomicRecord(dst+"/summary", out)
 	fmt.Println(string(encode(out)))
 }
