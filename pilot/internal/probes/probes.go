@@ -14,7 +14,7 @@ import (
 	"maxbrrr/pilot/internal/routecheck"
 )
 
-const Version = "experimental-direct-probes-v1"
+const Version = "experimental-direct-probes-v2"
 const function = "preview_bin"
 
 type Plan struct {
@@ -96,7 +96,7 @@ type call struct {
 type frame struct {
 	Model, Provider string
 	Error           *struct{ Code int }
-	Usage           *Usage
+	Usage           *json.RawMessage
 	Choices         []struct {
 		Index  *int
 		Finish string `json:"finish_reason"`
@@ -177,6 +177,8 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 	s := bufio.NewScanner(io.LimitReader(body, 32<<20))
 	s.Buffer(make([]byte, 65536), 2<<20)
 	var args, name strings.Builder
+	var tracker UsageTracker
+	var latest *Counters
 	var haveID, haveType, visible bool
 	var finish string
 	for s.Scan() {
@@ -190,6 +192,9 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 		}
 		data = bytes.TrimSpace(data)
 		if bytes.Equal(data, []byte("[DONE]")) {
+			if latest != nil {
+				r.Usage = &Usage{In: &latest.In, Out: &latest.Out, Cost: latest.Cost}
+			}
 			switch {
 			case !r.Model || !r.Provider:
 				r.Outcome = "identity"
@@ -238,7 +243,7 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 			}
 			now := time.Since(start).Seconds()
 			if d.Content != "" || d.Reasoning != "" || len(d.Tools) > 0 {
-				r.Usage = nil
+				latest = nil
 			}
 			if (d.Content != "" || d.Reasoning != "") && r.First == nil {
 				r.First = &now
@@ -273,11 +278,8 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 				r.Capped = finish == "length"
 			}
 		}
-		if u := f.Usage; u != nil {
-			if u.In != nil && *u.In < 0 || u.Out != nil && *u.Out < 0 || u.Cost != nil && *u.Cost < 0 {
-				return
-			}
-			r.Usage = u
+		if f.Usage != nil {
+			latest = tracker.Observe(*f.Usage)
 		}
 	}
 	r.Outcome = "incomplete"

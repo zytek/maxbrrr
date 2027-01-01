@@ -22,14 +22,35 @@ const (
 )
 
 var (
+	errContext = errors.New("OpenRouter request exceeds available context or lacks a valid budget")
 	errCatalog = errors.New("OpenRouter public catalog unavailable or invalid")
 	errModel   = errors.New("OpenRouter pinned model or reasoning efforts unavailable")
 	errRoute   = errors.New("OpenRouter pinned BF16 endpoint unavailable or ambiguous")
 	errParams  = errors.New("OpenRouter endpoint does not advertise the required request parameters")
 )
 
-// Check uses no credentials, redirects or proxy configuration. Recheck before
-// each campaign and still require parameters and disable fallbacks on each POST.
+// Window is the pinned endpoint's advertised context in tokens.
+type Window int
+
+const framing = 1024 // reserve for server-side chat templates and control tokens
+
+// Validate charges one token per byte of the entire serialized request, including
+// escaped content, previous answers, revision instructions and tool schemas.
+// Subtract from the window so a very large token allowance cannot wrap the sum.
+func (w Window) Validate(body []byte) error {
+	var request struct {
+		Limit    int               `json:"max_tokens"`
+		Messages []json.RawMessage `json:"messages"`
+	}
+	if json.Unmarshal(body, &request) != nil || len(request.Messages) == 0 ||
+		request.Limit <= 0 || w <= framing || request.Limit > int(w)-framing ||
+		len(body) > int(w)-framing-request.Limit {
+		return errContext
+	}
+	return nil
+}
+
+// Check is the catalog-only inspection. Admission must also validate each body.
 func Check(ctx context.Context) error {
 	transport := &http.Transport{}
 	defer transport.CloseIdleConnections()
@@ -37,6 +58,27 @@ func Check(ctx context.Context) error {
 }
 
 func check(ctx context.Context, transport http.RoundTripper) error {
+	window, err := lookup(ctx, transport)
+	if err != nil {
+		return err
+	}
+	// The catalog-only command has no request body. Require at least
+	// the standard panel's completion allowance plus room for input.
+	if window <= 24576+framing {
+		return errRoute
+	}
+	return nil
+}
+
+// Lookup uses no credentials, redirects or proxy configuration. Recheck before
+// each campaign and still require parameters and disable fallbacks on each POST.
+func Lookup(ctx context.Context) (Window, error) {
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	return lookup(ctx, transport)
+}
+
+func lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
 	client := &http.Client{
 		Transport:     transport,
 		Timeout:       15 * time.Second,
@@ -50,7 +92,7 @@ func check(ctx context.Context, transport http.RoundTripper) error {
 		} `json:"data"`
 	}
 	if err := get(ctx, client, "/models", &models); err != nil {
-		return err
+		return 0, err
 	}
 	found := false
 	for _, m := range models.Data {
@@ -62,12 +104,12 @@ func check(ctx context.Context, transport http.RoundTripper) error {
 		}
 		if found || m.Canonical != Canonical || json.Unmarshal(m.Reasoning, &r) != nil ||
 			!slices.Contains(r.Efforts, "low") || !slices.Contains(r.Efforts, "high") {
-			return errModel
+			return 0, errModel
 		}
 		found = true
 	}
 	if !found {
-		return errModel
+		return 0, errModel
 	}
 
 	var routes struct {
@@ -84,19 +126,18 @@ func check(ctx context.Context, transport http.RoundTripper) error {
 		} `json:"data"`
 	}
 	if err := get(ctx, client, "/models/"+Model+"/endpoints", &routes); err != nil {
-		return err
+		return 0, err
 	}
 	if routes.Data.ID != Model {
-		return errRoute
+		return 0, errRoute
 	}
-	found = false
+	var window Window
 	for _, ep := range routes.Data.Endpoints {
 		if ep.ID != Model || ep.Provider != Provider || ep.Tag != Tag || ep.Quantization != Quantization {
 			continue
 		}
-		var size int
-		if found || json.Unmarshal(ep.Context, &size) != nil || size < 512 {
-			return errRoute
+		if window != 0 || json.Unmarshal(ep.Context, &window) != nil || window <= framing {
+			return 0, errRoute
 		}
 		// Model-level parameters are a union across providers. Only the
 		// pinned endpoint's own listing can constrain its request controls.
@@ -104,20 +145,19 @@ func check(ctx context.Context, transport http.RoundTripper) error {
 		if ep.Parameters != nil {
 			var params []string
 			if json.Unmarshal(ep.Parameters, &params) != nil {
-				return errParams
+				return 0, errParams
 			}
 			for _, key := range []string{"max_tokens", "temperature", "top_p", "top_k", "seed", "reasoning"} {
 				if !slices.Contains(params, key) {
-					return errParams
+					return 0, errParams
 				}
 			}
 		}
-		found = true
 	}
-	if !found {
-		return errRoute
+	if window == 0 {
+		return 0, errRoute
 	}
-	return nil
+	return window, nil
 }
 
 // Limit decompressed bytes and avoid including remote strings in errors.

@@ -125,3 +125,36 @@ func TestRejectStreamFailures(t *testing.T) {
 		t.Fatal(r)
 	}
 }
+
+func TestUsageAvailability(t *testing.T) {
+	for _, raw := range []string{
+		`{}`, `{"completion_tokens":12}`, `{"prompt_tokens":22,"completion_tokens":null}`,
+		`{"prompt_tokens":22,"completion_tokens":-1}`, `{"prompt_tokens":22,"completion_tokens":1.5}`,
+		`{"prompt_tokens":22,"completion_tokens":12,"cost":-1}`,
+		`{"prompt_tokens":22,"completion_tokens":12,"completion_tokens_details":{"reasoning_tokens":13}}`,
+	} {
+		r := read("speed", identity+speed+`data: {"usage":`+raw+"}\n\n"+done)
+		if r.Outcome != "pass" || r.Usage != nil || r.TokensPerSecond != nil {
+			t.Errorf("unavailable counters affected probe result for %s: %+v", raw, r)
+		}
+	}
+	zero := strings.NewReplacer(":22", ":0", ":12", ":0", ":0.001", ":0").Replace(usage)
+	r := read("speed", identity+speed+zero+done)
+	if r.Outcome != "pass" || r.Usage == nil || *r.Usage.Out != 0 || *r.Usage.In != 0 || *r.Usage.Cost != 0 || r.TokensPerSecond != nil {
+		t.Fatal("explicit zero lost", r)
+	}
+	for _, earlier := range []string{
+		strings.Replace(usage, ":12", ":13", 1),
+		strings.Replace(usage, ":22", ":21", 1),
+		strings.Replace(usage, ":0.001", ":0.002", 1),
+	} {
+		r = read("tool", identity+earlier+chunks+usage+done)
+		if r.Outcome != "pass" || r.Usage != nil || r.TokensPerSecond != nil {
+			t.Fatal("used regressing counts after tool delta", r)
+		}
+	}
+	r = read("speed", identity+speed+usage)
+	if r.Outcome != "incomplete" || r.Usage != nil || r.TokensPerSecond != nil {
+		t.Fatal("used interrupted stream", r)
+	}
+}

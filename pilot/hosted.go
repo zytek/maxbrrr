@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maxbrrr/pilot/internal/probes"
 	"maxbrrr/pilot/internal/routecheck"
 	"net/http"
 	"os"
@@ -23,14 +24,8 @@ const api = routecheck.API
 
 var client = &http.Client{Transport: &http.Transport{DisableCompression: true, MaxConnsPerHost: 4, MaxIdleConnsPerHost: 4}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 270 * time.Second}
 
-type usage struct {
-	In      int      `json:"prompt_tokens"`
-	Out     int      `json:"completion_tokens"`
-	Cost    *float64 `json:"cost"`
-	Details struct {
-		Reasoning *int `json:"reasoning_tokens"`
-	} `json:"completion_tokens_details"`
-}
+type usage = probes.Counters
+
 type attempt struct {
 	Name, ID, Request, Version, Effort          string
 	AllowanceSeconds                            int
@@ -49,7 +44,7 @@ type frame struct {
 		Delta  struct{ Content, Reasoning string }
 		Finish string `json:"finish_reason"`
 	}
-	Usage *usage
+	Usage *json.RawMessage
 }
 
 func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
@@ -64,6 +59,9 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 		return bufio.ScanLines(data, final)
 	})
 	var answer strings.Builder
+	var tracker probes.UsageTracker
+	var latest *usage
+	a.Usage = nil
 	finish := ""
 	for scan.Scan() {
 		line := scan.Text()
@@ -78,6 +76,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 			if !a.Provider || !a.Model {
 				return "", "identity"
 			}
+			a.Usage = latest
 			if finish == "length" {
 				return "", "length"
 			}
@@ -120,7 +119,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 				if a.First == nil {
 					a.First = &now
 				}
-				a.Usage = nil
+				latest = nil
 			}
 			if c.Delta.Content != "" {
 				if a.Visible == nil {
@@ -133,7 +132,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 			}
 		}
 		if f.Usage != nil {
-			a.Usage = f.Usage
+			latest = tracker.Observe(*f.Usage)
 		}
 	}
 	return "", "incomplete"
@@ -156,6 +155,7 @@ func generate(ctx context.Context, t task, a *attempt, base string, zero time.Ti
 	return dispatch(ctx, data, a, base, zero, func(body io.Reader, start time.Time) (string, string) { return stream(body, a, start) })
 }
 func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero time.Time, parse func(io.Reader, time.Time) (string, string)) (answer, reason string) {
+	check(requestWindow(ctx).Validate(data))
 	check(os.WriteFile(base+".request", data, 0600))
 	req, e := http.NewRequestWithContext(ctx, "POST", api+"/chat/completions", bytes.NewReader(data))
 	check(e)
@@ -189,12 +189,26 @@ func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero ti
 	}
 	return parse(io.TeeReader(io.LimitReader(res.Body, 32<<20), file), start)
 }
-func admit(ctx context.Context) {
+
+// The window belongs to one catalog admission. A missing admission has a
+// zero window, so dispatch fails closed even when a caller drops the context.
+type windowKey struct{}
+
+func requestWindow(ctx context.Context) routecheck.Window {
+	window, _ := ctx.Value(windowKey{}).(routecheck.Window)
+	return window
+}
+
+func admit(ctx context.Context) context.Context {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
 		panic("use hosted.sh")
 	}
 	check(ctx.Err())
-	check(routecheck.Check(ctx))
+	window, err := routecheck.Lookup(ctx)
+	check(err)
+	for _, plan := range probes.Plans() {
+		check(window.Validate(plan.Body()))
+	}
 	for _, n := range []string{"delta", "ledger"} {
 		if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
 			panic("insufficient admission budget")
@@ -204,9 +218,10 @@ func admit(ctx context.Context) {
 			panic("reference admission failed")
 		}
 	}
+	return context.WithValue(ctx, windowKey{}, window)
 }
 func hosted(parent context.Context, mode string) string {
-	admit(parent)
+	parent = admit(parent)
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
@@ -230,6 +245,12 @@ func hosted(parent context.Context, mode string) string {
 }
 
 func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan design) {
+	// Reject an oversized revision before any lane starts a paid request.
+	if fullOpportunity(ctx, time.Now(), plan.RequestTime) {
+		for _, t := range tasks {
+			check(requestWindow(ctx).Validate(payload(t, seed, plan.Effort, plan.Limit)))
+		}
+	}
 	jobs := make(chan task, len(tasks))
 	for _, t := range tasks {
 		jobs <- t

@@ -41,7 +41,10 @@ func TestCatalog(t *testing.T) {
 		{"provider", models, strings.Replace(endpoints, "Featherless", "other", 1), errRoute},
 		{"context type", models, strings.Replace(endpoints, "1048576", `"1048576"`, 1), errRoute},
 		{"context low", models, strings.Replace(endpoints, "1048576", "511", 1), errRoute},
-		{"context boundary", models, strings.Replace(endpoints, "1048576", "512", 1), nil},
+		{"old minimum", models, strings.Replace(endpoints, "1048576", "512", 1), errRoute},
+		{"no input room", models, strings.Replace(endpoints, "1048576", "25600", 1), errRoute},
+		{"context null", models, strings.Replace(endpoints, "1048576", "null", 1), errRoute},
+		{"context missing", models, strings.Replace(endpoints, "context_length", "other", -1), errRoute},
 		{"unsupported seed", models, strings.Replace(withParams, "seed", "other", 1), errParams},
 		{"unsupported reasoning", models, strings.Replace(withParams, "reasoning", "other", 1), errParams},
 		{"malformed parameters", models, strings.Replace(withParams, params, `,"supported_parameters":null`, 1), errParams},
@@ -84,6 +87,44 @@ func TestRejectRedirectAndHTTPFailure(t *testing.T) {
 		}))
 		if err != errCatalog || calls != 1 {
 			t.Fatalf("status %d yielded %v after %d requests", code, err, calls)
+		}
+	}
+}
+
+func TestRequestContext(t *testing.T) {
+	body := []byte(`{"messages":[{"role":"user","content":"ö"}],"max_tokens":24576}`)
+	exact := Window(len(body) + 24576 + framing)
+	if exact.Validate(body) != nil || (exact-1).Validate(body) == nil || Window(0).Validate(body) == nil {
+		t.Fatal("wrong context boundary")
+	}
+	for _, s := range []string{
+		`{}`, `{"max_tokens":20}`, `{"messages":[{}]}`, `{"messages":[{}],"max_tokens":0}`,
+		`{"messages":[{}],"max_tokens":-1}`, `{"messages":[{}],"max_tokens":9223372036854775807}`,
+	} {
+		if exact.Validate([]byte(s)) == nil {
+			t.Errorf("admitted %s", s)
+		}
+	}
+}
+
+func TestPinnedWindow(t *testing.T) {
+	window, err := lookup(t.Context(), roundTrip(func(req *http.Request) (*http.Response, error) {
+		body := models
+		if strings.HasSuffix(req.URL.Path, "/endpoints") {
+			body = strings.Replace(endpoints, "1048576", "16384", 1)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+	}))
+	if err != nil || window != 16384 {
+		t.Fatalf("unexpected window %d: %v", window, err)
+	}
+	for _, size := range []struct {
+		limit string
+		fits  bool
+	}{{"12288", true}, {"24576", false}} {
+		body := []byte(`{"messages":[{"role":"user","content":"short"}],"max_tokens":` + size.limit + `}`)
+		if (window.Validate(body) == nil) != size.fits {
+			t.Errorf("wrong admission for %s", size.limit)
 		}
 	}
 }
