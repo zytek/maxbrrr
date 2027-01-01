@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Keep this outcome separate from the primary grade. Only private answers
@@ -46,13 +49,16 @@ func holdout(t task) task {
 	}
 	return t
 }
-func audit(roots []string) bool {
+func audit(ctx context.Context, w io.Writer, roots []string) bool {
 	good := true
 	for _, name := range allTasks {
 		t := load(name)
 		h := holdout(t)
+		if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
+			return false
+		}
 		g := run(h, t.Ref, 7, "")
-		fmt.Println(string(encode([]any{name, "reference", h.ID, g})))
+		fmt.Fprintln(w, string(encode([]any{name, "reference", h.ID, g})))
 		if g.Status != "pass" {
 			good = false
 			continue
@@ -76,11 +82,14 @@ func audit(roots []string) bool {
 				base := strings.TrimSuffix(p, ".json")
 				g = grade{Status: "absent", Total: len(h.Cases)}
 				if _, e := os.Stat(base + ".answer"); e == nil {
+					if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
+						return false
+					}
 					g = run(h, verifyGrade(t, a, base), 7, "")
 				} else if !os.IsNotExist(e) || a.Grade.AnswerHash != "" {
 					panic(e)
 				}
-				fmt.Println(string(encode([]any{name, root + "/" + entry.Name(), h.ID, g})))
+				fmt.Fprintln(w, string(encode([]any{name, root + "/" + entry.Name(), h.ID, g})))
 				if g.Status == "infra" {
 					good = false
 				}

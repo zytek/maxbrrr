@@ -3,6 +3,6 @@
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
-case "${1:-}" in campaign|screen-low|recover|recovery-study|smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low) ;; *) exit 2 ;; esac
+case "${1:-}" in simple|campaign|screen-low|recover|recovery-study|smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low) ;; *) exit 2 ;; esac
 mkdir -p .local/v2
 bash pilot/run.sh "$@"

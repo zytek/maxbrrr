@@ -10,7 +10,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use inspect, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign CHALLENGE_MODE, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -29,23 +29,16 @@ func main() {
 	switch os.Args[1] {
 	case "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
 		hosted(context.Background(), os.Args[1])
+	case "simple":
+		if len(os.Args) != 3 || os.Args[2] != "low" && os.Args[2] != "high" {
+			usageError()
+		}
+		simple(context.Background(), started, os.Args[2])
 	case "campaign":
 		if len(os.Args) != 3 || !strings.HasPrefix(os.Args[2], "challenge") {
 			usageError()
 		}
-		p := schedule(os.Args[2])
-		ctx, stop := context.WithDeadline(context.Background(), started.Add(6*time.Hour))
-		defer stop()
-		screen := "screen"
-		if p.Effort == "low" {
-			screen = "screen-low"
-		}
-		quick, cancel := context.WithDeadline(ctx, started.Add(30*time.Minute))
-		hosted(quick, screen)
-		cancel()
-		id := hosted(ctx, os.Args[2])
-		recoverPanel(ctx, id, false)
-		fmt.Fprintf(os.Stderr, "campaign completed %.3fs\n", time.Since(started).Seconds())
+		campaign(started, os.Args[2])
 	case "recover", "recovery-study":
 		if len(os.Args) != 3 {
 			usageError()
@@ -84,7 +77,7 @@ func main() {
 		}
 		fmt.Println(string(encode(report(os.Args[2], path))))
 	case "audit":
-		if !audit(os.Args[2:]) {
+		if !audit(context.Background(), os.Stdout, os.Args[2:]) {
 			os.Exit(1)
 		}
 	case "paired":

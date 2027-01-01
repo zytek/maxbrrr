@@ -65,13 +65,13 @@ func recoveryRoot(parent string) publicReport {
 	}
 	return p
 }
-func recoverPanel(parentCtx context.Context, parent string, control bool) {
+func recoverPanel(parentCtx context.Context, parent string, control bool) string {
 	p := recoveryRoot(parent)
 	if control && p.Effort != "low" {
 		panic("fresh study requires low effort")
 	}
 	plan := schedule(seriesMode(parent))
-	admit()
+	admit(parentCtx)
 	atomicRecord("../.local/v2/"+parent+"/revision.claim", map[string]any{"fresh": control})
 	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Minute)
 	defer cancel()
@@ -100,6 +100,7 @@ func recoverPanel(parentCtx context.Context, parent string, control bool) {
 			runBlock(ctx, "../.local/v2/"+id+"-"+arm, tasks, b.Seed+1000, b.Width, plan)
 		}
 	}
+	return id + "-static"
 }
 
 func recoveryReport(root, audit string) publicReport {

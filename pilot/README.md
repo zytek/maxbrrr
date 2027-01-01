@@ -1,6 +1,6 @@
 # Direct coding pilot · experimental
 
-Run from the framework root on the Mac. The [working agreement](../docs/v2-plan.md) defines the eight tasks and the [Go design review](../docs/v2-go.md) lists the production requirements. The prototype samples a single hosted route. The existing CLI remains the tool for hardware benchmarks. Neither path starts an inference server.
+Run from the framework root on the Mac. The [working agreement](../docs/v2-plan.md) defines the eight tasks and the [Go design review](../docs/v2-go.md) lists the production requirements. The prototype samples a single hosted route. Use the frozen CLI for historical hardware benchmarks. Neither path starts an inference server.
 
 Use a dedicated running maxbrrr Lima VM with the benchmark login, Linux isolation tools, delegated cpu/memory/pids controllers, eight vCPUs and at least 13 GiB available. The pilot expects Go 1.26.11 linux/arm64 in the guest, SQLite 3.46 and Go 1.26+ on the host. Setup installs trusted sources and a standard-library build cache in a directory identified by the worker digest. Do not update it while jobs are active. Never compile a submitted program or execute a submitted query on the Mac.
 
@@ -18,7 +18,7 @@ Validate runs positive and negative controls. Audit runs independent holdouts ag
 
 ## Explicitly billable
 
-Use the trusted OPENROUTER_API_KEY environment variable with a provider-side spending cap. Never pass a key as an argument or copy it to Lima. Check the balance before each session. The script verifies the catalog against the sibling data checkout and the Featherless BF16 profile. Each invocation is a fresh paid run. The controller adds no retries and enforces no dollar limit. Stop after any unexpected drift.
+Use the trusted OPENROUTER_API_KEY environment variable with a provider-side spending cap. Never pass a key as an argument or copy it to Lima. Check the balance before each session. The Go preflight verifies the pinned public model and Featherless BF16 endpoint. Each invocation is a fresh paid run. The controller adds no retries and enforces no dollar limit. Stop after any unexpected drift.
 
 ```sh
 bash pilot/hosted.sh screen
@@ -102,7 +102,7 @@ From the repository root, `(cd pilot && go build -o ../.local/v2/pilot . && ../.
 
 Direct v4 is under qualification. Use **109b32e** for offline policy joins on retained direct-v3 panels and db470dc for replay of the replacement challenge. Do not copy their task IDs into new history. The v4 workflow uses a Go host and a separate Go guest worker. SQLite calls use the native SQLite library through cgo. Bash and SSH handle staging and connection lifetime. The historical Python CLI remains for v0.1.0.
 
-A paid `bash pilot/hosted.sh campaign challenge-low` runs the matching three-seed quick screen, a 72-request panel and one fixed revision per eligible miss. Use `challenge5-low` for five seeds, or omit `-low` for high. One six-hour monotonic deadline covers the workflow. The screen has a 30-minute outer and a 20-minute coding deadline. Allow 55 seconds to finish a grade and a health check, and shorten a request near a deadline. An interrupted block stays incomplete. Setup, separate audit and optional research costs need their own wall accounting. The screen currently covers direct coding only.
+A paid `bash pilot/hosted.sh campaign challenge-low` runs the matching three-seed quick screen, a 72-request panel and one fixed revision per eligible miss. Use `challenge5-low` for five seeds, or omit `-low` for high. One six-hour monotonic deadline covers the workflow. The screen has a 30-minute outer and a 20-minute coding deadline. Allow 55 seconds to finish a grade and a health check, and shorten a request near a deadline. An interrupted block stays incomplete. Report setup and separate research costs independently. The campaign also runs the six protocol probes and audits its screen, original and revised answers within the deadline.
 
 The last validated offset and the elapsed queue drain are distinct. A private terminal record must verify the drain and controls before comparison. Missing or stopped blocks stay out of comparisons. The ordinary revision command consumes one claim on the parent. Do not remove a claim or reuse a stopped ID. Sparse revision queues retain per-cell failures and incomplete block counts. A static revision is never stacked with the independent fresh control.
 
@@ -111,3 +111,9 @@ Guest toolchain for the staged worker is Go 1.26.11 linux/arm64, GCC 14.2.0, lib
 ## Rechecking a stored direct-v3 challenge
 
 First use the **109b32e** reader at the original private history root, with the original audit, to regenerate its verified projection. Require a byte-equivalent parsed projection to the archived report. In the new checkout run `bash pilot/run.sh regrade RUN_ID VERIFIED_REPORT`. This offline route accepts a complete original panel and checks each request, prior grade identity, answer, stream and reply digest. Every present answer gets a new primary and holdout grade. No-source outcomes remain absent. The operation creates a separate private history with the parent projection digest and worker identity. It never credits a new generation or replaces the old score. Compare primary and audit decisions independently. No replay of older protocols or revision children through this command.
+
+## Integrated simple screen
+
+Use `bash pilot/hosted.sh simple low` or `simple high` for the paid 30-minute path. The probe stage has five minutes for three short streamed requests and three forced calls to a mock function. No tool is executed. Report successful capped 512-token generation rates separately from early stops. The rate uses reported completion tokens and includes the network, queue and prefill. The forced call checks structured delivery and exact argument types. Neither diagnostic grades coding ability. Coding then runs 12 C1 requests with the named effort, 90 seconds per request and 20 minutes for the stage. Audit all available answers before accepting the screen. The reported clock starts on controller entry. There is no way to promote a partial screen by ignoring a missing stage.
+
+Integrated workflows write private audit, summary and stage timing records in each run directory. The private simple and campaign records link the relevant IDs. Only the allowlisted projections should be considered for review and publication. Keep the parent and child requests, streams, answers and guest records private.

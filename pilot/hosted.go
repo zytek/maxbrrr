@@ -144,6 +144,9 @@ func payload(t task, seed int, effort string, limit int) []byte {
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
 	data := payload(t, a.Seed, a.Effort, a.Limit)
 	a.Request = digest(data)
+	return dispatch(ctx, data, a, base, zero, func(body io.Reader, start time.Time) (string, string) { return stream(body, a, start) })
+}
+func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero time.Time, parse func(io.Reader, time.Time) (string, string)) (string, string) {
 	check(os.WriteFile(base+".request", data, 0600))
 	req, e := http.NewRequestWithContext(ctx, "POST", api+"/chat/completions", bytes.NewReader(data))
 	check(e)
@@ -165,13 +168,14 @@ func generate(ctx context.Context, t task, a *attempt, base string, zero time.Ti
 		_, _ = io.Copy(file, io.LimitReader(res.Body, 65536))
 		return "", "http"
 	}
-	return stream(io.TeeReader(io.LimitReader(res.Body, 32<<20), file), a, start)
+	return parse(io.TeeReader(io.LimitReader(res.Body, 32<<20), file), start)
 }
-func admit() {
+func admit(ctx context.Context) {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
 		panic("use hosted.sh")
 	}
-	check(routecheck.Check(context.Background()))
+	check(ctx.Err())
+	check(routecheck.Check(ctx))
 	for _, n := range []string{"delta", "ledger"} {
 		t := load(n)
 		if run(t, t.Ref, 0, "").Status != "pass" {
@@ -180,7 +184,7 @@ func admit() {
 	}
 }
 func hosted(parent context.Context, mode string) string {
-	admit()
+	admit(parent)
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
