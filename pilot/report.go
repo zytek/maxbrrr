@@ -133,7 +133,7 @@ func audited(path string) map[string]holdEvidence {
 	return result
 }
 func knownStatus(s string) bool {
-	return slices.Contains(strings.Fields("wrong pass query sql_budget format timeout overflow compile runtime infra transport identity incomplete request_timeout cancelled stage_deadline length protocol provider_error http absent"), s)
+	return slices.Contains(strings.Fields("wrong pass query sql_budget format timeout overflow compile runtime infra transport identity incomplete request_timeout cancelled stage_deadline length protocol provider_error http capacity absent"), s)
 }
 func row(t task, a attempt, root, base string, audits map[string]holdEvidence) publicRow {
 	g := a.Grade

@@ -38,7 +38,7 @@ type series struct {
 }
 
 func unresolved(r publicRow) bool {
-	return slices.Contains(strings.Fields("infra request_timeout cancelled stage_deadline transport identity incomplete protocol provider_error http absent"), r.Outcome)
+	return slices.Contains(strings.Fields("infra request_timeout cancelled stage_deadline transport identity incomplete protocol provider_error http capacity absent"), r.Outcome)
 }
 
 // An absent or pending holdout gets no audited credit. A supplied

@@ -19,6 +19,13 @@ func main() {
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
 	}
+	if os.Args[1] == "review-run" {
+		if len(os.Args) != 3 {
+			usageError()
+		}
+		fmt.Println(string(encode(reviewRun(os.Args[2]))))
+		return
+	}
 	if os.Args[1] == "reference-report" {
 		fmt.Println(string(encode(externalReport(os.Args[2:]))))
 		return
@@ -66,6 +73,20 @@ func main() {
 		preflight()
 	}
 	switch os.Args[1] {
+	case "pair":
+		if len(os.Args) < 3 || (os.Args[2] == "simulate" && len(os.Args) != 3) || (os.Args[2] != "simulate" && len(os.Args) != 4) {
+			usageError()
+		}
+		file := ""
+		if len(os.Args) == 4 {
+			file = os.Args[3]
+		}
+		id := startPair(os.Args[2], file, started)
+		s := pairReport(id)
+		fmt.Println(string(encode(s)))
+		if !s.Complete || s.Gate != nil && !s.Gate.Eligible {
+			os.Exit(1)
+		}
 	case "standard", "standard-low", "standard5", "standard5-low", "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
 		hosted(context.Background(), os.Args[1])
 	case "simple":
@@ -124,6 +145,10 @@ func main() {
 		fmt.Println(string(encode(report(os.Args[2], path))))
 	case "audit":
 		if !audit(context.Background(), os.Stdout, os.Args[2:]) {
+			os.Exit(1)
+		}
+	case "positives":
+		if !positiveControls() {
 			os.Exit(1)
 		}
 	case "controls":

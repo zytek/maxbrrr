@@ -1,0 +1,59 @@
+#!/bin/bash
+# Keep shell responsibilities to local environment, logs and SSH lifetime.
+set -euo pipefail
+umask 077
+cd "$(dirname "$0")"
+usage() {
+  echo 'usage: ./brrr qualify | run simulate | run {check|screen|standard|standard5|capability|extended} CONFIG | run hosted-{screen|standard|standard5}-{low|high} | report RUN_ID' >&2
+  exit 2
+}
+case "${1:-}" in
+  report)
+    [[ $# == 2 ]] || usage
+    cd pilot
+    exec go run . review-run "$2"
+    ;;
+  qualify)
+    [[ $# == 1 ]] || usage
+    mkdir -p .local/v2
+    log=$(mktemp -d .local/v2/qualify.XXXXXXXX)
+    echo "Private qualification records in $log" >&2
+    (cd pilot && go test -race ./... && go vet ./...)
+    failed=0
+    for step in validate audit positives controls load paired mixed simulate; do
+      args=("$step")
+      if [[ $step == simulate ]]; then args=(pair simulate); fi
+      if bash pilot/run.sh "${args[@]}" >"$log/$step" 2>"$log/$step.log"; then
+        echo "$step passed"
+      else
+        echo "$step failed" >&2
+        failed=1
+        case "$step" in validate|audit|positives|controls) break ;; esac
+      fi
+    done
+    exit "$failed"
+    ;;
+  run)
+    mkdir -p .local/v2
+    case "${2:-}" in
+      simulate) [[ $# == 2 ]] || usage; exec bash pilot/run.sh pair simulate ;;
+      check|screen|standard|standard5|capability|extended)
+        [[ $# == 3 && -f $3 ]] || usage
+        file=$3
+        [[ $file == /* ]] || file=$PWD/$file
+        exec bash pilot/run.sh pair "$2" "$file"
+        ;;
+      hosted-screen-low|hosted-screen-high) args=(simple "${2##*-}") ;;
+      hosted-standard-low|hosted-standard-high|hosted-standard5-low|hosted-standard5-high)
+        mode=${2#hosted-}
+        args=(campaign "${mode%-high}")
+        ;;
+      *) usage ;;
+    esac
+    [[ $# == 2 ]] || usage
+    log=$(mktemp .local/v2/hosted.XXXXXXXX)
+    echo "Private stage output in $log" >&2
+    exec bash pilot/hosted.sh "${args[@]}" >"$log"
+    ;;
+  *) usage ;;
+esac
