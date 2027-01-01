@@ -188,3 +188,9 @@ Include malformed quotes and escapes at byte zero. Bound the total spooler input
 Keep planner and patch optional. Planner accepts any feasible minimum-round deployment order, checked by exhaustive search. Patch accepts a replacement for one function, with its own local definitions and a host-owned driver. Compile and execute only inside the guest. The current task measures constrained editing with one submission. Tool loops, a decoder and WASM remain outside this iteration until they demonstrate extra signal.
 
 Separate the prompt, fixtures, applicable comparator and runtime digests from the full controller build. Freeze both primary and holdout identities. A change to a shared comparator can require replay of every dependent answer. A test-only change affects provenance without invalidating grading. Use explicit historical projections and selective replay for score changes. Never reuse an answer for a different prompt.
+
+### D17 · interpret the six-hour ceiling
+
+At the 270-second operational cap, six tasks need at most six, three and two full service intervals at C1, C2 and C4 if slots refill immediately. Three seeds give 33 intervals. The separate six-task C1 repeat adds six more. If every answer is eligible for a review, another 33 intervals bring the service-only envelope to 72 × 270 seconds, or 5 h 24 min. The deployments overlap. This estimate excludes grading backpressure, setup, shared barriers and controller work. The initial paired screen and separate launch qualification have their own clocks. A request timeout supplies no source for a revision.
+
+Five seeds can require 116 service intervals, or 8 h 42 min before overhead. The six-hour limit still applies. Use the three-seed run for initial decisions and five seeds for confirmation when timings support it. Report missing work explicitly. Never extrapolate this arithmetic or an isolated reference run into a live performance measurement.
