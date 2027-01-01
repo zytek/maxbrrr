@@ -223,7 +223,17 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effor
 				a.End = time.Since(zero).Seconds()
 				check(os.WriteFile(base+".json", encode(a), 0600))
 				fmt.Println(string(encode(a)))
-				if reason == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 || a.Grade.Status == "infra" {
+				// A single candidate may exhaust its cgroup. Never score a
+				// generic infrastructure exit as a candidate failure. Retain the
+				// unresolved row and require a passing same-lane reference
+				// before assigning another request.
+				unhealthy := false
+				if a.Grade.Status == "infra" && block.Err() == nil {
+					control := run(t, t.Ref, lane, "")
+					check(os.WriteFile(base+".control", encode(control), 0600))
+					unhealthy = control.Status != "pass"
+				}
+				if reason == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 || unhealthy {
 					stop()
 					return
 				}
