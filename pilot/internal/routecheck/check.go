@@ -25,7 +25,7 @@ var (
 	errContext = errors.New("OpenRouter request exceeds available context or lacks a valid budget")
 	errCatalog = errors.New("OpenRouter public catalog unavailable or invalid")
 	errModel   = errors.New("OpenRouter pinned model or reasoning efforts unavailable")
-	errRoute   = errors.New("OpenRouter pinned BF16 endpoint unavailable or ambiguous")
+	errRoute   = errors.New("OpenRouter pinned endpoint unavailable or ambiguous")
 	errParams  = errors.New("OpenRouter endpoint does not advertise the required request parameters")
 )
 
@@ -79,6 +79,17 @@ func Lookup(ctx context.Context) (Window, error) {
 }
 
 func lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
+	return Qwen.lookup(ctx, transport)
+}
+func (p Profile) Lookup(ctx context.Context) (Window, error) {
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	return p.lookup(ctx, transport)
+}
+func (p Profile) lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
+	if p != Nano && p != Qwen {
+		return 0, errModel
+	}
 	client := &http.Client{
 		Transport:     transport,
 		Timeout:       15 * time.Second,
@@ -96,14 +107,19 @@ func lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
 	}
 	found := false
 	for _, m := range models.Data {
-		if m.ID != Model {
+		if m.ID != p.Model {
 			continue
 		}
 		var r struct {
-			Efforts []string `json:"supported_efforts"`
+			Mandatory bool     `json:"mandatory"`
+			Default   string   `json:"default_effort"`
+			Efforts   []string `json:"supported_efforts"`
 		}
-		if found || m.Canonical != Canonical || json.Unmarshal(m.Reasoning, &r) != nil ||
+		if found || m.Canonical != p.Canonical || json.Unmarshal(m.Reasoning, &r) != nil ||
 			!slices.Contains(r.Efforts, "low") || !slices.Contains(r.Efforts, "high") {
+			return 0, errModel
+		}
+		if p == Nano && (!r.Mandatory || r.Default != "high") {
 			return 0, errModel
 		}
 		found = true
@@ -116,24 +132,25 @@ func lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
 		Data struct {
 			ID        string `json:"id"`
 			Endpoints []struct {
-				ID           string          `json:"model_id"`
-				Provider     string          `json:"provider_name"`
-				Tag          string          `json:"tag"`
-				Quantization string          `json:"quantization"`
-				Context      json.RawMessage `json:"context_length"`
-				Parameters   json.RawMessage `json:"supported_parameters"`
+				ID            string          `json:"model_id"`
+				Provider      string          `json:"provider_name"`
+				Tag           string          `json:"tag"`
+				Quantization  string          `json:"quantization"`
+				Context       json.RawMessage `json:"context_length"`
+				MaxCompletion json.RawMessage `json:"max_completion_tokens"`
+				Parameters    json.RawMessage `json:"supported_parameters"`
 			} `json:"endpoints"`
 		} `json:"data"`
 	}
-	if err := get(ctx, client, "/models/"+Model+"/endpoints", &routes); err != nil {
+	if err := get(ctx, client, "/models/"+p.Model+"/endpoints", &routes); err != nil {
 		return 0, err
 	}
-	if routes.Data.ID != Model {
+	if routes.Data.ID != p.Model {
 		return 0, errRoute
 	}
 	var window Window
 	for _, ep := range routes.Data.Endpoints {
-		if ep.ID != Model || ep.Provider != Provider || ep.Tag != Tag || ep.Quantization != Quantization {
+		if ep.ID != p.Model || ep.Provider != p.Provider || ep.Tag != p.Tag || ep.Quantization != p.Quantization {
 			continue
 		}
 		if window != 0 || json.Unmarshal(ep.Context, &window) != nil || window <= framing {
@@ -142,12 +159,20 @@ func lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
 		// Model-level parameters are a union across providers. Only the
 		// pinned endpoint's own listing can constrain its request controls.
 		// Legacy responses omit the list. Require parameters on the wire.
+		required := []string{"max_tokens", "temperature", "top_p", "top_k", "seed", "reasoning"}
+		if p == Nano {
+			var limit int
+			if ep.Parameters == nil || json.Unmarshal(ep.MaxCompletion, &limit) != nil || limit < 24576 {
+				return 0, errParams
+			}
+			required = []string{"max_tokens", "top_p", "seed", "reasoning", "tools", "tool_choice"}
+		}
 		if ep.Parameters != nil {
 			var params []string
 			if json.Unmarshal(ep.Parameters, &params) != nil {
 				return 0, errParams
 			}
-			for _, key := range []string{"max_tokens", "temperature", "top_p", "top_k", "seed", "reasoning"} {
+			for _, key := range required {
 				if !slices.Contains(params, key) {
 					return 0, errParams
 				}

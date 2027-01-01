@@ -8,19 +8,18 @@ import (
 	"time"
 
 	"maxbrrr/pilot/internal/probes"
-	"maxbrrr/pilot/internal/routecheck"
 )
 
 func TestProbeProjection(t *testing.T) {
 	root := t.TempDir() + "/"
-	s := probeSeries{Protocol: probes.Version, Model: canonical, Route: routecheck.Tag, Seconds: 10}
+	s := probeSeries{Protocol: probeVersion(), Model: active.Canonical, Route: active.Tag, Seconds: 10}
 	for _, p := range probes.Plans() {
 		base := fmt.Sprintf("%s%d-%s", root, p.Seed, p.Kind)
-		raw := "data: {\"model\":\"" + canonical + "\",\"provider\":\"Featherless\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"PRIVATE-TEXT\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
-		o := observation{Plan: p, RequestDigest: digest(p.Body()), HTTP: 200}
-		o.Result = p.Read(strings.NewReader(raw), time.Now().Add(-time.Second))
+		raw := "data: {\"model\":\"" + active.Canonical + "\",\"provider\":\"Featherless\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"PRIVATE-TEXT\"},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
+		o := observation{Plan: p, RequestDigest: digest(p.BodyFor(active)), HTTP: 200}
+		o.Result = p.ReadFor(active, strings.NewReader(raw), time.Now().Add(-time.Second))
 		check(os.WriteFile(base+".stream", []byte(raw), 0600))
-		check(os.WriteFile(base+".request", p.Body(), 0600))
+		check(os.WriteFile(base+".request", p.BodyFor(active), 0600))
 		atomicRecord(base+".result", o)
 		s.Attempts = append(s.Attempts, o)
 	}

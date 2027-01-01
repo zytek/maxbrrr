@@ -25,7 +25,9 @@ Except for the screen, these are **separate** six-hour maximum runs with a 24,57
 
 A standard block sends the same requested task and seed to each side. Each finishes its own queue and both drain before the next block. Four independent graders per side share no work across sides. The assignment rotates with the seed. Slots refill on response, with a bounded queue of four pending grades. Only resolved primary misses with source receive the original task, source and one [fixed prompt](recovery.go). Keep revision results separate from direct accuracy. Sparse revision queues measure the policy at actual occupancy.
 
-The separate paid profiles `hosted-screen-low`, `hosted-standard-low` and `hosted-standard5-low` also accept the suffix `-high` in place of `-low`. Each uses the pinned OpenRouter route and an environment key. Set an account spending limit. Hosted campaigns include their own probe screen and use the hosted scheduler. They have no paired hardware control. Never pool the two protocols.
+The separate paid profiles `hosted-screen-low`, `hosted-standard-low` and `hosted-standard5-low` also accept the suffix `-high` in place of `-low`. Each pins Qwen4 on Featherless BF16 through OpenRouter and denies data collection. Set `OPENROUTER_API_KEY` in the host environment. Set an account spending limit. Hosted campaigns include their own probe screen and use the hosted scheduler. They have no paired hardware control. Never pool the two protocols.
+
+`./brrr run hosted-nano-default` is a separate paid three-seed standard campaign. It explicitly allows provider data collection for Mistral’s contributor route. Use only with shareable benchmark inputs. Revisions include the previous answer. This command checks the catalog default of high and omits the reasoning parameter on every request. It allows no fallback. Precision is unknown. Use `inspect-nano` in the [catalog check](RESEARCH.md#run-one-paid-workflow) before spending.
 
 ## Report
 

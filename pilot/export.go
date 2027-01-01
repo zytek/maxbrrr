@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"maxbrrr/pilot/internal/probes"
-	"maxbrrr/pilot/internal/routecheck"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
+
+	"maxbrrr/pilot/internal/probes"
 )
 
 // A review candidate only. No path, session ID, remote response text, or
@@ -41,14 +41,14 @@ func checkedProbes(root string) probeSeries {
 	var s probeSeries
 	check(json.Unmarshal([]byte(read(root+"summary")), &s))
 	plans := probes.Plans()
-	if s.Protocol != probes.Version || s.Route != routecheck.Tag || s.Model != canonical || s.Seconds <= 0 || len(s.Attempts) != len(plans) {
+	if s.Protocol != probeVersion() || s.Route != active.Tag || s.Model != active.Canonical || s.Seconds <= 0 || len(s.Attempts) != len(plans) {
 		panic("invalid probe series")
 	}
 	var elapsed float64
 	for i, p := range plans {
 		o := s.Attempts[i]
 		base := fmt.Sprintf("%s%d-%s", root, p.Seed, p.Kind)
-		if o.Plan != p || o.RequestDigest != digest(p.Body()) || read(base+".request") != string(p.Body()) || parsedID([]byte(read(base+".result"))) != parsedID(encode(o)) || o.Service <= 0 || !slices.Contains([]string{"pass", "length", "incomplete", "protocol", "provider_error", "transport", "http"}, o.Outcome) {
+		if o.Plan != p || o.RequestDigest != digest(p.BodyFor(active)) || read(base+".request") != string(p.BodyFor(active)) || parsedID([]byte(read(base+".result"))) != parsedID(encode(o)) || o.Service <= 0 || !slices.Contains([]string{"pass", "length", "incomplete", "protocol", "provider_error", "transport", "http"}, o.Outcome) {
 			panic("invalid probe record")
 		}
 		elapsed += o.Service
@@ -60,7 +60,7 @@ func checkedProbes(root string) probeSeries {
 		}
 		raw, e := os.ReadFile(base + ".stream")
 		check(e)
-		v := p.Read(bytes.NewReader(raw), time.Now())
+		v := p.ReadFor(active, bytes.NewReader(raw), time.Now())
 		if v.Outcome != o.Outcome || v.Provider != o.Provider || v.Model != o.Model || v.StreamError != o.StreamError || v.Capped != o.Capped || !reflect.DeepEqual(v.Usage, o.Usage) {
 			panic("probe replay mismatch")
 		}

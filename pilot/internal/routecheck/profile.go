@@ -1,0 +1,31 @@
+package routecheck
+
+// Profiles pin both the catalog revision and the single allowed endpoint.
+// A profile is selected once before the runner starts any workers.
+type Profile struct {
+	Model, Canonical, Tag, Provider, Quantization string
+}
+
+var Qwen = Profile{Model, Canonical, Tag, Provider, Quantization}
+var Nano = Profile{"mistralai/mistral-5-nano", "mistralai/mistral-5-nano-20261217", "mistral/contributor", "Mistral", "unknown"}
+
+// Apply sets only parameters the pinned deployment advertises. Nano has
+// mandatory reasoning. Omit effort so that its checked default applies.
+func (p Profile) Apply(body map[string]any, effort string) {
+	opts := map[string]any{"only": []string{p.Tag}, "allow_fallbacks": false, "require_parameters": true}
+	body["model"] = p.Model
+	body["provider"] = opts
+	body["top_p"] = 0.95
+	switch p {
+	case Qwen:
+		opts["quantizations"] = []string{p.Quantization}
+		opts["data_collection"] = "deny"
+		body["temperature"] = 1.0
+		body["top_k"] = 20
+		body["reasoning"] = map[string]string{"effort": effort}
+	case Nano:
+		opts["data_collection"] = "allow"
+	default:
+		panic("unsupported hosted profile")
+	}
+}

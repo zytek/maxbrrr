@@ -26,7 +26,7 @@ func fakeEndpoint(fixtures []task) *httptest.Server {
 			if i == 3 {
 				finish = "stop"
 			}
-			data := map[string]any{"model": model, "provider": "Featherless", "choices": []any{map[string]any{"index": 0, "delta": map[string]string{"content": string(text[len(text)*i/4 : len(text)*(i+1)/4])}, "finish_reason": finish}}}
+			data := map[string]any{"model": active.Model, "provider": "Featherless", "choices": []any{map[string]any{"index": 0, "delta": map[string]string{"content": string(text[len(text)*i/4 : len(text)*(i+1)/4])}, "finish_reason": finish}}}
 			fmt.Fprintf(w, "data: %s\n\n", encode(data))
 			w.(http.Flusher).Flush()
 		}

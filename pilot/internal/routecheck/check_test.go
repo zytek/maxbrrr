@@ -128,3 +128,38 @@ func TestPinnedWindow(t *testing.T) {
 		}
 	}
 }
+
+func TestNanoAdmission(t *testing.T) {
+	const modelsNano = `{"data":[{"id":"mistralai/mistral-5-nano","canonical_slug":"mistralai/mistral-5-nano-20261217","reasoning":{"mandatory":true,"default_effort":"high","supported_efforts":["low","high","max"]}}]}`
+	const eps = `{"data":{"id":"mistralai/mistral-5-nano","endpoints":[{"model_id":"mistralai/mistral-5-nano","provider_name":"Mistral","tag":"mistral/contributor","quantization":"unknown","context_length":1048576,"max_completion_tokens":262144,"supported_parameters":["max_tokens","top_p","seed","reasoning","tools","tool_choice"]}]}}`
+	for _, tc := range []struct {
+		old, new string
+		err      error
+	}{
+		{"never", "", nil},
+		{"20261217", "20261218", errModel},
+		{"mandatory\":true", "mandatory\":false", errModel},
+		{"default_effort\":\"high", "default_effort\":\"low", errModel},
+		{"contributor", "zdr", errRoute},
+		{"Mistral", "Other", errRoute},
+		{"262144", "8192", errParams},
+		{"seed", "absent", errParams},
+		{"tool_choice", "absent", errParams},
+	} {
+		_, err := Nano.lookup(t.Context(), roundTrip(func(req *http.Request) (*http.Response, error) {
+			var body string
+			switch req.URL.Path {
+			case "/api/v1/models":
+				body = modelsNano
+			case "/api/v1/models/mistralai/mistral-5-nano/endpoints":
+				body = eps
+			default:
+				t.Fatal(req.URL.Path)
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(strings.ReplaceAll(body, tc.old, tc.new)))}, nil
+		}))
+		if err != tc.err {
+			t.Fatalf("%s got %v want %v", tc.old, err, tc.err)
+		}
+	}
+}

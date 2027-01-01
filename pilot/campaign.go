@@ -22,7 +22,7 @@ func diagnostics(ctx context.Context) string {
 	ctx, stop := context.WithTimeout(ctx, 5*time.Minute)
 	defer stop()
 	ctx = admit(ctx)
-	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-probes"
+	root := "../.local/v2/" + stageID() + "-probes"
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
 	trackStage(ctx, root, "Probes")
@@ -31,12 +31,12 @@ func diagnostics(ctx context.Context) string {
 	for _, p := range probes.Plans() {
 		check(ctx.Err())
 		base := fmt.Sprintf("%s/%d-%s", root, p.Seed, p.Kind)
-		data := p.Body()
+		data := p.BodyFor(active)
 		o := observation{Plan: p, RequestDigest: digest(data)}
 		var a attempt
 		req, cancel := context.WithTimeout(ctx, 45*time.Second)
 		_, err := dispatch(req, data, &a, base, zero, func(r io.Reader, t time.Time) (string, string) {
-			o.Result = p.Read(r, t)
+			o.Result = p.ReadFor(active, r, t)
 			return "", ""
 		})
 		cancel()
@@ -52,7 +52,7 @@ func diagnostics(ctx context.Context) string {
 		}
 	}
 	check(ctx.Err())
-	atomicRecord(root+"/summary", map[string]any{"Protocol": probes.Version, "Model": canonical, "Route": "featherless/bf16", "Seconds": time.Since(zero).Seconds(), "Attempts": rows})
+	atomicRecord(root+"/summary", map[string]any{"Protocol": probeVersion(), "Model": active.Canonical, "Route": active.Tag, "Seconds": time.Since(zero).Seconds(), "Attempts": rows})
 	return filepath.Base(root)
 }
 

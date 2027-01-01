@@ -3,15 +3,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"maxbrrr/pilot/internal/routecheck"
 	"os"
 	"strconv"
-
 	"time"
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use campaign-report DIRECT_ID, sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use campaign-report DIRECT_ID, sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, inspect-nano, nano-default, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -19,6 +17,7 @@ func main() {
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
 	}
+	selectProfile(os.Args[1:])
 	if os.Args[1] == "review-run" {
 		if len(os.Args) == 4 {
 			result := bindCheck(pairReport(os.Args[2]), pairReport(os.Args[3]))
@@ -72,9 +71,11 @@ func main() {
 		bundle(os.Args[2], n)
 		return
 	}
-	if os.Args[1] == "inspect" {
-		check(routecheck.Check(context.Background()))
-		fmt.Println(routecheck.Canonical, routecheck.Tag, "catalog verified")
+	if os.Args[1] == "inspect" || os.Args[1] == "inspect-nano" {
+		window, e := active.Lookup(context.Background())
+		check(e)
+		check(window.Validate(payload(load("repair"), 301, "high", 24576)))
+		fmt.Println(active.Canonical, active.Tag, "catalog verified")
 		return
 	}
 	if os.Args[1] != "policy" && os.Args[1] != "report" && os.Args[1] != "replay" && os.Args[1] != "compare" {
@@ -102,6 +103,8 @@ func main() {
 			usageError()
 		}
 		simple(context.Background(), started, os.Args[2])
+	case "nano-default":
+		campaign(started, "standard")
 	case "campaign":
 		if len(os.Args) != 3 || !isPanel(os.Args[2]) {
 			usageError()

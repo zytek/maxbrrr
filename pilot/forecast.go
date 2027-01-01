@@ -37,7 +37,10 @@ func forecastPair(p, c publicReport) {
 		mode += "-low"
 	}
 	plan := schedule(mode)
-	if (!legacy && !current) || p.Model != canonical || p.Route != routecheck.Tag || p.Effort != plan.Effort || p.Limit != plan.Limit ||
+	// These inputs are public projections without a private campaign ID.
+	qwen := p.Model == routecheck.Qwen.Canonical && p.Route == routecheck.Qwen.Tag
+	nano := p.Model == routecheck.Nano.Canonical && p.Route == routecheck.Nano.Tag && p.Protocol == protocol && mode == "standard5" && len(p.Blocks) == 9
+	if (!legacy && !current) || (!qwen && !nano) || p.Effort != plan.Effort || p.Limit != plan.Limit ||
 		c.Model != p.Model || c.Route != p.Route || c.Effort != p.Effort || c.Limit != p.Limit ||
 		(len(p.Blocks) != 9 && len(p.Blocks) != 15) || len(c.Blocks) != len(p.Blocks) {
 		panic("incompatible forecast projections")

@@ -67,7 +67,7 @@ func regrade(root, projection string) {
 	check(json.Unmarshal(raw, &p))
 	parent := parsedID(raw)
 	plan := schedule(seriesMode(root))
-	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4", "hosted-direct-v5", "hosted-direct-v6", protocol}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
+	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4", "hosted-direct-v5", "hosted-direct-v6", protocol}, p.Protocol) || p.Model != active.Canonical || p.Route != active.Tag || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
 		panic("unsupported panel")
 	}
 	if file := stageRoot(root) + "summary"; exists(file) && parsedID([]byte(read(file))) != parent {
@@ -117,7 +117,7 @@ func regrade(root, projection string) {
 	if len(keep) > 0 {
 		inherited = auditSubset(auditPath, keep)
 	}
-	dst := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-regrade"
+	dst := "../.local/v2/" + stageID() + "-regrade"
 	check(os.Mkdir(dst, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(dst))
 	atomicRecord(dst+"/source", []string{root, parent, workerID(), installedID()})

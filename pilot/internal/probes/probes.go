@@ -32,17 +32,13 @@ func Plans() []Plan {
 	return plans
 }
 
-func (p Plan) Body() []byte {
+func (p Plan) Body() []byte { return p.BodyFor(routecheck.Qwen) }
+func (p Plan) BodyFor(profile routecheck.Profile) []byte {
 	type obj = map[string]any
 	if (p.Kind != "speed" && p.Kind != "tool") || p.Seed < 198 || p.Seed > 200 {
 		return nil
 	}
-	q := obj{
-		"model": routecheck.Model, "stream": true, "seed": p.Seed,
-		"temperature": 1.0, "top_p": 0.95, "top_k": 20,
-		"provider": obj{"only": []string{routecheck.Tag}, "quantizations": []string{routecheck.Quantization},
-			"require_parameters": true, "allow_fallbacks": false, "data_collection": "deny"},
-	}
+	q := obj{"stream": true, "seed": p.Seed}
 	prompt, effort, limit := "Count from 1 through 1000 in decimal, in order, separated by a single space. No other text.", "none", 512
 	if p.Kind == "tool" {
 		prompt = "Call preview_bin exactly once for bin B-17 with count 42 and urgent set to false. No other output."
@@ -58,7 +54,8 @@ func (p Plan) Body() []byte {
 		}}}
 	}
 	q["messages"] = []obj{{"role": "user", "content": prompt}}
-	q["max_tokens"], q["reasoning"] = limit, obj{"effort": effort}
+	q["max_tokens"] = limit
+	profile.Apply(q, effort)
 	data, err := json.Marshal(q)
 	if err != nil {
 		panic(err)
@@ -162,7 +159,10 @@ func exactArgs(data []byte) bool {
 
 // Read expects one OpenRouter data line per event. It never echoes remote
 // strings. Service ends at the terminal marker or first unrecoverable fault.
-func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
+func (p Plan) Read(body io.Reader, start time.Time) Result {
+	return p.ReadFor(routecheck.Qwen, body, start)
+}
+func (p Plan) ReadFor(profile routecheck.Profile, body io.Reader, start time.Time) (r Result) {
 	r.Outcome = "protocol"
 	defer func() {
 		r.Service = time.Since(start).Seconds()
@@ -200,7 +200,7 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 				r.Outcome = "identity"
 			case p.Kind == "speed" && visible && (finish == "length" || finish == "stop"):
 				r.Outcome = "pass"
-			case p.Kind == "tool" && finish == "length":
+			case (p.Kind == "tool" || profile == routecheck.Nano) && finish == "length":
 				r.Outcome = "length"
 			case p.Kind == "tool" && finish == "tool_calls" && !visible && haveID && haveType && name.String() == function && exactArgs([]byte(args.String())):
 				r.Outcome = "pass"
@@ -212,14 +212,14 @@ func (p Plan) Read(body io.Reader, start time.Time) (r Result) {
 			return
 		}
 		if f.Model != "" {
-			if f.Model != routecheck.Model && f.Model != routecheck.Canonical {
+			if f.Model != profile.Model && f.Model != profile.Canonical {
 				r.Outcome = "identity"
 				return
 			}
 			r.Model = true
 		}
 		if f.Provider != "" {
-			if f.Provider != routecheck.Provider {
+			if f.Provider != profile.Provider {
 				r.Outcome = "identity"
 				return
 			}

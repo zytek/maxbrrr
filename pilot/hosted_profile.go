@@ -1,0 +1,38 @@
+package main
+
+import (
+	"strings"
+	"time"
+
+	"maxbrrr/pilot/internal/probes"
+	"maxbrrr/pilot/internal/routecheck"
+)
+
+// CLI processes run a single campaign or replay one route. Selection happens
+// before admission. Only explicit billable commands can opt in to sharing.
+func selectProfile(args []string) {
+	switch args[0] {
+	case "nano-default", "inspect-nano":
+		if len(args) != 1 {
+			usageError()
+		}
+		active = routecheck.Nano
+	case "review-run", "campaign-report", "replay", "policy", "report", "regrade":
+		if len(args) > 1 && strings.Contains(args[1], "-nano-") {
+			active = routecheck.Nano
+		}
+	}
+}
+func stageID() string {
+	id := time.Now().UTC().Format("20060102T150405.000000Z")
+	if active == routecheck.Nano {
+		return id + "-nano"
+	}
+	return id
+}
+func probeVersion() string {
+	if active == routecheck.Nano {
+		return "nano-default-probes-v1"
+	}
+	return probes.Version
+}

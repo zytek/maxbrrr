@@ -193,7 +193,7 @@ func report(root, audit string) publicReport {
 		return recoveryReport(root, audit)
 	}
 	plan := schedule(seriesMode(root))
-	p := publicReport{Protocol: protocol, Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
+	p := publicReport{Protocol: protocol, Model: active.Canonical, Route: active.Tag, Effort: plan.Effort, Limit: plan.Limit}
 	orders, names, first := plan.Orders, plan.Names, plan.First
 	audits := audited(audit)
 	ts := map[string]task{}

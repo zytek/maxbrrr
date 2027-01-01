@@ -7,19 +7,27 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
+
+	"maxbrrr/pilot/internal/routecheck"
 )
 
 // Create a durable ID before the first billable request. Only local links
 // contain stage IDs. The projection lists missing stages explicitly.
 type campaignKey struct{}
-type intent struct{ Mode, Build, Schedule, Worker string }
+type intent struct {
+	Mode, Build, Schedule, Worker string
+	Profile                       string `json:",omitempty"`
+}
 
 func beginCampaign(ctx context.Context, mode string) context.Context {
-	id := time.Now().UTC().Format("20060102T150405.000000Z") + "-campaign"
+	id := stageID() + "-campaign"
 	root := stageRoot(id)
 	check(os.Mkdir(root, 0700))
-	atomicRecord(root+"intent", intent{mode, buildID(), digest(encode(schedule(mode))), installedID()})
+	v := intent{Mode: mode, Build: buildID(), Schedule: digest(encode(schedule(mode))), Worker: installedID()}
+	if active == routecheck.Nano {
+		v.Profile = "nano-contributor-default-v1"
+	}
+	atomicRecord(root+"intent", v)
 	fmt.Fprintln(os.Stderr, id)
 	return context.WithValue(ctx, campaignKey{}, id)
 }
@@ -34,6 +42,9 @@ func campaignProgress(id string) any {
 	var p intent
 	readRecord(root+"intent", &p)
 	hash := regexp.MustCompile("^[a-f0-9]{64}$")
+	if active == routecheck.Nano && (p.Profile != "nano-contributor-default-v1" || p.Mode != "standard") || active == routecheck.Qwen && p.Profile != "" {
+		panic("different hosted profile")
+	}
 	if !isPanel(p.Mode) || !hash.MatchString(p.Build) || !hash.MatchString(p.Worker) || p.Schedule != digest(encode(schedule(p.Mode))) {
 		panic("invalid campaign intent")
 	}

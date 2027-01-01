@@ -3,6 +3,8 @@ package main
 import (
 	"math"
 	"testing"
+
+	"maxbrrr/pilot/internal/routecheck"
 )
 
 func TestForecastRefill(t *testing.T) {
@@ -21,7 +23,7 @@ func TestForecastRefill(t *testing.T) {
 
 func syntheticForecast() (publicReport, publicReport) {
 	d := schedule("challenge5-low")
-	p := publicReport{Protocol: "hosted-direct-v3", Model: canonical, Route: "featherless/bf16", Effort: d.Effort, Limit: d.Limit}
+	p := publicReport{Protocol: "hosted-direct-v3", Model: active.Canonical, Route: active.Tag, Effort: d.Effort, Limit: d.Limit}
 	c := p
 	c.Protocol = "direct-recovery-v2-static"
 	for i, order := range d.Orders {
@@ -121,6 +123,34 @@ func TestStandardPanel(t *testing.T) {
 	if len(rows) != 2 || rows[0].Direct.Requests != 54 || rows[1].Direct.Requests != 90 || rows[0].Tasks != 6 {
 		t.Fatal(rows)
 	}
+}
+
+func TestNanoProjectionPair(t *testing.T) {
+	p, c := syntheticForecast()
+	p.Protocol, c.Protocol = protocol, revisionVersion+"static"
+	d := schedule("standard")
+	for _, s := range []*publicReport{&p, &c} {
+		s.Model, s.Route, s.Effort = routecheck.Nano.Canonical, routecheck.Nano.Tag, d.Effort
+		s.Blocks = s.Blocks[:9]
+		for i := range s.Blocks {
+			b := &s.Blocks[i]
+			b.Width, b.Status, b.Drain = d.Orders[i/3][i%3], "completed", 1
+			if s == &p {
+				b.Attempts = append(b.Attempts[:2], b.Attempts[4:]...)
+			} else {
+				b.Attempts = b.Attempts[:1]
+			}
+			b.Planned = len(b.Attempts)
+		}
+	}
+	forecastPair(p, c)
+	c.Route = routecheck.Qwen.Tag
+	defer func() {
+		if recover() == nil {
+			t.Fatal("mixed routes accepted")
+		}
+	}()
+	forecastPair(p, c)
 }
 
 func TestPairedSensitivity(t *testing.T) {

@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"maxbrrr/pilot/internal/probes"
-	"maxbrrr/pilot/internal/routecheck"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,10 +14,13 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"maxbrrr/pilot/internal/probes"
+	"maxbrrr/pilot/internal/routecheck"
 )
 
-const model = routecheck.Model
-const canonical = routecheck.Canonical
+var active = routecheck.Qwen
+
 const api = routecheck.API
 
 var client = &http.Client{Transport: &http.Transport{DisableCompression: true, MaxConnsPerHost: 4, MaxIdleConnsPerHost: 4}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 270 * time.Second}
@@ -96,13 +97,13 @@ func streamFor(body io.Reader, a *attempt, start time.Time, localModel string) (
 			return "", "protocol"
 		}
 		if localModel == "" && f.Provider != "" {
-			if f.Provider != routecheck.Provider {
+			if f.Provider != active.Provider {
 				return "", "identity"
 			}
 			a.Provider = true
 		}
 		if f.Model != "" {
-			if localModel != "" && f.Model != localModel || localModel == "" && f.Model != model && f.Model != canonical {
+			if localModel != "" && f.Model != localModel || localModel == "" && f.Model != active.Model && f.Model != active.Canonical {
 				return "", "identity"
 			}
 			a.Model = true
@@ -154,12 +155,9 @@ func payload(t task, seed int, effort string, limit int) []byte {
 	if t.Prior != "" {
 		messages = append(messages, map[string]string{"role": "assistant", "content": t.Prior}, map[string]string{"role": "user", "content": revisionPrompt})
 	}
-	return encode(map[string]any{
-		"model": model, "messages": messages, "stream": true, "max_tokens": limit,
-		"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed,
-		"reasoning": map[string]string{"effort": effort},
-		"provider":  map[string]any{"only": []string{routecheck.Tag}, "quantizations": []string{routecheck.Quantization}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"},
-	})
+	body := map[string]any{"messages": messages, "stream": true, "max_tokens": limit, "seed": seed}
+	active.Apply(body, effort)
+	return encode(body)
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
 	data := payload(t, a.Seed, a.Effort, a.Limit)
@@ -216,10 +214,10 @@ func admit(ctx context.Context) context.Context {
 		panic("use hosted.sh")
 	}
 	check(ctx.Err())
-	window, err := routecheck.Lookup(ctx)
+	window, err := active.Lookup(ctx)
 	check(err)
 	for _, plan := range probes.Plans() {
-		check(window.Validate(plan.Body()))
+		check(window.Validate(plan.BodyFor(active)))
 	}
 	for _, n := range []string{"delta", "ledger"} {
 		if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
@@ -234,7 +232,7 @@ func admit(ctx context.Context) context.Context {
 }
 func hosted(parent context.Context, mode string) string {
 	parent = admit(parent)
-	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
+	root := "../.local/v2/" + stageID() + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
 	kind := "Screen"
@@ -250,7 +248,7 @@ func hosted(parent context.Context, mode string) string {
 	effort, orders, budget := plan.Effort, plan.Orders, plan.Budget
 	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
-	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go"), plan, installedID(), protocol, buildID(), digest(encode(plan))}), 0600))
+	check(os.WriteFile(root+"/manifest", encode([]any{active.Model, active.Canonical, effort, orders, tasks, read("hosted.go"), plan, installedID(), protocol, buildID(), digest(encode(plan))}), 0600))
 	for j, widths := range orders {
 		for _, w := range widths {
 			seed := plan.First + j

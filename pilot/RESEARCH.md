@@ -28,14 +28,15 @@ bash pilot/run.sh mixed
 
 ## Run one paid workflow
 
-Keep OPENROUTER_API_KEY in the trusted host environment. Set a provider spending cap. Never pass the key as an argument or copy it to the VM. Each invocation is a new paid run. The controller does not retry or enforce a dollar limit. It checks Qwen4 model identity and the Featherless BF16 catalog entry before use, with fallbacks disabled. Advertised precision and accepted seeds are unverified backend properties.
+Keep OPENROUTER_API_KEY in the trusted host environment. Set a provider spending cap. Never pass the key as an argument or copy it to the VM. Each invocation is a new paid run. The controller does not retry or enforce a dollar limit. The Qwen commands check Qwen4 and Featherless BF16. The opt-in Nano command checks Mistral 5 Nano and the contributor route, which permits data collection. All disable fallbacks. Advertised precision and accepted seeds are unverified backend properties.
 
-To check the public catalog without a key or a generation run `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)`. An ephemeral go run executable may have a different firewall identity.
+To check the public catalog without a key or a generation run `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)`. Substitute `inspect-nano` for `inspect` to check Nano. An ephemeral go run executable may have a different firewall identity.
 
 Choose one command. A campaign already includes its own screen. Protect redirected stdout and stderr as private evidence.
 
 | Command from the repository root | Contents |
 |---|---|
+| `./brrr run hosted-nano-default` | Mistral 5 Nano, default effort, three-seed standard with screen, C1/C2/C4 and revisions. Allows collection. |
 | `bash pilot/hosted.sh simple low` | Three speed and three mock tool calls, then delta, merge, ledger and parser at C1, three seeds each. |
 | `bash pilot/hosted.sh campaign standard-low` | Screen plus repair, packing, parser, simulation, ledger and lineage at C1/C2/C4, three seeds, 54 direct tasks and one revision opportunity. |
 | `bash pilot/hosted.sh campaign challenge-low` | Add envelope and window as budget stress, 72 direct tasks before revisions. |
