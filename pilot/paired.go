@@ -35,7 +35,7 @@ func fakeEndpoint(source string) *httptest.Server {
 }
 
 type replaySlot struct {
-	Lane                          int
+	Lane, Endpoint                int
 	Dispatch, Service, Grade, End float64
 	OK                            bool
 }
@@ -45,7 +45,7 @@ type dualTrial struct {
 	Slots               []replaySlot
 }
 
-func dualWave(cycle, groups int, servers [2]*httptest.Server, t task) dualTrial {
+func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, t task) dualTrial {
 	w := dualTrial{Cycle: cycle, Groups: groups, Slots: make([]replaySlot, 4*groups)}
 	var wg, ready sync.WaitGroup
 	ready.Add(len(w.Slots))
@@ -55,9 +55,9 @@ func dualWave(cycle, groups int, servers [2]*httptest.Server, t task) dualTrial 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			side := i / 4
+			side := (firstEndpoint + i/4) % 2
 			lane := (4*cycle + i) % 8
-			s := replaySlot{Lane: lane}
+			s := replaySlot{Lane: lane, Endpoint: side}
 			server := servers[side]
 			url := fmt.Sprintf("%s/%d", server.URL, i%4)
 			ready.Done()
@@ -69,7 +69,7 @@ func dualWave(cycle, groups int, servers [2]*httptest.Server, t task) dualTrial 
 				src, status := stream(res.Body, &attempt{}, begin)
 				res.Body.Close()
 				s.Service = time.Since(begin).Seconds()
-				if status == "" && src == t.Ref {
+				if res.StatusCode == http.StatusOK && status == "" && src == t.Ref {
 					g := run(t, src, lane, "")
 					s.Grade = g.Wall
 					s.OK = g.Status == "pass"
@@ -105,10 +105,10 @@ func paired() bool {
 	var solo, both, grades []float64
 	var successes int
 	minJoint, maxSpread := 1., 0.
-	var groups [2][]float64
+	var groups, groupGrades, drains, soloByServer, pairByServer [2][]float64
 	for i := range 10 {
-		for _, n := range []int{1, 2, 2, 1} {
-			w := dualWave(i, n, servers, t)
+		for j, n := range []int{1, 2, 2, 1} {
+			w := dualWave(i, n, j%2, servers, t)
 			fmt.Println(string(encode(w)))
 			if w.Joint <= 0 || w.Spread > .1 || slices.ContainsFunc(w.Slots, func(s replaySlot) bool { return !s.OK }) {
 				good = false
@@ -123,10 +123,20 @@ func paired() bool {
 			}
 			if n == 1 {
 				solo = append(solo, w.Wall)
+				soloByServer[j%2] = append(soloByServer[j%2], w.Wall)
 			} else {
 				both = append(both, w.Wall)
+				var ends, byEndpoint [2]float64
 				for _, s := range w.Slots {
-					groups[s.Lane/4] = append(groups[s.Lane/4], s.End)
+					g := s.Lane / 4
+					groups[g] = append(groups[g], s.End)
+					groupGrades[g] = append(groupGrades[g], s.Grade)
+					ends[g] = max(ends[g], s.End)
+					byEndpoint[s.Endpoint] = max(byEndpoint[s.Endpoint], s.End)
+				}
+				for k := range 2 {
+					drains[k] = append(drains[k], ends[k])
+					pairByServer[k] = append(pairByServer[k], byEndpoint[k])
 				}
 			}
 		}
@@ -135,7 +145,14 @@ func paired() bool {
 	a, b := median(solo), median(both)
 	skew := max(x, y)/min(x, y) - 1
 	_, p95 := quantiles(grades)
+	aggregate := func(xs [2][]float64) [2]float64 { return [2]float64{median(xs[0]), median(xs[1])} }
+	grade, drain, alone, shared := aggregate(groupGrades), aggregate(drains), aggregate(soloByServer), aggregate(pairByServer)
+	bias := func(x [2]float64) float64 { return max(x[0], x[1])/min(x[0], x[1]) - 1 }
+	for k := range 2 {
+		good = good && shared[k] <= 1.15*alone[k]
+	}
+	good = good && bias(grade) <= .1 && bias(drain) <= .1
 	good = good && successes == 240 && skew <= .1 && b/a <= 1.15 && *p95 <= 2
-	fmt.Println(string(encode(map[string]any{"passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
+	fmt.Println(string(encode(map[string]any{"gradeGroups": grade, "gradeSkew": bias(grade), "drainGroups": drain, "drainSkew": bias(drain), "soloServers": alone, "pairedServers": shared, "parallelEfficiency": a / b, "passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
 	return good
 }
