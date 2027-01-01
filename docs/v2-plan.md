@@ -1,4 +1,4 @@
-# 0.2 working agreement · draft 1
+# 0.2 working agreement · draft 4
 
 Optimize **correct work delivered per elapsed hour** under a stated latency and error budget. Keep first-pass success, speed and recovery separate. This is a development protocol, with no automatic promotion of snapshots or baselines. Preserve 0.1 in its original format. Commit changes to prompt, cases, scoring, limits, scheduler and transport as separate versioned experiments.
 
@@ -14,9 +14,9 @@ Discovery (96 attempts per width) Infernix 73/75/64, Basalt 71/75/72 and Flash N
 
 | Stage | Work and fixed stop | Decision |
 |---|---|---|
-| Simple, first 30 min | Existing short C1 stream and tool protocol probes plus two small typed exercises and two diagnostic challenges at one explicit effort. Reserve 5 min for startup and 5 for raw probes, four 270 s response budgets plus grading. | Identity, usage, TTFT, decode and wall, malformed tool or output, build, obvious semantic regressions. Partial if the budget runs out. |
+| Simple, first 30 min | Existing short C1 stream and tool protocol probes plus two small typed exercises and two diagnostic challenges at one explicit effort. Reserve 5 min for startup and 5 for raw probes, three seeds per exercise, 90 s request cap and 20 min coding budget. | Identity, usage, TTFT, decode and wall, malformed tool or output, build, obvious semantic regressions. Partial if the budget runs out. |
 | Core, cumulative 3 h target | Eight fixed challenges × C1/2/4 × three seed blocks = 72 attempts. Rotate width order 124/241/412. Report after each complete block. | Paired success differences, validated throughput, tail latency, route/timeout diagnostics. |
-| Confirm, cumulative 6 h ceiling | Two more blocks or a predeclared second effort on the same panel, plus a bounded agent repair holdout. Decide the question before seeing outcomes. | Check reversals with repeat and leave-one-block-out, report cost of one repair including failed attempts. |
+| Confirm, cumulative 6 h ceiling | Two more requested seeds or a predeclared second effort on the same panel. Include one static revision per eligible miss in the standard policy. Decide the question before seeing outcomes. | Check reversals with repeat and leave-one-block-out, report cost of one repair including failed attempts. |
 | Deep | Extra seeds, same-seed repeats, long repository, WASM and performance investigations by hypothesis. | Reproduce disagreement or ambiguity with a minimal witness. |
 
 C1 is the anchor. At 60 s per answer, perfect packing would take 42 minutes for core, serial 72 min. At 150 s, 105–180 min. These are arithmetic scenarios. Use measured queue drains including stragglers and grading to update forecasts. Apply a monotonic stage deadline, stop admitting work at the reserve and label censored cells. Never replace slow cases or count missing coverage as a pass. Keep inputs, seeds, token cap, temperature, effort, route and deadlines matched across widths. Record realized overlap, service time, final validation time and output tokens including hidden usage when reported. One host per endpoint, no other inference load. Compare paired task outcomes and show both directions of flips. Never pool cases inside one task as independent attempts. Don't recommend a wider deployment when reliability or tail bounds are unresolved.
@@ -119,3 +119,26 @@ The operator requested a Go workflow throughout at 13:02 UTC. Continue through a
 The first new challenge attempt stopped after five recorded responses. One packing solution looped when its partial choice was empty and exhausted the sandbox cgroup. The service reported exit 143 and the user journal showed an OOM kill. Keep that row unresolved under the frozen protocol. A reference may establish lane health, never change the grade. Restart under a fresh ID. Preserve both the stopped projection and the restarted trial. Later implementation must prove a block ended normally before allowing comparison, track final validation and queue drain separately, enforce the cumulative experiment deadline and account for missing repairs. Recheck isolated execution under both synchronized and staggered traffic. A paired synthetic diagnostic cannot qualify hardware.
 
 For the new Linux worker require per-job nonce binding, enforced lane placement and quotas, a disposable workspace, capped I/O and lifetime, controls for infrastructure failures, offline positive and negative checks and a separate review of the isolation boundary. Measure replay parity using saved answers without any additional inference. Preserve both grades and explain every difference. Keep the existing worker in charge until the replacement qualifies. Any material change creates a new measurement series.
+
+### D11 · task selection after 240 challenge attempts
+
+The archived low and high five-seed panels used typed-v3 and an independent audit. One primary success failed two independent algorithm checks. Recalibrate typed-v4 against the original submissions. Add two wide-window examples, an executable defect and exhaustive checks for the small grid. Preserve all earlier outcomes. The two unsynchronized effort cohorts produced 71 and 73 audited passes respectively. Across the first three requested seeds each delivered 43 primary successes, distributed quite differently by width. C2 low needs replication. High C2 did not confirm the same regression.
+
+Provisional scores apply to these tasks as a benchmark design. Each criterion ranges from 0 to 2. A 2 indicates a concrete, independently checked contract, oracle, useful scenario, differentiated failures or consistently fast grades, respectively. A 1 indicates a limitation such as weak discrimination, an unresolved check or slow tail. A 0 indicates a blocking weakness. Hard gates override totals. These are engineering judgments, separate from model scores. Revisit with a second model and the real host profiles. Counts in this table require both primary and audit on the current three-width challenge. The screen has its own counts.
+
+| Group | Task | Contract | Oracle | Relevance | Diversity | Speed | Total | Decision |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| Simple | delta | 2 | 2 | 1 | 1 | 2 | 8 | Retain wrap and null handling as a canary |
+| Simple | merge | 2 | 2 | 2 | 1 | 2 | 9 | Retain tombstones and stale records as a canary |
+| Data | ledger | 2 | 2 | 2 | 1 | 2 | 9 | Keep the cheap SQL health check, 27/30 |
+| Data | lineage | 2 | 2 | 2 | 2 | 2 | 10 | Keep recursive SQL and cycle behavior, 23/30 |
+| Implementation | parser | 2 | 2 | 2 | 2 | 2 | 10 | Keep the best discriminator, 15/30 |
+| Stateful | simulation | 2 | 2 | 2 | 2 | 2 | 10 | Keep lease and queue ordering, 23/30 |
+| Stateful | repair | 2 | 2 | 2 | 2 | 1 | 9 | Keep real starter-code repair, 23/30, timeout tail |
+| Algorithm | packing | 2 | 2 | 2 | 2 | 2 | 10 | Keep multiple optimal answers, 24/30 |
+| Interoperability | envelope | 2 | 2 | 2 | 1 | 2 | 9 | Stretch, 4/30, frequent build failures |
+| Algorithm | window | 2 | 1 | 2 | 1 | 1 | 7 | Stretch only pending new primary checks, 5/30, frequent ceiling hits |
+
+The original fixed challenge stays available for comparable measurements. For the next generation consider six core tasks, with window and envelope as a separate matched stress group. Together those two consumed 47.4% of summed request time. Real savings require a fresh, counterbalanced timing check with the shorter queue. Keep the eight-task panel for the immediate Go parity run. Never pick the best width on one seed. Compare three-seed vs five-seed direction, repeat discordance, actual time at width, first-pass losses in both directions, recovery and percent of the six-hour budget consumed.
+
+The additional task types beyond parsing, interoperability, algorithm cost and SQLite are asynchronous state simulation, repair of a flawed resumable receiver and a certificate-style optimizer with many legal outputs. The optimizer is scored by validating feasibility and proving the submitted number of bins is minimal. WASM remains optional until a sandboxed runtime and native twin can demonstrate extra information at low startup cost.
