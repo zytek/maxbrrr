@@ -1,0 +1,1 @@
+[{"name":"bridge","from":"p = -1","to":"p = p"},{"name":"equality","from":"*v < p","to":"*v <= p"},{"name":"off-by-one","from":"n += q.Mod","to":"n += q.Mod - 1"}]

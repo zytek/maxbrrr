@@ -1,0 +1,8 @@
+[
+  {"name":"ignore-seal-aad","from":"a.Seal(nil, nonce, data, aad)","to":"a.Seal(nil, nonce, data, nil)"},
+  {"name":"wrong-envelope-order","from":"wire := append(nonce, sealed[len(data):]...)\n\t\twire = append(wire, sealed[:len(data)]...)","to":"wire := append(nonce, sealed...)"},
+  {"name":"reject-empty-open","from":"len(data) < n+t","to":"len(data) <= n+t"},
+  {"name":"reject-aes-192","from":"block, err := aes.NewCipher(key)","to":"if len(key) == 24 { return invalid }; block, err := aes.NewCipher(key)"},
+  {"name":"conflate-auth-invalid","from":"return result{\"error\": \"auth\"}","to":"return invalid"},
+  {"name":"accept-partial-hex","from":"e1 != nil || e2 != nil || e3 != nil","to":"e1 != nil || e2 != nil || (e3 != nil && len(data) == 0)"}
+]

@@ -1,0 +1,2 @@
+A meter has a wrapping counter. Input {"mod":10,"samples":[8,1,null,4,4,6]}.
+Return {"total":5,"wraps":1}. For adjacent non-null readings count the forward distance from the earlier reading to the next modulo mod. Equal readings add zero. Count one wrap iff the later reading is strictly smaller. A null breaks adjacency. Report the sum of distances and total wraps. Each request starts fresh. The array can be empty, mod is an integer from 2 to 1000000, readings are integers in [0,mod), and at most 5000 entries are supplied.

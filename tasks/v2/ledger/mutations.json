@@ -1,0 +1,8 @@
+[
+  {"name":"expiry-inclusive","from":"s.sold_at < r.ends","to":"s.sold_at <= r.ends"},
+  {"name":"ignore-specificity","from":"(r.merchant_id IS NOT NULL) DESC, ","to":""},
+  {"name":"oldest-id","from":"r.id DESC","to":"r.id ASC"},
+  {"name":"drop-unmatched","from":"LEFT JOIN rates","to":"JOIN rates"},
+  {"name":"include-voided","from":"WHERE s.voided = 0","to":"WHERE 1"},
+  {"name":"drop-idle","from":"LEFT JOIN ranked","to":"JOIN ranked"}
+]

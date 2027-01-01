@@ -1,0 +1,7 @@
+[
+{"name":"empty","input":{"mod":3,"samples":[]},"want":{"total":0,"wraps":0}},
+{"name":"reset","input":{"mod":10,"samples":[null,8,1,null,4,4,6,null]},"want":{"total":5,"wraps":1}},
+{"name":"equal","input":{"mod":2,"samples":[0,0,1,1,0,1,0]},"want":{"total":4,"wraps":2}},
+{"name":"gaps","input":{"mod":8,"samples":[7,null,null,2,null,4]},"want":{"total":0,"wraps":0}},
+{"name":"long","input":{"mod":1000000,"samples":[3,2,1,0]},"want":{"total":2999997,"wraps":3}}
+]

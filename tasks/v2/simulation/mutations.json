@@ -1,0 +1,9 @@
+[
+  {"name":"expiry-one-tick-late","from":"deadline <= e.At","to":"deadline < e.At"},
+  {"name":"retain-team-priority","from":"if len(jobs[team]) > 0 {\n\t\t\t\tteams = append(teams, team)","to":"if len(jobs[team]) > 0 {\n\t\t\t\tteams = append([]string{team}, teams...)"},
+  {"name":"retry-drops-job","from":"enqueue(leases[t].id)","to":"// Missing requeue"},
+  {"name":"forget-expired-lease-is-dead","from":"leases[next].active = false","to":"leases[next].active = true"},
+  {"name":"forget-finished-id","from":"leases[t].active = false","to":"leases[t].active = false; if e.Op == \"finish\" { delete(owner, leases[t].id) }"},
+  {"name":"resurrect-cancelled-leases","from":"if leases[next].active {","to":"if true {"},
+  {"name":"newest-job-first","from":"jobs[team] = append(jobs[team], id)","to":"jobs[team] = append([]string{id}, jobs[team]...)"}
+]

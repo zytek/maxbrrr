@@ -1,0 +1,1 @@
+[{"name":"first","from":"v > r.Rev","to":"v >= r.Rev"},{"name":"retain","from":"delete(out, r.Key)","to":"continue"},{"name":"zero","from":"ok && v > r.Rev","to":"(ok || v == 0) && v > r.Rev"}]

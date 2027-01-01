@@ -1,0 +1,23 @@
+[
+  {"name":"empty","input":{"line":""},"want":{"words":[]}},
+  {"name":"all-separators","input":{"line":" \t \t "},"want":{"words":[]}},
+  {"name":"separated","input":{"line":"  a\tb  cd\t "},"want":{"words":[{"at":2,"text":"a"},{"at":4,"text":"b"},{"at":7,"text":"cd"}]}},
+  {"name":"adjacent-spans","input":{"line":"a' b'\"c\"d x"},"want":{"words":[{"at":0,"text":"a bcd"},{"at":10,"text":"x"}]}},
+  {"name":"empty-spans","input":{"line":"'' \"\" ''\"\" z''"},"want":{"words":[{"at":0,"text":""},{"at":3,"text":""},{"at":6,"text":""},{"at":11,"text":"z"}]}},
+  {"name":"hash-after-empty","input":{"line":"''#ok # skip ' \\"},"want":{"words":[{"at":0,"text":"#ok"}]}},
+  {"name":"hash-in-text","input":{"line":"ab#cd '#' \"#\""},"want":{"words":[{"at":0,"text":"ab#cd"},{"at":6,"text":"#"},{"at":10,"text":"#"}]}},
+  {"name":"comment-only","input":{"line":"\t# \"unfinished"},"want":{"words":[]}},
+  {"name":"quoted-opposites","input":{"line":"\"a'b\"'c\"d'"},"want":{"words":[{"at":0,"text":"a'bc\"d"}]}},
+  {"name":"single-backslash","input":{"line":"'a\\' b"},"want":{"words":[{"at":0,"text":"a\\"},{"at":5,"text":"b"}]}},
+  {"name":"escaped-tokens","input":{"line":"\\# \\ a\\ b \\' \\\""},"want":{"words":[{"at":0,"text":"#"},{"at":3,"text":" a b"},{"at":10,"text":"'"},{"at":13,"text":"\""}]}},
+  {"name":"double-escapes","input":{"line":"\"\\n\\\"\\\\a\""},"want":{"words":[{"at":0,"text":"n\"\\a"}]}},
+  {"name":"unicode-offsets","input":{"line":"é\t猫 \\🙂 a"},"want":{"words":[{"at":0,"text":"é"},{"at":3,"text":"猫"},{"at":7,"text":"🙂"},{"at":13,"text":"a"}]}},
+  {"name":"literal-whitespace","input":{"line":"a\nb\rc\u00a0d\u0000e"},"want":{"words":[{"at":0,"text":"a\nb\rc\u00a0d\u0000e"}]}},
+  {"name":"tab-in-span","input":{"line":"\"a\tb\" c\\\td"},"want":{"words":[{"at":0,"text":"a\tb"},{"at":6,"text":"c\td"}]}},
+  {"name":"bare-escape-error","input":{"line":"x y\\"},"want":{"error":"escape","at":3}},
+  {"name":"escape-priority","input":{"line":"é \"ab\\"},"want":{"error":"escape","at":6}},
+  {"name":"quote-priority","input":{"line":"ok 'ab\\"},"want":{"error":"quote","at":3}},
+  {"name":"latest-quote","input":{"line":"🙂\"ok\"x'unclosed"},"want":{"error":"quote","at":9}},
+  {"name":"escaped-closing","input":{"line":"ab\"x\\\""},"want":{"error":"quote","at":2}},
+  {"name":"escaped-backslash","input":{"line":"\\\\"},"want":{"words":[{"at":0,"text":"\\"}]}}
+]

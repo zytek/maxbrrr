@@ -1,0 +1,7 @@
+[
+  {"name":"lost-empty-word","from":"if start >= 0 {","to":"if start >= 0 && text.Len() > 0 {"},
+  {"name":"hash-anywhere","from":"if b == '#' && start < 0 {","to":"if b == '#' && quote == 0 {"},
+  {"name":"escape-inside-single","from":"case b == '\\\\' && quote != '\\'':","to":"case b == '\\\\':"},
+  {"name":"wrong-error-offset","from":"return failure{\"quote\", opened}","to":"return failure{\"quote\", opened+1}"},
+  {"name":"rune-offset","from":"word{start, text.String()}","to":"word{len([]rune(s[:start])), text.String()}"}
+]

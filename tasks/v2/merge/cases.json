@@ -1,0 +1,7 @@
+[
+{"name":"empty","input":{"rows":[]},"want":{}},
+{"name":"tie","input":{"rows":[{"key":"x","rev":1,"value":"old"},{"key":"x","rev":1,"value":"new"}]},"want":{"x":"new"}},
+{"name":"removed","input":{"rows":[{"key":"a","rev":1,"value":"v"},{"key":"a","rev":3,"value":null},{"key":"a","rev":2,"value":"oops"}]},"want":{}},
+{"name":"negative","input":{"rows":[{"key":"a","rev":-4,"value":" "},{"key":"A","rev":-1,"value":""}]},"want":{"a":" ","A":""}},
+{"name":"restore","input":{"rows":[{"key":"A","rev":0,"value":null},{"key":"A","rev":1,"value":"🪂"},{"key":"B","rev":9,"value":null}]},"want":{"A":"🪂"}}
+]

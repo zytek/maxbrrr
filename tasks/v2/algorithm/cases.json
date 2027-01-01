@@ -1,0 +1,19 @@
+[
+  {"name":"one-tick","input":{"ticks":1,"width":1,"spans":[]},"want":{"score":0,"first":0,"count":1}},
+  {"name":"empty-long","input":{"ticks":1000000000,"width":1,"spans":[]},"want":{"score":0,"first":0,"count":1000000000}},
+  {"name":"full-signed","input":{"ticks":7,"width":7,"spans":[[1,3,5],[0,6,-2],[6,7,1]]},"want":{"score":-1,"first":0,"count":1}},
+  {"name":"negative-flat","input":{"ticks":10,"width":4,"spans":[[0,10,-3]]},"want":{"score":-12,"first":0,"count":7}},
+  {"name":"negative-interior","input":{"ticks":9,"width":3,"spans":[[0,9,-2],[4,5,1]]},"want":{"score":-5,"first":2,"count":3}},
+  {"name":"disjoint-peaks","input":{"ticks":10,"width":3,"spans":[[0,10,-4],[2,5,5],[6,9,5]]},"want":{"score":3,"first":2,"count":2}},
+  {"name":"duplicate-and-hole","input":{"ticks":9,"width":3,"spans":[[3,7,2],[3,7,2],[4,6,-1]]},"want":{"score":10,"first":3,"count":2}},
+  {"name":"big-interior-count","input":{"ticks":1000000000,"width":500000000,"spans":[[499999999,500000000,1]]},"want":{"score":1,"first":0,"count":500000000}},
+  {"name":"wide-positive","input":{"ticks":1000000000,"width":500000000,"spans":[[1,1000000000,50]]},"want":{"score":25000000000,"first":1,"count":500000000}},
+  {"name":"one-wide-plateaus","input":{"ticks":12,"width":1,"spans":[[1,4,8],[6,9,8],[7,8,-2]]},"want":{"score":8,"first":1,"count":5}},
+  {"name":"mixed-crossings","input":{"ticks":9,"width":3,"spans":[[0,6,3],[3,9,4],[4,5,-10]]},"want":{"score":15,"first":5,"count":1}},
+  {"name":"first-only-unsorted","input":{"ticks":8,"width":4,"spans":[[5,8,3],[2,6,1],[0,2,2],[5,7,-3]]},"want":{"score":6,"first":0,"count":1}},
+  {"name":"plateau-and-gap","input":{"ticks":20,"width":4,"spans":[[1,3,2],[13,15,2]]},"want":{"score":4,"first":0,"count":5}},
+  {"name":"adjacent-equal","input":{"ticks":7,"width":2,"spans":[[0,3,2],[3,7,2]]},"want":{"score":4,"first":0,"count":6}},
+  {"name":"last-start-only","input":{"ticks":12,"width":3,"spans":[[8,12,2],[11,12,5]]},"want":{"score":11,"first":9,"count":1}},
+  {"name":"mutual-cancellation","input":{"ticks":11,"width":4,"spans":[[2,9,-6],[2,9,6],[1,11,0]]},"want":{"score":0,"first":0,"count":8}},
+  {"name":"avoiding-negative","input":{"ticks":11,"width":3,"spans":[[4,6,-1]]},"want":{"score":0,"first":0,"count":5}}
+]

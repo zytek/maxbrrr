@@ -1,0 +1,7 @@
+[
+  {"name":"negative-default","from":"best := answer{score, 0, 1}","to":"best := answer{max(0, score), 0, 1}"},
+  {"name":"plateau-count","from":"candidate.Count = steps","to":"candidate.Count = 1"},
+  {"name":"forget-prior-ties","from":"best.Count += candidate.Count","to":"best = candidate"},
+  {"name":"late-entry","from":"events[max(0, a-r.Width)] += v","to":"events[min(last, max(0, a-r.Width+1))] += v"},
+  {"name":"overflow","from":"return best","to":"best.Score = int64(int32(best.Score)); return best"}
+]
