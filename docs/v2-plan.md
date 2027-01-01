@@ -157,3 +157,9 @@ As a sizing check, replay the v3 token lengths and fixed revision cohort through
 | High | 5 | 6.51 h | 3.71 h | 54 / 25 |
 
 The three-hour direct-stage limit can bind before the six-hour workflow deadline. Even the smaller panel can censor high-effort work. For a live deployment, first estimate per-stream rates and output lengths on that engine. Predeclare a common wall budget or a separate capability series with more time. Keep timed-out and missing submissions visible. Never select a longer limit only for whichever endpoint lost. A multi-hour local result still requires a matched trial. The lifted development time limit supersedes the earlier D10 work window.
+
+### D13 · distinguish missed budgets and semantic failures
+
+Evidence review reproduced the GPT counts and confirmed that a primary-only comparison credited an extra low C1 pass. Preserve those fields for diagnosis. Use independently audited successes per elapsed hour and paired wins/losses before and after the single revision. Check the net change while leaving out each task and seed in turn. Keep any unverified primary success out of audited credit. In the archived challenge all fifteen requested-C4 second-round blocks actually peaked below four simultaneous requests. Whole-policy time includes these sparse queues. Never infer sustained C4 throughput from them.
+
+Direct-v5 and recovery-v4 replace the earlier final-request shortening rule. Only send a coding request when its entire allowance and the 55 s grade and control reserve fit. Leave previously admitted work to drain. A deadline-stopped block is incomplete. Each submitted row records its full allowance. Distinguish a request timeout, a stage deadline, peer cancellation and transport failure. Keep these unresolved for semantic attribution and include their time and lack of delivery in the workload. Preserve the earlier v4 timing and the original v3 recovery cohorts under their own protocol IDs.

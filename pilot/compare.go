@@ -37,7 +37,7 @@ type series struct {
 }
 
 func unresolved(r publicRow) bool {
-	return slices.Contains(strings.Fields("infra transport identity incomplete protocol provider_error http absent"), r.Outcome)
+	return slices.Contains(strings.Fields("infra request_timeout cancelled stage_deadline transport identity incomplete protocol provider_error http absent"), r.Outcome)
 }
 func auditedSample(rows sample) sample {
 	out := sample{}
@@ -96,7 +96,7 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 				panic("missing coverage or occupancy")
 			}
 			st.LastValidation += b.Seconds
-			if in.Protocol == protocol {
+			if in.Protocol == protocol || in.Protocol == "hosted-direct-v4" {
 				if b.Status != "completed" || b.Drain < b.Seconds {
 					panic("unverified terminal state")
 				}
@@ -107,7 +107,7 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 			st.AtWidth += b.AtWidth
 			for _, r := range b.Attempts {
 				k := cell{b.Seed, r.Task}
-				if _, ok := sub[k]; ok || !knownStatus(r.Outcome) {
+				if _, ok := sub[k]; ok || !knownStatus(r.Outcome) || in.Protocol == protocol && r.AllowanceSeconds != 270 {
 					panic("duplicate trial or unknown outcome")
 				}
 				sub[k] = r

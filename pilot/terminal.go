@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-const protocol = "hosted-direct-v4"
+const protocol = "hosted-direct-v5"
+const revisionVersion = "direct-recovery-v4-"
 const reserve = 55 * time.Second // allow one grade, one reference and final persistence
 
 // Each block has a receipt written only after all of its lanes drain.
@@ -88,4 +89,27 @@ func cutoff(ctx context.Context, now time.Time, cap time.Duration) (time.Duratio
 		cap = min(cap, end.Sub(now)-reserve)
 	}
 	return cap, cap > 0
+}
+
+// Never give one cell less time than another. Keep the 55 s guard for the
+// last grade and a possible reference, even if a faster answer seems likely.
+func fullOpportunity(ctx context.Context, now time.Time, allowance time.Duration) bool {
+	actual, ok := cutoff(ctx, now, allowance)
+	return ok && actual == allowance
+}
+
+func interruption(parent, request context.Context, reason string) string {
+	switch reason {
+	case "transport", "incomplete":
+		if parent.Err() == context.DeadlineExceeded {
+			return "stage_deadline"
+		}
+		if parent.Err() != nil {
+			return "cancelled"
+		}
+		if request.Err() == context.DeadlineExceeded {
+			return "request_timeout"
+		}
+	}
+	return reason
 }

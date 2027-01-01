@@ -90,8 +90,8 @@ func omit(a, b sample, seed int, name string) omission {
 }
 func sensitivities(p, c publicReport) []sensitivity {
 	forecastPair(p, c)
-	if p.Protocol != protocol {
-		panic("requires direct-v4 drain receipts")
+	if p.Protocol != protocol && p.Protocol != "hosted-direct-v4" {
+		panic("requires drain receipts")
 	}
 	var out []sensitivity
 	for _, n := range []int{3, 5} {

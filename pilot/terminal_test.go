@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -128,4 +129,63 @@ func TestHoldoutReplyRequired(t *testing.T) {
 			h.verify(q, src)
 		})
 	}
+}
+
+func TestDeadlineEvidence(t *testing.T) {
+	now := time.Now()
+	parent, stop := context.WithDeadline(context.Background(), now.Add(reserve+90*time.Second))
+	defer stop()
+	if !fullOpportunity(parent, now, 90*time.Second) || fullOpportunity(parent, now.Add(time.Nanosecond), 90*time.Second) {
+		t.Fatal("shortened request admitted")
+	}
+	request, cancel := context.WithDeadline(parent, now.Add(-time.Second))
+	defer cancel()
+	for _, reason := range []string{"transport", "incomplete"} {
+		if interruption(parent, parent, reason) != reason || interruption(parent, request, reason) != "request_timeout" || interruption(request, request, reason) != "stage_deadline" {
+			t.Fatal(reason)
+		}
+	}
+	if interruption(parent, request, "http") != "http" || interruption(parent, request, "") != "" {
+		t.Fatal("terminal outcome changed")
+	}
+	stop()
+	if interruption(parent, request, "transport") != "cancelled" {
+		t.Fatal("incorrect cancellation")
+	}
+	for _, s := range []string{"request_timeout", "stage_deadline", "cancelled"} {
+		if !knownStatus(s) || !unresolved(publicRow{Outcome: s}) {
+			t.Fatal(s)
+		}
+	}
+}
+
+type offlineTransport struct{}
+
+func (offlineTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, context.Canceled
+}
+
+func TestShortStageDoesNotDispatch(t *testing.T) {
+	previous := client
+	client = &http.Client{Transport: offlineTransport{}}
+	defer func() { client = previous }()
+	root := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("partial stage marked as complete")
+		}
+		files, e := os.ReadDir(root)
+		check(e)
+		if len(files) != 1 || files[0].Name() != "301-c1.terminal" {
+			t.Fatal("unexpected output", files)
+		}
+		b := publicBlock{Seed: 301, Width: 1, Planned: 1}
+		finishBlock(root, &b)
+		if b.Status != "deadline" || b.Complete {
+			t.Fatal(b)
+		}
+	}()
+	runBlock(ctx, root, []task{{Name: "delta"}}, 301, 1, schedule("standard"))
 }

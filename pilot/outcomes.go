@@ -37,7 +37,7 @@ func (d *delivery) verified(r publicRow) bool {
 	return false
 }
 func joined(p, c publicReport, seeds, width int) delivery {
-	if p.Protocol != protocol || !slices.Contains([]string{"direct-recovery-v3-static", "direct-recovery-v3-fresh"}, c.Protocol) ||
+	if p.Protocol != protocol || !slices.Contains([]string{revisionVersion + "static", revisionVersion + "fresh"}, c.Protocol) ||
 		p.Model != c.Model || p.Route != c.Route || p.Effort != c.Effort || p.Limit != c.Limit || len(p.Blocks) != len(c.Blocks) {
 		panic("incompatible policy reports")
 	}

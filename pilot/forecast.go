@@ -28,7 +28,7 @@ type forecastRow struct {
 // without attempting to reconstruct private prompts, outputs or receipts.
 func forecastPair(p, c publicReport) {
 	legacy := p.Protocol == "hosted-direct-v3" && c.Protocol == "direct-recovery-v2-static"
-	current := p.Protocol == "hosted-direct-v4" && c.Protocol == "direct-recovery-v3-static"
+	current := p.Protocol == "hosted-direct-v4" && c.Protocol == "direct-recovery-v3-static" || p.Protocol == protocol && c.Protocol == revisionVersion+"static"
 	mode := "challenge5"
 	if current && len(p.Blocks) > 0 && p.Blocks[0].Planned == 6 {
 		mode = "standard5"
@@ -55,7 +55,7 @@ func forecastPair(p, c publicReport) {
 				panic("incomplete forecast block")
 			}
 			for _, r := range block.Attempts {
-				if !knownStatus(r.Outcome) || r.Outcome == "absent" || r.TaskDigest == "" || r.RequestDigest == "" || r.Grading < 0 ||
+				if p.Protocol == protocol && r.AllowanceSeconds != int(serviceLimit) || !knownStatus(r.Outcome) || r.Outcome == "absent" || r.TaskDigest == "" || r.RequestDigest == "" || r.Grading < 0 ||
 					(r.SourceFormat != "absent" && r.SourceFormat != "bare" && r.SourceFormat != "fenced") ||
 					r.Usage != nil && (r.Usage.Out < 0 || r.Usage.Out > p.Limit) {
 					panic("invalid forecast observation")

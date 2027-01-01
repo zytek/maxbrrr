@@ -72,7 +72,7 @@ func recoverPanel(parentCtx context.Context, parent string, control bool) string
 	}
 	plan := schedule(seriesMode(parent))
 	admit(parentCtx)
-	if _, ok := cutoff(parentCtx, time.Now(), plan.RequestTime); !ok {
+	if !fullOpportunity(parentCtx, time.Now(), plan.RequestTime) {
 		panic("insufficient revision budget")
 	}
 	atomicRecord("../.local/v2/"+parent+"/revision.claim", map[string]any{"fresh": control})
@@ -111,9 +111,9 @@ func recoveryReport(root, audit string) publicReport {
 	p := recoveryRoot(parent)
 	guided := strings.HasSuffix(root, "-static")
 
-	p.Protocol = "direct-recovery-v3-fresh"
+	p.Protocol = revisionVersion + "fresh"
 	if guided {
-		p.Protocol = "direct-recovery-v3-static"
+		p.Protocol = revisionVersion + "static"
 	}
 	audits := audited(audit)
 	for i, b := range p.Blocks {
@@ -129,7 +129,7 @@ func recoveryReport(root, audit string) publicReport {
 			check(e)
 			var a attempt
 			check(json.Unmarshal(data, &a))
-			if a.Limit != p.Limit || a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != p.Effort {
+			if a.AllowanceSeconds != int(schedule(seriesMode(parent)).RequestTime/time.Second) || a.Limit != p.Limit || a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != p.Effort {
 				panic("bad repair cell")
 			}
 			x := row(t, a, root, name, audits)

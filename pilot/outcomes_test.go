@@ -14,7 +14,7 @@ func TestPolicyAccounting(t *testing.T) {
 	c := publicBlock{Width: 1, Seed: 1301, Planned: 4, Seconds: 14, Attempts: []publicRow{
 		{Task: "d", Outcome: "pass", Audit: "wrong"}, {Task: "e", Outcome: "wrong"}, {Task: "f", Outcome: "infra"}}}
 	p := publicReport{Protocol: protocol, Blocks: []publicBlock{b}}
-	q := publicReport{Protocol: "direct-recovery-v3-static", Blocks: []publicBlock{c}}
+	q := publicReport{Protocol: revisionVersion + "static", Blocks: []publicBlock{c}}
 	d := joined(p, q, 1, 1)
 	if d.Eventual != 2 || d.EventualAudited != 1 || d.AuditLoss != 1 || d.Eligible != 4 || d.Attempted != 3 || d.Missing != 1 || d.RepairUnresolved != 1 || d.StillFailed != 1 || d.NoSource != 1 || d.MissingCost != 10 || d.FirstSeconds+d.AddedSeconds != 84 {
 		t.Fatal(d)

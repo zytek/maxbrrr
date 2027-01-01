@@ -151,3 +151,7 @@ Audit receipts in the current reader have five fields. The final field locates t
 ```
 
 The two inputs must come from the same experiment. The command checks schedules, tasks, eligibility and occupancy. It cannot authenticate two public files independently. Match their digests to the policy receipt. Each result compares C1 with one width. OnlyFirst counts serial-only wins. OnlySecond counts parallel-only wins. Net subtracts losses from gains after omitting a seed or a task. A sign reversal calls for more trials. Unknown pairs remain explicit. Seconds includes full block drains and the static rows include revision time. AtWidth covers the original panel only. Rates omit setup, probes and offline audits. Never interpret a sparse revision queue as a sustained concurrency test.
+
+## Current deadline policy
+
+Hosted-direct-v5 with direct-recovery-v4 supersedes v4 request shortening. Every coding admission requires its full 90 or 270 seconds plus the final 55-second reserve. New request_timeout, stage_deadline and cancelled statuses distinguish missing evidence from submission runtime timeout. Stopped blocks cannot enter a timing comparison. Use the original commit to read earlier histories. The offline sensitivity command supports both v4 and v5 projections separately.

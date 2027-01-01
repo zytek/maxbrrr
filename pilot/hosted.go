@@ -33,6 +33,7 @@ type usage struct {
 }
 type attempt struct {
 	Name, ID, Request, Version, Effort          string
+	AllowanceSeconds                            int
 	Limit, Width, Seed, Lane, HTTP, StreamError int
 	Dispatch, Service, End                      float64
 	First, Visible                              *float64
@@ -221,6 +222,7 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 	defer stop()
 	var once sync.Once
 	var controls atomic.Int32
+	var noBudget atomic.Bool
 	status := "completed"
 	abort := func(cause string) { once.Do(func() { status = cause; stop() }) }
 	zero := time.Now()
@@ -229,18 +231,19 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 		go func() {
 			defer wg.Done()
 			for t := range jobs {
-				limit, ok := cutoff(block, time.Now(), plan.RequestTime)
-				if !ok {
-					abort("deadline")
+				limit := plan.RequestTime
+				if !fullOpportunity(block, time.Now(), limit) {
+					noBudget.Store(true)
 					return
 				}
 				if block.Err() != nil {
 					return
 				}
-				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: plan.Effort, Limit: plan.Limit, Version: protocol}
+				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: plan.Effort, Limit: plan.Limit, Version: protocol, AllowanceSeconds: int(limit / time.Second)}
 				base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
 				requestCtx, finish := context.WithTimeout(block, limit)
 				src, reason := generate(requestCtx, t, &a, base, zero)
+				reason = interruption(block, requestCtx, reason)
 				finish()
 				if reason != "" {
 					a.Grade = grade{Status: reason, Total: len(t.Cases)}
@@ -274,7 +277,7 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 		}()
 	}
 	wg.Wait()
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || noBudget.Load() {
 		abort("deadline")
 	}
 	r := terminal{Seed: seed, Width: w, Planned: len(tasks), Status: status, Drain: time.Since(zero).Seconds(), Controls: int(controls.Load())}

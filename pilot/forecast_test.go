@@ -29,7 +29,7 @@ func syntheticForecast() (publicReport, publicReport) {
 			b := publicBlock{Seed: d.First + i, Width: w, Complete: true, Planned: len(d.Names)}
 			r := publicBlock{Seed: b.Seed + 1000, Width: w, Complete: true}
 			for _, name := range d.Names {
-				x := publicRow{Task: name, TaskDigest: digest([]byte(name)), RequestDigest: "original", Usage: &usage{Out: 10}, Outcome: "pass", SourceFormat: "bare"}
+				x := publicRow{Task: name, AllowanceSeconds: 270, TaskDigest: digest([]byte(name)), RequestDigest: "original", Usage: &usage{Out: 10}, Outcome: "pass", SourceFormat: "bare"}
 				if name == "algorithm" {
 					x.Outcome, x.SourceFormat = "length", "absent"
 				}
@@ -107,7 +107,7 @@ func TestStandardPanel(t *testing.T) {
 	}
 	p, c := syntheticForecast()
 	p.Protocol = protocol
-	c.Protocol = "direct-recovery-v3-static"
+	c.Protocol = revisionVersion + "static"
 	for i := range p.Blocks {
 		b, r := &p.Blocks[i], &c.Blocks[i]
 		b.Attempts = append(b.Attempts[:2], b.Attempts[4:]...)
@@ -126,7 +126,7 @@ func TestStandardPanel(t *testing.T) {
 func TestPairedSensitivity(t *testing.T) {
 	p, c := syntheticForecast()
 	p.Protocol = protocol
-	c.Protocol = "direct-recovery-v3-static"
+	c.Protocol = revisionVersion + "static"
 	for i := range p.Blocks {
 		b, r := &p.Blocks[i], &c.Blocks[i]
 		b.Status, r.Status = "completed", "completed"
