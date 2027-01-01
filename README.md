@@ -1,8 +1,30 @@
 # maxbrrr
 
-**0.2 development** · Start with the [Go operator guide](pilot/README.md) and [working plan](docs/v2-plan.md). The normal workflow is `./brrr qualify`, `./brrr run PROFILE` and `./brrr report RUN_ID`. Run only one controller per dedicated Lima worker. The [migration review](docs/v2-go.md) records the historical constraints.
+**Version 0.2.0** measures how many coding tasks a deployment solves per elapsed hour. Compare first attempts, recovery after one fixed revision and throughput at one, two or four simultaneous requests. Start with the [operator guide](pilot/README.md) and [changelog](CHANGELOG.md).
+
+## Run the Go evaluator
+
+Use a Mac with Go 1.26 and a [prepared Lima worker](docs/guest.md). Keep one controller per dedicated worker. From the repository root, stage the isolated graders and run the offline checks.
+
+```sh
+bash pilot/setup.sh
+./brrr qualify
+```
+
+For live comparisons, copy [the example configuration](pilot/pair.example.json) to `.local/v2/pair.json`, supply two existing deployments and follow the [operator guide](pilot/README.md#run). The evaluator never starts an inference server.
+
+```sh
+./brrr run screen .local/v2/pair.json
+./brrr run check .local/v2/pair.json
+./brrr run standard .local/v2/pair.json
+./brrr report STANDARD_ID CHECK_ID
+```
+
+Use the printed IDs in the report command. Check timing eligibility before ranking hardware. The [protocol decisions](docs/v2-plan.md) explain the limits of each comparison. Keep original histories private, export reviewed summaries separately and choose new 0.2 baselines explicitly.
 
 ## Frozen 0.1 evaluator
+
+The remaining sections describe the historical Python workflow. Use `v0.1.0` for the frozen evaluator or the revision named by a run for replay. See [version and results notes](docs/operations.md#comparing-01-and-02) before comparing measurements.
 
 Benchmark local LLMs and inference engines on coding quality, latency, throughput and deployment cost. The CLI is `brrr`. Use a full clone for the Git-based repair benchmarks.
 
@@ -26,10 +48,6 @@ For a matched C1/C2/C4 deployment check use the [width panels](docs/width-panels
 Use `uv run brrr plan` to print a [staged qualification plan](docs/staged-benchmarks.md) without contacting a model. It includes two-worker hard repositories. Quality runs use the same ceilings at every effort and report which attempts exceeded their previous limits.
 
 For the full local Qwen4 reference, `uv run brrr plan --stage baseline` emits the 139-run manifest for each machine, including both app modes, a hard repository C1 control and separate load trials. Verify numeric DRY zero on Infernix before scoring. See [the operating notes](docs/operations.md#local-qwen4-baseline) for evidence checks and model card amendments.
-
-## 0.2 development
-
-Work on quality and performance starts on `dev/0.2`. Both repositories have an annotated `v0.1.0` tag and a `release/0.1` maintenance branch. The tag pins the original snapshot even if fixes land on the branch. See the [version and results notes](docs/operations.md#comparing-01-and-02) before comparing measurements.
 
 ## Evaluate working applications and deployment cost
 

@@ -31,6 +31,8 @@ The separate paid profiles `hosted-screen-low`, `hosted-standard-low` and `hoste
 
 `./brrr run hosted-nano-default` is a separate paid three-seed standard campaign. It explicitly allows provider data collection for Mistral’s contributor route. Use only with shareable benchmark inputs. Revisions include the previous answer. This command checks the catalog default of high and omits the reasoning parameter on every request. It allows no fallback. Precision is unknown. Use `inspect-nano` in the [catalog check](RESEARCH.md#run-one-paid-workflow) before spending.
 
+Use `./brrr run hosted-nano-zdr` for the same Nano schedule on `mistral/zdr` with collection denied. This is a separate paid command for accounts that disallow contributor routing. Check with `inspect-nano-zdr`. A 400, 404 or 422 during probes stops the campaign before the coding screen. Resolve routing before starting a new campaign. Never treat a routing denial as a model score.
+
 ## Report
 
 Run `./brrr report RUN_ID` offline using the ID printed to stderr. A hosted campaign also prints child IDs. Prefer the campaign ID. Both complete and interrupted runs retain the original evidence. Missing requests, unknown usage and pending audits earn no credit. A static queue with unresolved parent coverage can have planned count -1. Inspect stage completeness before using any counts. Never resume into an old directory.
@@ -40,8 +42,6 @@ Use `./brrr report STANDARD_ID CHECK_ID` to explicitly link a live control. Requ
 Read the raw number of passes on **both** fixture sets and the subset delivered bare without removing an outer Markdown fence. Rates use each side’s own drain, including its grades and holdouts. Overall elapsed includes the shared barriers and repeat. Output tokens per second include prefill and HTTP service and require complete counters. A successful response without trustworthy counters can still be graded. Failed timing gates suppress comparative rates. A nonzero run exit can therefore have useful correctness evidence.
 
 Keep `.local/v2` private, including projections until reviewed. Only publish allowlisted aggregate fields. Preserve separate model, engine, effort and recipe labels in the results repository. Keep every failure, select baselines explicitly and compare repetitions before attributing a difference to an engine.
-
-Use `./brrr run hosted-nano-zdr` for the same Nano schedule on `mistral/zdr` with collection denied. This is a separate paid command for accounts that disallow contributor routing. Check with `inspect-nano-zdr`. A 400, 404 or 422 during probes stops the campaign before the coding screen. Resolve routing before starting a new campaign. Never treat a routing denial as a model score.
 
 ## Retry rate-limited coding requests
 

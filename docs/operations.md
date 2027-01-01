@@ -6,7 +6,7 @@ Run commands from the main checkout. With `uv run brrr --root DIR …` the selec
 
 ## Comparing 0.1 and 0.2
 
-The `v0.1.0` tags pair evaluator `b0b4a9f757de4bc55a93ffea6c8b78de6af2d9c9` with results `b464686bfd74f27cf3a140943127a1fb54b60db0`. Keep fixes for that series on `release/0.1`. The two `dev/0.2` branches start from those tags. The package version identifies development builds. Each run still needs its own evaluator revision, fixture digest, grading and timing versions.
+The `v0.1.0` tags pair evaluator `b0b4a9f757de4bc55a93ffea6c8b78de6af2d9c9` with results `b464686bfd74f27cf3a140943127a1fb54b60db0`. Keep fixes for that series on `release/0.1`. The two `dev/0.2` branches start from those tags. The `v0.2.0` release uses the [Go workflow](../pilot/README.md). The Python workflow below remains available for older records. Each run still needs its own evaluator revision, fixture digest, grading and timing versions.
 
 Use the historical runs for performance estimates, case selection and grader calibration. A saved run can predate the final 0.1 evaluator. Check the original revision for replay. The project lock is part of the hard-task fixture digest, so even a package version bump can change that digest. Document any difference before interpreting a comparison.
 
