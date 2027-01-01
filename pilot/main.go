@@ -10,7 +10,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign CHALLENGE_MODE, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign CHALLENGE_MODE, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -78,6 +78,10 @@ func main() {
 		fmt.Println(string(encode(report(os.Args[2], path))))
 	case "audit":
 		if !audit(context.Background(), os.Stdout, os.Args[2:]) {
+			os.Exit(1)
+		}
+	case "controls":
+		if !controls() {
 			os.Exit(1)
 		}
 	case "paired":
