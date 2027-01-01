@@ -93,3 +93,7 @@ Use the following offline command with the actual recovery ID. Pass the original
 ```
 
 The three-seed checkpoint is a subset of the five-seed result. Eventual counts each original cell at most once. EventualAudited requires the selected answer to pass the independent checks too. AddedSeconds includes failed revisions. A missing child leaves no measured time for that cell. For an incomplete queue the sum of recorded intervals is a lower bound. ReportedCost covers ChargedRows only and may exclude billable interruptions.
+
+## Go route admission
+
+From the repository root, `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)` checks the public catalog without a key or a generation. Allow the built evaluator network access. A temporary executable produced by `go run` may have a different firewall identity. The controller checks again before paid admissions. An advertised quantization or seed parameter does not prove that the backend applied it.

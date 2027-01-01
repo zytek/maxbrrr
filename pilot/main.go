@@ -1,17 +1,24 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"maxbrrr/pilot/internal/routecheck"
 	"os"
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use inspect, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
+	}
+	if os.Args[1] == "inspect" {
+		check(routecheck.Check(context.Background()))
+		fmt.Println(routecheck.Canonical, routecheck.Tag, "catalog verified")
+		return
 	}
 	if os.Args[1] != "policy" && os.Args[1] != "report" && os.Args[1] != "replay" && os.Args[1] != "compare" {
 		preflight()

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maxbrrr/pilot/internal/routecheck"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,9 +16,9 @@ import (
 	"time"
 )
 
-const model = "qwen/qwen4-35b-a3b"
-const canonical = model + "-20261203"
-const api = "https://openrouter.ai/api/v1"
+const model = routecheck.Model
+const canonical = routecheck.Canonical
+const api = routecheck.API
 
 var client = &http.Client{Transport: &http.Transport{DisableCompression: true, MaxConnsPerHost: 4, MaxIdleConnsPerHost: 4}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 270 * time.Second}
 
@@ -80,7 +81,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 			return "", "protocol"
 		}
 		if f.Provider != "" {
-			if f.Provider != "Featherless" {
+			if f.Provider != routecheck.Provider {
 				return "", "identity"
 			}
 			a.Provider = true
@@ -129,7 +130,7 @@ func payload(t task, seed int, effort string) []byte {
 		"model": model, "messages": messages, "stream": true, "max_tokens": limit,
 		"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed,
 		"reasoning": map[string]string{"effort": effort},
-		"provider":  map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"},
+		"provider":  map[string]any{"only": []string{routecheck.Tag}, "quantizations": []string{routecheck.Quantization}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"},
 	})
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
@@ -162,6 +163,7 @@ func admit() {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
 		panic("use hosted.sh")
 	}
+	check(routecheck.Check(context.Background()))
 	for _, n := range []string{"delta", "ledger"} {
 		t := load(n)
 		if run(t, t.Ref, 0, "").Status != "pass" {
