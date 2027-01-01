@@ -40,7 +40,7 @@ func forecastPair(p, c publicReport) {
 	// These inputs are public projections without a private campaign ID.
 	qwen := p.Model == routecheck.Qwen.Canonical && p.Route == routecheck.Qwen.Tag
 	coreweave := p.Model == routecheck.CoreWeave.Canonical && p.Route == routecheck.CoreWeave.Tag && p.Protocol == protocol && mode == "standard5-low" && len(p.Blocks) == 9
-	nano := p.Model == routecheck.Nano.Canonical && p.Route == routecheck.Nano.Tag && p.Protocol == protocol && mode == "standard5" && len(p.Blocks) == 9
+	nano := p.Model == routecheck.Nano.Canonical && (p.Route == routecheck.Nano.Tag || p.Route == routecheck.NanoZDR.Tag) && p.Protocol == protocol && mode == "standard5" && len(p.Blocks) == 9
 	if (!legacy && !current) || (!qwen && !coreweave && !nano) || p.Effort != plan.Effort || p.Limit != plan.Limit ||
 		c.Model != p.Model || c.Route != p.Route || c.Effort != p.Effort || c.Limit != p.Limit ||
 		(len(p.Blocks) != 9 && len(p.Blocks) != 15) || len(c.Blocks) != len(p.Blocks) {

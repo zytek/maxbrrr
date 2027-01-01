@@ -23,6 +23,10 @@ func profileName(mode string) string {
 	switch active {
 	case routecheck.Qwen:
 		return ""
+	case routecheck.NanoZDR:
+		if mode == "standard" {
+			return "nano-zdr-default-v1"
+		}
 	case routecheck.Nano:
 		if mode == "standard" {
 			return "nano-contributor-default-v1"

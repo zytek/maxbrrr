@@ -200,7 +200,7 @@ func (p Plan) ReadFor(profile routecheck.Profile, body io.Reader, start time.Tim
 				r.Outcome = "identity"
 			case p.Kind == "speed" && visible && (finish == "length" || finish == "stop"):
 				r.Outcome = "pass"
-			case (p.Kind == "tool" || profile == routecheck.Nano) && finish == "length":
+			case (p.Kind == "tool" || profile.IsNano()) && finish == "length":
 				r.Outcome = "length"
 			case p.Kind == "tool" && finish == "tool_calls" && !visible && haveID && haveType && name.String() == function && exactArgs([]byte(args.String())):
 				r.Outcome = "pass"

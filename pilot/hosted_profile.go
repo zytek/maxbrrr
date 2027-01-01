@@ -17,13 +17,20 @@ func selectProfile(args []string) {
 			usageError()
 		}
 		active = routecheck.CoreWeave
+	case "nano-zdr", "inspect-nano-zdr":
+		if len(args) != 1 {
+			usageError()
+		}
+		active = routecheck.NanoZDR
 	case "nano-default", "inspect-nano":
 		if len(args) != 1 {
 			usageError()
 		}
 		active = routecheck.Nano
 	case "review-run", "campaign-report", "replay", "policy", "report", "regrade":
-		if len(args) > 1 && strings.Contains(args[1], "-nano-") {
+		if len(args) > 1 && strings.Contains(args[1], "-nanozdr-") {
+			active = routecheck.NanoZDR
+		} else if len(args) > 1 && strings.Contains(args[1], "-nano-") {
 			active = routecheck.Nano
 		} else if len(args) > 1 && strings.Contains(args[1], "-coreweave-") {
 			active = routecheck.CoreWeave
@@ -35,13 +42,16 @@ func stageID() string {
 	if active == routecheck.Nano {
 		return id + "-nano"
 	}
+	if active == routecheck.NanoZDR {
+		return id + "-nanozdr"
+	}
 	if active == routecheck.CoreWeave {
 		return id + "-coreweave"
 	}
 	return id
 }
 func probeVersion() string {
-	if active == routecheck.Nano {
+	if active.IsNano() {
 		return "nano-default-probes-v1"
 	}
 	return probes.Version

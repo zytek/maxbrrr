@@ -10,6 +10,10 @@ var Qwen = Profile{Model, Canonical, Tag, Provider, Quantization}
 var CoreWeave = Profile{Model, Canonical, "coreweave/bf16", "CoreWeave", Quantization}
 var Nano = Profile{"mistralai/mistral-5-nano", "mistralai/mistral-5-nano-20261217", "mistral/contributor", "Mistral", "unknown"}
 
+var NanoZDR = Profile{Nano.Model, Nano.Canonical, "mistral/zdr", Nano.Provider, Nano.Quantization}
+
+func (p Profile) IsNano() bool { return p == Nano || p == NanoZDR }
+
 // Apply sets only parameters the pinned deployment advertises. Nano has
 // mandatory reasoning. Omit effort so that its checked default applies.
 func (p Profile) Apply(body map[string]any, effort string) {
@@ -24,6 +28,8 @@ func (p Profile) Apply(body map[string]any, effort string) {
 		body["temperature"] = 1.0
 		body["top_k"] = 20
 		body["reasoning"] = map[string]string{"effort": effort}
+	case NanoZDR:
+		opts["data_collection"] = "deny"
 	case Nano:
 		opts["data_collection"] = "allow"
 	default:

@@ -47,7 +47,7 @@ func diagnostics(ctx context.Context) string {
 		o.HTTP = a.HTTP
 		rows = append(rows, o)
 		atomicRecord(base+".result", o)
-		if fatalCode(o.HTTP) || fatalCode(o.StreamError) || o.Outcome == "identity" {
+		if o.HTTP == 400 || o.HTTP == 404 || o.HTTP == 422 || fatalCode(o.HTTP) || fatalCode(o.StreamError) || o.Outcome == "identity" {
 			panic("stopped probe")
 		}
 	}

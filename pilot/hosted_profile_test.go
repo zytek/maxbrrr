@@ -77,3 +77,20 @@ func TestCoreWeaveLowRoute(t *testing.T) {
 		t.Fatal("lost route")
 	}
 }
+
+func TestNanoZDR(t *testing.T) {
+	old := active
+	t.Cleanup(func() { active = old })
+	selectProfile([]string{"nano-zdr"})
+	id := stageID() + "-campaign"
+	q := load("ledger")
+	body := string(payload(q, 301, "high", 24576))
+	active = routecheck.Nano
+	if strings.NewReplacer("mistral/contributor", "mistral/zdr", `"data_collection":"allow"`, `"data_collection":"deny"`).Replace(string(payload(q, 301, "high", 24576))) != body {
+		t.Fatal("Nano parameters drifted")
+	}
+	selectProfile([]string{"review-run", id})
+	if active != routecheck.NanoZDR || profileName("standard") != "nano-zdr-default-v1" {
+		t.Fatal("wrong replay")
+	}
+}

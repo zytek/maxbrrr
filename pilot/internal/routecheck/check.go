@@ -87,7 +87,7 @@ func (p Profile) Lookup(ctx context.Context) (Window, error) {
 	return p.lookup(ctx, transport)
 }
 func (p Profile) lookup(ctx context.Context, transport http.RoundTripper) (Window, error) {
-	if p != Nano && p != Qwen && p != CoreWeave {
+	if !p.IsNano() && p != Qwen && p != CoreWeave {
 		return 0, errModel
 	}
 	client := &http.Client{
@@ -119,7 +119,7 @@ func (p Profile) lookup(ctx context.Context, transport http.RoundTripper) (Windo
 			!slices.Contains(r.Efforts, "low") || !slices.Contains(r.Efforts, "high") {
 			return 0, errModel
 		}
-		if p == Nano && (!r.Mandatory || r.Default != "high") {
+		if p.IsNano() && (!r.Mandatory || r.Default != "high") {
 			return 0, errModel
 		}
 		found = true
@@ -160,12 +160,12 @@ func (p Profile) lookup(ctx context.Context, transport http.RoundTripper) (Windo
 		// pinned endpoint's own listing can constrain its request controls.
 		// Legacy responses omit the list. Require parameters on the wire.
 		required := []string{"max_tokens", "temperature", "top_p", "top_k", "seed", "reasoning"}
-		if p == Nano || p == CoreWeave {
+		if p.IsNano() || p == CoreWeave {
 			var limit int
 			if ep.Parameters == nil || json.Unmarshal(ep.MaxCompletion, &limit) != nil || limit < 24576 {
 				return 0, errParams
 			}
-			if p == Nano {
+			if p.IsNano() {
 				required = []string{"max_tokens", "top_p", "seed", "reasoning"}
 			}
 			required = append(required, "tools", "tool_choice")
