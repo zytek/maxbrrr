@@ -1,0 +1,41 @@
+package main
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestTyped(t *testing.T) {
+	for _, pair := range [][2]string{{`{"x":true}`, `{"x":1}`}, {`{}`, `null`}, {`["  "]`, `[" "]`}, {`{"a":1,"a":2}`, `{"a":2}`}, {`[] []`, `[]`}, {`1.0`, `1`}, {`9007199254740993`, `9007199254740992`}} {
+		if same([]byte(pair[0]), []byte(pair[1])) {
+			t.Fatal(pair)
+		}
+	}
+	if !same([]byte(" \r\n"+`{"x":1,"y":"\u00e9"}`), []byte(`{"y":"é", "x":1}`)) {
+		t.Fatal("equivalence")
+	}
+	if clean("\x60\x60\x60go\r\ncode\r\n\x60\x60\x60") != "code\r\n" {
+		t.Fatal("fences")
+	}
+	for _, n := range panel {
+		a, b := load(n), load(n)
+		if a.ID != b.ID {
+			t.Fatal(n)
+		}
+	}
+}
+func TestStream(t *testing.T) {
+	const content = `data: {"model":"qwen/qwen4-35b-a3b","provider":"Featherless","choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}]}` + "\r\n\r\n"
+	const trailer = `data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"completion_tokens":9,"cost":0.001}}` + "\n\n"
+	const end = "data: [DONE]\n\n"
+	var a attempt
+	if s, r := stream(strings.NewReader(content+trailer+end), &a, time.Now()); s != "ok" || r != "" || a.Usage == nil || a.Usage.Out != 9 {
+		t.Fatal(s, r)
+	}
+	for _, bad := range []string{content, content + content + end, content + strings.Replace(trailer, "stop", "length", 1) + end, strings.Replace(content, "Featherless", "other", 1) + end} {
+		if _, r := stream(strings.NewReader(bad), &attempt{}, time.Now()); r == "" {
+			t.Fatal(bad)
+		}
+	}
+}

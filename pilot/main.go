@@ -4,6 +4,8 @@ import "os"
 
 func main() {
 	switch os.Args[1] {
+	case "core", "smoke", "screen":
+		hosted(os.Args[1])
 	case "load":
 		if !loadTest() {
 			os.Exit(1)
