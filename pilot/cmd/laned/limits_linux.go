@@ -150,3 +150,43 @@ func inspect() {
 	require(r.Code == 0 && !r.Timeout && !r.Truncated && strings.Contains(string(r.Stdout), "PASS"))
 	must(json.NewEncoder(os.Stdout).Encode(map[string]any{"before": before, "after": capacity(), "overlap_ms": (end - start) * 1000}))
 }
+
+// A lock follows the SSH process, whereas a scope can outlive it. Leave an
+// exclusive marker until this exact scope is empty. A broken connection
+// before verification stops subsequent admissions on the same lane.
+func lease(dir, n string) (string, func()) {
+	home, e := os.UserHomeDir()
+	must(e)
+	file := home + "/.pilot04-lane-" + n + ".active"
+	unit := "maxbrrr-" + n + "-" + filepath.Base(dir) + ".scope"
+	f, e := os.OpenFile(file, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	must(e)
+	_, e = f.WriteString(unit + "\n")
+	must(e)
+	must(f.Sync())
+	must(f.Close())
+	return unit, func() {
+		// No supervisor receipt means that scope membership is unknown.
+		p := read(dir + "/group")
+		require(strings.HasPrefix(p, cgroupRoot+"/") && filepath.Base(p) == unit)
+		for range 600 {
+			b, err := os.ReadFile(p + "/pids.current")
+			if os.IsNotExist(err) || err == nil && strings.TrimSpace(string(b)) == "0" {
+				must(os.Remove(file))
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		panic("lane still busy")
+	}
+}
+func alone() bool {
+	path := group() + "/cgroup.procs"
+	for range 100 {
+		if read(path) == strconv.Itoa(os.Getpid()) {
+			return true
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	return false
+}

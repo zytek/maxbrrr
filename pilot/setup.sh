@@ -4,7 +4,11 @@ set -euo pipefail
 umask 077
 export COPYFILE_DISABLE=1
 cd "$(dirname "$0")"
-files=(go.mod cmd/{buildgrade,laned,sqlgrade}/*.go)
+files=()
+while IFS= read -r file; do files+=("$file"); done < worker.files
+mkdir -p ../.local/v2/workers
+receipt=$(mktemp ../.local/v2/workers/receipt.XXXXXXXX)
+trap 'rm -f -- "$receipt"' EXIT
 for file in "${files[@]}"; do test -f "$file" && test ! -L "$file" || exit 1; done
 tar --no-xattrs -cf - "${files[@]}" |
 ssh -o ConnectTimeout=8 -o ServerAliveInterval=10 -o ServerAliveCountMax=3 -F "$HOME/.lima/maxbrrr/ssh.config" -o ControlPath=none -o ForwardAgent=no -o BatchMode=yes -l benchmark lima-maxbrrr '
@@ -16,7 +20,13 @@ cd "$stage"
 tar -xf -
 export GOTOOLCHAIN=local GOPROXY=off GOWORK=off
 test "$(go version)" = "go version go1.26.11 linux/arm64"
-if [ -x "$HOME/.cache/mb-cc/cc" ]; then export CC="$HOME/.cache/mb-cc/cc"; fi
+if command -v gcc >/dev/null; then
+    export CC=/usr/bin/gcc
+else
+    export CC="$HOME/.cache/mb-cc/cc"
+    (cd "$HOME/.cache/mb-cc"; sha256sum --quiet -c compiler.sha256)
+fi
+test "$("$CC" -dumpfullversion)" = 14.2.0
 CGO_ENABLED=0 go build -trimpath -o buildgrade ./cmd/buildgrade
 export CGO_ENABLED=1
 go build -trimpath -o laned ./cmd/laned
@@ -41,4 +51,13 @@ else
 fi
 sha256sum "$HOME/$dest/warm.sha256" | cut -d" " -f1
 echo "$dest"
-'
+' | tee "$receipt"
+name=$(tail -1 "$receipt")
+pin=$(tail -2 "$receipt" | head -1)
+[[ "$name" =~ ^pilot04-[0-9a-f]{64}$ && "$pin" =~ ^[0-9a-f]{64}$ ]]
+file="../.local/v2/workers/$name"
+if [[ -f "$file" ]]; then
+    test "$(cat "$file")" = "$pin"
+else
+    (set -o noclobber; printf "%s\n" "$pin" > "$file")
+fi

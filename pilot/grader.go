@@ -212,7 +212,7 @@ func reply(t task, wire, b []byte) grade {
 		Stdout, Stderr     []byte
 	}
 	g := grade{Status: "infra", Total: len(t.Cases)}
-	if !validReply(b, &r) || r.Request != digest(wire) || r.Start <= 0 || r.Seconds <= 0 || r.Code == nil || r.Timeout == nil || r.Truncated == nil || r.Stdout == nil || r.Stderr == nil {
+	if !validReply(b, &r) || r.Request != digest(wire) || r.Start <= 0 || r.Seconds <= 0 || r.Code == nil || r.Timeout == nil || r.Truncated == nil || r.Stdout == nil || r.Stderr == nil || len(r.Stdout) > 4<<20 || len(r.Stderr) > 4096 || t.SQL && *r.Code != 0 {
 		return g
 	}
 	switch {
@@ -292,7 +292,14 @@ func run(t task, src string, lane int, private string) grade {
 	nonce := hex.EncodeToString(id[:])
 	wire := jobBytes(t, src, lane, nonce)
 	cmd.Stdin = bytes.NewReader(wire)
-	b, e := cmd.Output()
+	buf := new(boundedReply)
+	cmd.Stdout = buf
+	e := cmd.Run()
+	b := buf.data
+	if buf.cut {
+		b = nil
+		e = io.ErrShortBuffer
+	}
 	if private != "" {
 		check(os.WriteFile(private+".guest", b, 0600))
 	}
@@ -330,4 +337,17 @@ func validate(out io.Writer) bool {
 		}
 	}
 	return all
+}
+
+// Keep draining oversized SSH replies without allocating unbounded memory.
+type boundedReply struct {
+	data []byte
+	cut  bool
+}
+
+func (b *boundedReply) Write(p []byte) (int, error) {
+	n := min(len(p), (6<<20)-len(b.data))
+	b.data = append(b.data, p[:n]...)
+	b.cut = b.cut || n < len(p)
+	return len(p), nil
 }

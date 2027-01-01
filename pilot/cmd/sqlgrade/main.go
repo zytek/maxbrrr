@@ -81,6 +81,9 @@ const (
 )
 
 func main() {
+	if C.sqlite3_libversion_number() != 3046001 {
+		os.Exit(125)
+	}
 	if err := run(); err != nil {
 		os.Exit(125)
 	}
@@ -152,7 +155,11 @@ func grade(script, sql string) ([]byte, error) {
 	if rc != C.SQLITE_OK || C.setup(db, setup, remaining) == 0 {
 		return nil, errors.New("database setup failed")
 	}
-	return query(db, sql), nil
+	result := query(db, sql)
+	if result == nil {
+		return nil, errors.New("sqlite worker failure")
+	}
+	return result, nil
 }
 
 // sqlite3_prepare_v2 returns a tail after the first statement. Python's
@@ -172,10 +179,14 @@ func trivia(s string) bool {
 }
 
 func sqliteError(rc C.int) []byte {
-	if rc == C.SQLITE_INTERRUPT {
+	switch rc {
+	case C.SQLITE_INTERRUPT:
 		return []byte(stepsError)
+	case C.SQLITE_ERROR, C.SQLITE_AUTH, C.SQLITE_RANGE, C.SQLITE_TOOBIG, C.SQLITE_MISMATCH:
+		return []byte(queryError)
+	default:
+		return nil
 	}
-	return []byte(queryError)
 }
 
 func query(db *C.sqlite3, sql string) []byte {
@@ -233,6 +244,9 @@ func query(db *C.sqlite3, sql string) []byte {
 				out = appendReal(out, x)
 			case C.SQLITE_TEXT:
 				p := C.sqlite3_column_text(stmt, col)
+				if p == nil {
+					return nil
+				}
 				s := C.GoStringN((*C.char)(unsafe.Pointer(p)), C.sqlite3_column_bytes(stmt, col))
 				if !utf8.ValidString(s) {
 					return []byte(queryError)

@@ -97,6 +97,21 @@ func main() {
 }
 func decode(wire []byte) job {
 	require(len(wire) <= 10_000_000 && utf8.Valid(wire))
+	keys := map[string]bool{"nonce": true, "inputs": true, "answer": true, "lane": true, "sql": true}
+	scan := json.NewDecoder(bytes.NewReader(wire))
+	tok, err := scan.Token()
+	must(err)
+	require(tok == json.Delim('{'))
+	for scan.More() {
+		key, err := scan.Token()
+		must(err)
+		require(keys[key.(string)])
+		delete(keys, key.(string))
+		var raw json.RawMessage
+		must(scan.Decode(&raw))
+		require(!bytes.Equal(raw, []byte("null")))
+	}
+	require(len(keys) == 0)
 	var j job
 	d := json.NewDecoder(bytes.NewReader(wire))
 	d.DisallowUnknownFields()
@@ -145,7 +160,8 @@ func execute(lane int, mode string, answer, inputs []byte, artifact string) resp
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(delay)*time.Second)
 	defer cancel()
 	n := strconv.Itoa(lane)
-	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--no-ask-password",
+	unit, release := lease(dir, n)
+	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", "--unit="+unit, "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--no-ask-password",
 		"-p", "CPUQuota=100%", "-p", "MemoryMax=1536M", "-p", "MemorySwapMax=0", "-p", "TasksMax=128", "-p", fmt.Sprintf("RuntimeMaxSec=%ds", delay+2), "-p", "TimeoutStopSec=1s", "--",
 		"/usr/bin/unshare", "--map-current-user", "--mount", "--keep-caps", "/usr/bin/taskset", "-c", n,
 		"/usr/bin/bash", "-ec", mountScratch, "mount-scratch", dir+"/scratch", me, "supervise", dir, n, mode, artifact)
@@ -158,6 +174,7 @@ func execute(lane int, mode string, answer, inputs []byte, artifact string) resp
 	t := time.Now()
 	start := monotonic()
 	err := cmd.Run()
+	release()
 	code := 125
 	if cmd.ProcessState != nil {
 		observed := cmd.ProcessState.ExitCode()
@@ -189,6 +206,7 @@ func supervise(args []string) int {
 	require(len(args) == 4)
 	dir, n, mode, artifact := args[0], args[1], args[2], args[3]
 	require(number(n) >= 0 && number(n) < 8)
+	write(dir+"/group", []byte(group()))
 	scratch := dir + "/scratch"
 	limits(scratch, int(number(n)))
 	path, e := os.Executable()
@@ -240,7 +258,7 @@ func supervise(args []string) int {
 		return 125
 	}
 	code := cmd.ProcessState.ExitCode()
-	if code < 0 || err != nil && code == 0 || !healthy() {
+	if code < 0 || err != nil && code == 0 || !alone() || !healthy() {
 		return 125
 	}
 	// This export exists only for trusted compiler output. Never export

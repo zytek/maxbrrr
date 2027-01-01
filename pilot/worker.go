@@ -2,11 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,16 +14,7 @@ import (
 
 var workerID = sync.OnceValue(func() string {
 	var sum strings.Builder
-	files := []string{"go.mod"}
-	for _, dir := range []string{"laned", "buildgrade", "sqlgrade"} {
-		paths, e := filepath.Glob("cmd/" + dir + "/*.go")
-		check(e)
-		if len(paths) == 0 {
-			panic("missing worker sources")
-		}
-		files = append(files, paths...)
-	}
-	slices.Sort(files)
+	files := strings.Fields(read("worker.files"))
 	for _, p := range files {
 		fmt.Fprintf(&sum, "%s  %s\n", digest([]byte(read(p))), p)
 	}
@@ -40,10 +31,20 @@ func guestCommand(ctx context.Context, command string) *exec.Cmd {
 	cmd.WaitDelay = 2 * time.Second
 	return cmd
 }
+func installedID() string {
+	id := strings.TrimSpace(read("../.local/v2/workers/" + workerID()))
+	b, err := hex.DecodeString(id)
+	if err != nil || len(b) != 32 {
+		panic("invalid worker pin")
+	}
+	return id
+}
 func preflight() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	cmd := guestCommand(ctx, `test "pilot04-$(sha256sum worker.sha256 | cut -d" " -f1)" = "${PWD##*/}" &&
+	cmd := guestCommand(ctx, `test "$(id -un)" = benchmark &&
+ test "$(sha256sum warm.sha256 | cut -d" " -f1)" = "`+installedID()+`" &&
+ test "pilot04-$(sha256sum worker.sha256 | cut -d" " -f1)" = "${PWD##*/}" &&
  test "$(go version)" = "go version go1.26.11 linux/arm64" &&
  test "$(dpkg-query -W -f='${Version}' libsqlite3-0 | cut -d- -f1)" = 3.46.1 &&
  sha256sum --quiet -c worker.sha256 && sha256sum --quiet -c warm.sha256 &&
