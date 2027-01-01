@@ -103,13 +103,17 @@ func main() {
 			usageError()
 		}
 		simple(context.Background(), started, os.Args[2])
-	case "retry-429":
+	case "retry-429", "retry-missing":
 		if len(os.Args) != 3 {
 			usageError()
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
 		defer cancel()
-		retryCampaign(ctx, os.Args[2], stageID()+"-retry429", true)
+		suffix := "-retry429"
+		if os.Args[1] == "retry-missing" {
+			suffix = "-retrymissing"
+		}
+		retryCampaign(ctx, os.Args[2], stageID()+suffix, true)
 	case "coreweave-low":
 		campaign(started, "standard-low")
 	case "nano-default", "nano-zdr":

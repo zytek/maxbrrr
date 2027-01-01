@@ -27,7 +27,7 @@ func selectProfile(args []string) {
 			usageError()
 		}
 		active = routecheck.Nano
-	case "retry-429", "review-run", "campaign-report", "replay", "policy", "report", "regrade":
+	case "retry-429", "retry-missing", "review-run", "campaign-report", "replay", "policy", "report", "regrade":
 		if len(args) > 1 && strings.Contains(args[1], "-nanozdr-") {
 			active = routecheck.NanoZDR
 		} else if len(args) > 1 && strings.Contains(args[1], "-nano-") {

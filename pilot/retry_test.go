@@ -28,7 +28,7 @@ func TestRetrySelection(t *testing.T) {
 		t.Fatal("received source")
 	}
 	p := campaignProjection{Direct: publicReport{Effort: "low", Limit: 24576, Blocks: []publicBlock{{Seed: 301, Width: 2, Planned: 2, Attempts: []publicRow{r, x}}}}}
-	groups := retryInputs(p, "")
+	groups := retryInputs(p, "", false)
 	if len(groups) != 1 || len(groups[0].tasks) != 1 || groups[0].seed != 301 || groups[0].width != 2 || groups[0].tasks[0].ID != tsk.ID {
 		t.Fatal("retry eligibility")
 	}
@@ -38,7 +38,7 @@ func TestRetrySelection(t *testing.T) {
 			t.Fatal("changed request accepted")
 		}
 	}()
-	retryInputs(p, "")
+	retryInputs(p, "", false)
 }
 
 func TestRetryAnswers(t *testing.T) {
@@ -55,19 +55,19 @@ func TestRetryAnswers(t *testing.T) {
 		{"direct", 2, publicBlock{Seed: 301, Width: 4, Attempts: []publicRow{pass}}},
 		{"static", 1, publicBlock{Seed: 1301, Width: 4, Attempts: []publicRow{after}}},
 	}
-	if d := retryScores(p, waves[:1]); d.FirstResolved != 1 || d.Unresolved != 2 || d.EventualAudited != 0 {
+	if d := retryScores(p, waves[:1], false); d.FirstResolved != 1 || d.Unresolved != 2 || d.EventualAudited != 0 {
 		t.Fatal(d)
 	}
-	if d := retryScores(p, waves); d != (retryCounts{2, 2, 1, 1, 1, 2, 0}) {
+	if d := retryScores(p, waves, false); d != (retryCounts{2, 2, 1, 1, 1, 2, 0}) {
 		t.Fatal(d)
 	}
 	waves[1].Block.Attempts[0].Audit = "wrong"
-	if d := retryScores(p, waves); d.EventualAudited != 1 || d.Unresolved != 0 {
+	if d := retryScores(p, waves, false); d.EventualAudited != 1 || d.Unresolved != 0 {
 		t.Fatal(d)
 	}
 	waves[1].Block.Attempts[0] = publicRow{Task: "parser", Outcome: "compile", SourceFormat: "bare", Audit: "compile"}
 	waves = append(waves, retryWave{"new-static", 1, publicBlock{Seed: 1301, Width: 4, Attempts: []publicRow{pass}}})
-	if d := retryScores(p, waves); d != (retryCounts{2, 2, 0, 2, 2, 2, 0}) {
+	if d := retryScores(p, waves, false); d != (retryCounts{2, 2, 0, 2, 2, 2, 0}) {
 		t.Fatal(d)
 	}
 	defer func() {
@@ -75,5 +75,38 @@ func TestRetryAnswers(t *testing.T) {
 			t.Fatal("duplicate retry counted")
 		}
 	}()
-	retryScores(p, append(waves, waves[1]))
+	retryScores(p, append(waves, waves[1]), false)
+}
+
+func TestRetryInterruptedStream(t *testing.T) {
+	r := publicRow{Task: "parser", HTTP: 200, Outcome: "incomplete", SourceFormat: "absent"}
+	if retryable(r, false) || !retryable(r, true) {
+		t.Fatal("missing explicit choice")
+	}
+	for _, reason := range []string{"length", "wrong", "request_timeout", "transport", "provider_error"} {
+		x := r
+		x.Outcome = reason
+		if retryable(x, true) {
+			t.Fatal(reason)
+		}
+	}
+	x := r
+	x.Visible = new(float64)
+	if retryable(x, true) {
+		t.Fatal("visible response")
+	}
+	x = r
+	x.Usage = &usage{}
+	if retryable(x, true) {
+		t.Fatal("known usage")
+	}
+	b := publicBlock{Seed: 301, Width: 4, Planned: 1, Attempts: []publicRow{r}}
+	p := campaignProjection{Direct: publicReport{Blocks: []publicBlock{b}}}
+	if d := retryScores(p, []retryWave{{"direct", 1, b}}, true); d.Unresolved != 1 || d.FirstResolved != 0 {
+		t.Fatal(d)
+	}
+	b.Attempts = []publicRow{{Task: "parser", Outcome: "pass", Audit: "pass", SourceFormat: "bare"}}
+	if d := retryScores(p, []retryWave{{"direct", 1, b}}, true); d.FirstAudited != 1 || d.Unresolved != 0 {
+		t.Fatal(d)
+	}
 }

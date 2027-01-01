@@ -33,7 +33,13 @@ func rejected(r publicRow) bool {
 	return r.HTTP == 429 && r.Outcome == "http" && r.SourceFormat == "absent" && r.Usage == nil
 }
 
-func retryInputs(p campaignProjection, direct string) []retryGroup {
+// Incomplete streams can be billable. Only an explicit second mode may
+// replace one with no visible delta or usage. Never retry a timeout.
+func retryable(r publicRow, interrupted bool) bool {
+	return rejected(r) || (interrupted && r.HTTP == 200 && r.Outcome == "incomplete" && r.SourceFormat == "absent" && r.Visible == nil && r.Usage == nil && r.StreamError == 0)
+}
+
+func retryInputs(p campaignProjection, direct string, interrupted bool) []retryGroup {
 	var groups []retryGroup
 	for _, stage := range []string{"screen", "direct", "static"} {
 		s := p.Direct
@@ -46,7 +52,7 @@ func retryInputs(p campaignProjection, direct string) []retryGroup {
 		for i, b := range s.Blocks {
 			g := retryGroup{stage: stage, seed: b.Seed, width: b.Width}
 			for _, r := range b.Attempts {
-				if !rejected(r) {
+				if !retryable(r, interrupted) {
 					continue
 				}
 				t := load(r.Task)
@@ -117,7 +123,8 @@ func retryBlock(id string, g retryGroup, plan design) publicBlock {
 }
 
 func retryCampaign(ctx context.Context, parent, id string, live bool) retryProjection {
-	if !strings.HasSuffix(parent, "-campaign") || !strings.HasSuffix(id, "-retry429") {
+	interrupted := strings.HasSuffix(id, "-retrymissing")
+	if !strings.HasSuffix(parent, "-campaign") || (!strings.HasSuffix(id, "-retry429") && !interrupted) {
 		panic("expected campaign and retry IDs")
 	}
 	root := stageRoot(id)
@@ -135,11 +142,14 @@ func retryCampaign(ctx context.Context, parent, id string, live bool) retryProje
 		panic("campaign owner mismatch")
 	}
 	p := campaignReport(direct)
-	groups := retryInputs(p, direct)
+	groups := retryInputs(p, direct, interrupted)
 	if len(groups) == 0 {
-		panic("no eligible HTTP 429 responses")
+		panic("no eligible interruptions")
 	}
 	out := retryProjection{Version: retryVersion, Original: parsedID(encode(p)), Model: p.Direct.Model, Route: p.Direct.Route, Effort: p.Direct.Effort}
+	if interrupted {
+		out.Version = "hosted-missing-v1"
+	}
 	if live {
 		ctx = admit(ctx)
 		check(os.Mkdir(root, 0700))
@@ -200,7 +210,7 @@ func retryCampaign(ctx context.Context, parent, id string, live bool) retryProje
 			groups = append(groups, retryGroup{"new-static", g.seed + 1000, g.width, revisions})
 		}
 	}
-	out.Answers = retryScores(p, out.Waves)
+	out.Answers = retryScores(p, out.Waves, interrupted)
 	if live {
 		atomicRecord(root+"projection", out)
 	} else if parsedID([]byte(read(root+"projection"))) != parsedID(encode(out)) {
@@ -215,18 +225,18 @@ type retryCounts struct {
 	Planned, FirstResolved, FirstAudited, RevisionsResolved, RecoveredAudited, EventualAudited, Unresolved int
 }
 
-func retryScores(p campaignProjection, waves []retryWave) retryCounts {
+func retryScores(p campaignProjection, waves []retryWave, interrupted bool) retryCounts {
 	type key struct {
 		seed, width int
 		task        string
 	}
 	first, rev := map[key]publicRow{}, map[key]publicRow{}
-	apply := func(stage string, b publicBlock) {
+	apply := func(stage string, b publicBlock, original bool) {
 		if stage == "screen" {
 			return
 		}
 		for _, r := range b.Attempts {
-			if rejected(r) {
+			if retryable(r, original && interrupted) {
 				continue
 			}
 			k := key{b.Seed, b.Width, r.Task}
@@ -244,13 +254,13 @@ func retryScores(p campaignProjection, waves []retryWave) retryCounts {
 	var d retryCounts
 	for _, b := range p.Direct.Blocks {
 		d.Planned += b.Planned
-		apply("direct", b)
+		apply("direct", b, true)
 	}
 	for _, b := range p.Static.Blocks {
-		apply("static", b)
+		apply("static", b, true)
 	}
 	for _, w := range waves {
-		apply(w.Stage, w.Block)
+		apply(w.Stage, w.Block, false)
 	}
 	d.Unresolved = d.Planned
 	for k, r := range first {

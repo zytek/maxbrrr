@@ -17,7 +17,7 @@ maxbrrr now measures how many coding tasks a deployment solves per elapsed hour 
 - Require the same answer to pass primary and separate holdout tests. Report strict bare-source delivery alongside accepted fenced submissions. Preserve compiler, execution, format, timeout and infrastructure outcomes.
 - Give eligible standard misses one fixed review prompt with their previous answer. Report the added time and recovered tasks separately.
 - Retain private requests, responses, grader receipts and interrupted runs. Verify reports offline, bind controls explicitly and replay affected submissions when grading changes.
-- Retry rejected HTTP 429 coding requests separately with identical inputs. Preserve rejections and actual occupancy, exclude rejected calls from model-quality counts and keep supplemental timings separate.
+- Retry HTTP 429 coding requests with identical inputs. A separate opt-in mode also covers interrupted streams with no visible answer or reported usage. Preserve rejections and actual occupancy, exclude rejected calls from model-quality counts and keep supplemental timings separate.
 
 ### Migration and known limits
 

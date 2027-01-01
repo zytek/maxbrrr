@@ -19,7 +19,7 @@ func reviewRun(id string) any {
 	if _, err := os.Stat(root); err != nil {
 		panic("unknown run")
 	}
-	if strings.HasSuffix(id, "-retry429") {
+	if strings.HasSuffix(id, "-retry429") || strings.HasSuffix(id, "-retrymissing") {
 		var parent string
 		readRecord(root+"parent", &parent)
 		return retryCampaign(context.Background(), parent, id, false)
