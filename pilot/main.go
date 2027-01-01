@@ -6,7 +6,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low}")
+	fmt.Fprintln(os.Stderr, "use replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low}")
 	os.Exit(2)
 }
 func main() {
@@ -16,6 +16,11 @@ func main() {
 	switch os.Args[1] {
 	case "core", "smoke", "screen", "low":
 		hosted(os.Args[1])
+	case "replay":
+		if len(os.Args) != 3 {
+			usageError()
+		}
+		replay(os.Args[2], 1)
 	case "profile":
 		arg := ""
 		if len(os.Args) > 2 {
