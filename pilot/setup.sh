@@ -15,8 +15,8 @@ trap "rm -rf -- \"$stage\"" EXIT
 cd "$stage"
 tar -xf -
 test "$(go version)" = "go version go1.26.11 linux/arm64"
-python3 -IS -c "import sqlite3,sys;sys.exit(sqlite3.sqlite_version != \"3.46.1\")"
-python3 -IS pilot/check_lanes.py
+python3 -IBS -c "import sqlite3,sys;sys.exit(sqlite3.sqlite_version != \"3.46.1\")"
+python3 -IBS pilot/check_lanes.py
 GOCACHE="$PWD/warm" CGO_ENABLED=0 GOPROXY=off GOTOOLCHAIN=local go build -p 4 bufio bytes crypto/aes crypto/cipher encoding/hex encoding/json fmt io math os sort strconv strings unicode/utf8 container/heap errors time regexp
 find src pilot -type f -name "*.py" -print0 | sort -z | xargs -0 sha256sum > worker.sha256
 find warm -type f -print0 | sort -z | xargs -0 sha256sum > warm.sha256

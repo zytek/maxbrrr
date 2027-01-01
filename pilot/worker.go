@@ -34,11 +34,11 @@ func preflight() {
 	defer cancel()
 	cmd := guestCommand(ctx, `test "pilot03-$(sha256sum worker.sha256 | cut -d" " -f1)" = "${PWD##*/}" &&
  test "$(go version)" = "go version go1.26.11 linux/arm64" &&
- python3 -IS -c 'import sqlite3,sys;sys.exit(sqlite3.sqlite_version != "3.46.1")' &&
+ python3 -IBS -c 'import sqlite3,sys;sys.exit(sqlite3.sqlite_version != "3.46.1")' &&
  sha256sum --quiet -c worker.sha256 && sha256sum --quiet -c warm.sha256 &&
  test -z "$(find src pilot warm -type l -print -quit)" &&
  test "$(find src pilot warm -type f | wc -l)" = "$(cat worker.sha256 warm.sha256 | wc -l)" &&
- sha256sum warm.sha256 && python3 -IS pilot/check_lanes.py`)
+ sha256sum warm.sha256 && python3 -IBS pilot/check_lanes.py`)
 	out, e := cmd.Output()
 	if e != nil {
 		panic("worker unavailable or failed qualification, check pilot/setup.sh")

@@ -253,7 +253,7 @@ func run(t task, src string, lane int, private string) grade {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	cmd := guestCommand(ctx, "python3 -IS pilot/guest.py")
+	cmd := guestCommand(ctx, "python3 -IBS pilot/guest.py")
 	wire := jobBytes(t, src, lane)
 	cmd.Stdin = bytes.NewReader(wire)
 	b, e := cmd.Output()

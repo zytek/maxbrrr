@@ -38,7 +38,7 @@ func profile(target string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	cmd := guestCommand(ctx, "python3 -IS pilot/profile.py")
+	cmd := guestCommand(ctx, "python3 -IBS pilot/profile.py")
 	cmd.Stdin = bytes.NewReader(encode(map[string]any{"sources": sources, "inputs": inputs}))
 	out, e := cmd.Output()
 	check(e)

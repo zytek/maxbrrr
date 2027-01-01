@@ -1,4 +1,4 @@
-"""Guest-only control. No endpoint, credentials, provider service or model."""
+"""Guest-only affinity control. No endpoint, credentials, provider service or model."""
 
 import asyncio
 import fcntl
