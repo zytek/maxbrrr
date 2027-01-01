@@ -71,8 +71,20 @@ func occupancy(rows []publicRow, width int) (int, float64) {
 	}
 	return peak, total
 }
-func audited(path string) map[string]grade {
-	result := map[string]grade{}
+
+type holdEvidence struct {
+	grade
+	base string
+}
+
+func (g holdEvidence) verify(h task, source string) {
+	if g.Status == "infra" || g.Status == "absent" {
+		panic("missing holdout evidence")
+	}
+	verifySourceGrade(h, attempt{Lane: 7, Grade: g.grade}, g.base, source)
+}
+func audited(path string) map[string]holdEvidence {
+	result := map[string]holdEvidence{}
 	if path == "" {
 		return result
 	}
@@ -80,32 +92,41 @@ func audited(path string) map[string]grade {
 	check(e)
 	defer f.Close()
 	s := bufio.NewScanner(f)
+	var ticket string
 	for s.Scan() {
 		var row []json.RawMessage
 		check(json.Unmarshal(s.Bytes(), &row))
-		if len(row) != 4 {
+		if len(row) != 5 {
 			panic("bad audit")
 		}
-		var n, source, id string
+		var n, source, id, dir string
 		var g grade
 		check(json.Unmarshal(row[0], &n))
 		check(json.Unmarshal(row[1], &source))
 		check(json.Unmarshal(row[2], &id))
 		check(json.Unmarshal(row[3], &g))
+		check(json.Unmarshal(row[4], &dir))
+		if !strings.HasPrefix(dir, "hold-") || filepath.Base(dir) != dir || ticket != "" && ticket != dir {
+			panic("invalid holdout receipt")
+		}
+		ticket = dir
+		proof := holdEvidence{g, filepath.Join("../.local/v2", dir, fmt.Sprint(len(result)))}
 		if !slices.Contains(allTasks, n) || holdout(load(n)).ID != id {
 			panic("audit drift")
 		}
 		if source == "reference" {
-			if g.Status != "pass" {
+			if g.Status != "pass" || result[n].Status != "" {
 				panic("invalid reference")
 			}
-			result[n] = g
+			t := load(n)
+			proof.verify(holdout(t), t.Ref)
+			result[n] = proof
 			continue
 		}
 		if _, ok := result[source]; ok || result[n].Status != "pass" || !strings.HasSuffix(source, "-"+n+".json") {
 			panic("invalid audit")
 		}
-		result[source] = g
+		result[source] = proof
 	}
 	check(s.Err())
 	return result
@@ -113,7 +134,7 @@ func audited(path string) map[string]grade {
 func knownStatus(s string) bool {
 	return slices.Contains(strings.Fields("wrong pass query sql_budget format timeout overflow compile runtime infra transport identity incomplete length protocol provider_error http absent"), s)
 }
-func row(t task, a attempt, root, base string, audits map[string]grade) publicRow {
+func row(t task, a attempt, root, base string, audits map[string]holdEvidence) publicRow {
 	g := a.Grade
 	if a.Version != protocol || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort, a.Limit)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
 		panic("invalid attempt")
@@ -145,8 +166,12 @@ func row(t task, a attempt, root, base string, audits map[string]grade) publicRo
 	}
 	if h, ok := audits[root+"/"+base]; ok {
 		ht := holdout(t)
-		if h.AnswerHash != g.AnswerHash || !knownStatus(h.Status) || h.Total != len(ht.Cases) || h.Passed < 0 || h.Passed > h.Total || h.Status == "pass" && h.Passed != h.Total {
-			panic("invalid audit grade")
+		if g.AnswerHash == "" {
+			if !reflect.DeepEqual(h.grade, grade{Status: "absent", Total: len(ht.Cases)}) {
+				panic("invalid absent grade")
+			}
+		} else {
+			h.verify(ht, read(prefix+".answer"))
 		}
 		r.AuditDigest, r.Audit, r.AuditPassed, r.AuditChecks = ht.ID, h.Status, h.Passed, h.Total
 	}

@@ -51,14 +51,23 @@ func holdout(t task) task {
 }
 func audit(ctx context.Context, w io.Writer, roots []string) bool {
 
+	dir, e := os.MkdirTemp("../.local/v2", "hold-")
+	check(e)
+	index := 0
+	next := func() string { return filepath.Join(dir, fmt.Sprint(index)) }
+	record := func(name, source, id string, g grade) {
+		_, e := fmt.Fprintln(w, string(encode([]any{name, source, id, g, filepath.Base(dir)})))
+		check(e)
+		index++
+	}
 	for _, name := range allTasks {
 		t := load(name)
 		h := holdout(t)
 		if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
 			return false
 		}
-		g := run(h, t.Ref, 7, "")
-		fmt.Fprintln(w, string(encode([]any{name, "reference", h.ID, g})))
+		g := run(h, t.Ref, 7, next())
+		record(name, "reference", h.ID, g)
 		if g.Status != "pass" {
 			return false
 		}
@@ -84,11 +93,11 @@ func audit(ctx context.Context, w io.Writer, roots []string) bool {
 					if _, ok := cutoff(ctx, time.Now(), time.Second); !ok {
 						return false
 					}
-					g = run(h, verifyGrade(t, a, base), 7, "")
+					g = run(h, verifyGrade(t, a, base), 7, next())
 				} else if !os.IsNotExist(e) || a.Grade.AnswerHash != "" {
 					panic(e)
 				}
-				fmt.Fprintln(w, string(encode([]any{name, root + "/" + entry.Name(), h.ID, g})))
+				record(name, root+"/"+entry.Name(), h.ID, g)
 				if g.Status == "infra" {
 					return false
 				}

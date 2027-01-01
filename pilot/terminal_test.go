@@ -83,3 +83,49 @@ func TestHistoricalDigest(t *testing.T) {
 		t.Fatal("projection drift")
 	}
 }
+
+func TestHoldoutReplyRequired(t *testing.T) {
+	q := holdout(load("delta"))
+	nonce := strings.Repeat("3", 32)
+	wire := jobBytes(q, q.Ref, 7, nonce)
+	var stdout []byte
+	for _, c := range q.Cases {
+		stdout = append(stdout, c.Want...)
+		stdout = append(stdout, '\n')
+	}
+	buf := encode(map[string]any{"request": digest(wire), "code": 0, "timeout": false, "truncated": false, "start": 1.2, "seconds": .05, "stdout": stdout, "stderr": ""})
+	g := reply(q, wire, buf)
+	if g.Status != "pass" {
+		t.Fatal(g)
+	}
+	g.Nonce, g.Exchange, g.AnswerHash, g.Lane = nonce, digest(buf), digest([]byte(q.Ref)), 7
+	base := t.TempDir() + "/receipt"
+	check(os.WriteFile(base+".guest", buf, 0600))
+	good := holdEvidence{g, base}
+	good.verify(q, q.Ref)
+	for _, key := range []string{"status", "source", "counts", "reply", "lane", "missing"} {
+		t.Run(key, func(t *testing.T) {
+			h, src := good, q.Ref
+			switch key {
+			case "status":
+				h.Status = "wrong"
+			case "source":
+				src += " "
+			case "counts":
+				h.Passed--
+			case "reply":
+				h.Exchange = "changed"
+			case "lane":
+				h.Lane = 0
+			case "missing":
+				h.base += ".absent"
+			}
+			defer func() {
+				if recover() == nil {
+					t.Fatal("changed holdout accepted")
+				}
+			}()
+			h.verify(q, src)
+		})
+	}
+}

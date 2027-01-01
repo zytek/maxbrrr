@@ -139,3 +139,5 @@ Use `(cd pilot && go run . reference-report ID1 ID2 ID3 ID4 ID5)` for a complete
 ## Shorter panel for calibration
 
 Use `bash pilot/hosted.sh campaign standard-low` for the six-task development panel. Choose `standard5-low` for five seeds or remove `-low` for high effort. It keeps repair, packing, parser, simulation, ledger and lineage. Effort, widths, seeds, token cap, grading, audit and one revision follow the challenge schedule. Only the eight-task challenge includes envelope and window. Never compare their aggregate scores directly. Forecasting a standard run returns only its six-task schedule.
+
+Audit receipts in the current reader have five fields. The final field locates the private holdout exchange directory. Every reference and graded answer must reproduce its recorded verdict from that exchange before publication. Keep the entire private directory with the audit. An older four-field receipt needs its original reader (8591f14 for the initial Go campaign). Alternatively create a new offline audit with a fresh file name and retain both projections separately.
