@@ -175,3 +175,22 @@ func TestLoadGate(t *testing.T) {
 		t.Fatal("no overlap")
 	}
 }
+
+func TestMatchedAccounting(t *testing.T) {
+	a, b := sample{}, sample{}
+	for j, pair := range [][2]string{{"pass", "pass"}, {"pass", "wrong"}, {"compile", "pass"}, {"wrong", "compile"}, {"transport", "pass"}} {
+		k := cell{j, "merge"}
+		a[k] = publicRow{Outcome: pair[0]}
+		b[k] = publicRow{Outcome: pair[1]}
+	}
+	if compareCells(a, b) != (comparison{1, 1, 1, 1, 1}) {
+		t.Fatal("pair counts")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected mismatch")
+		}
+	}()
+	b[cell{1, "merge"}] = publicRow{RequestDigest: "different"}
+	compareCells(a, b)
+}

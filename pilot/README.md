@@ -65,3 +65,9 @@ uv run --offline --frozen python pilot/replay.py .local/v2/RUN_ID
 ```
 
 These commands read completed private HTTP 200 records, with no network. Output contains the local attempt key, trial, seconds, match and diagnostic. Python exercises the established stream parser through a mock HTTP client. Go reads SSE directly from memory. Both consume complete streams at full speed. Compare practical decoder cost and output agreement. Python performs extra protocol and timing validation. This is not a language speed ratio, end-to-end speedup or decode throughput. Missing or disrupted streams require manual classification.
+
+## Matched comparisons and versions
+
+Use `(cd pilot && go run . compare REPORT [REPEAT...])` on your own reviewed projections. Each file must contain all three widths and the same workload. Comparisons reject missing occupancy, duplicate cells, unlike inputs and incompatible repeats. VsSerial lists C1 first, the compared width second. VsOriginal lists the original trial first. Unresolved pairs contribute to neither wins nor losses. Wall and passes/hour retain their time. Tokens and costs include reported counters only. A shorter queue does not prove a reliable deployment.
+
+The first Qwen4 campaign uses typed-v2 and hosted-direct-v2. Use framework commit f6e5fcf to audit or export those private runs. Later typed-v3 code has a different identity and worker. The v3 setup stages by digest and checks the guest and placement before measured work. Run the scripts from a frozen checkout and never edit a launcher or worker during an invocation. The legacy runner should be used separately for established deployment results. A newly measured local baseline must be chosen explicitly.
