@@ -16,6 +16,9 @@ func holdout(t task) task {
 	if t.Name == "repair" || t.Name == "packing" {
 		check(json.Unmarshal([]byte(read("../tasks/v2/"+t.Name+"/holdout.json")), &t.Cases))
 	}
+	if t.Name == "repair" {
+		t.Cases = append(t.Cases, uploadLimit())
+	}
 	if t.Name == "algorithm" {
 		c := scaled(20000)
 		c.Name = "audit-scale-20k"
@@ -85,4 +88,31 @@ func audit(roots []string) bool {
 		}
 	}
 	return good
+}
+
+// A conflict at the last byte must not write the preceding 255 missing bytes.
+func uploadLimit() example {
+	type chunk struct {
+		At   int   `json:"at"`
+		Data []int `json:"data"`
+	}
+	type receipt struct {
+		OK   bool `json:"ok"`
+		Next int  `json:"next"`
+	}
+	data := make([]int, 256)
+	for i := range data {
+		data[i] = i
+	}
+	bad := slices.Clone(data)
+	bad[255] = 0
+	chunks := []chunk{{255, []int{255}}, {0, bad}, {0, data}}
+	receipts := []receipt{{true, 0}, {false, 0}, {true, 256}}
+	for len(chunks) < 499 {
+		chunks = append(chunks, chunk{0, data})
+		receipts = append(receipts, receipt{true, 256})
+	}
+	chunks = append(chunks, chunk{256, []int{}})
+	receipts = append(receipts, receipt{true, 256})
+	return example{"max-upload", encode(map[string]any{"size": 256, "chunks": chunks}), encode(map[string]any{"receipts": receipts, "bytes": data})}
 }

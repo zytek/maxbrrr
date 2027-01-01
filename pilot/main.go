@@ -6,7 +6,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low}")
+	fmt.Fprintln(os.Stderr, "use recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -17,13 +17,13 @@ func main() {
 		preflight()
 	}
 	switch os.Args[1] {
-	case "core", "smoke", "screen", "low", "lowrest", "lowall", "challenge", "challenge-low":
+	case "core", "smoke", "screen", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
 		hosted(os.Args[1])
-	case "recover":
+	case "recover", "recovery-study":
 		if len(os.Args) != 3 {
 			usageError()
 		}
-		recoverPanel(os.Args[2])
+		recoverPanel(os.Args[2], os.Args[1] == "recovery-study")
 	case "compare":
 		if len(os.Args) < 3 {
 			usageError()

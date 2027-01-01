@@ -148,7 +148,7 @@ func report(root, audit string) publicReport {
 	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
 		panic("expected private run ID")
 	}
-	if strings.HasSuffix(root, "-guided") || strings.HasSuffix(root, "-fresh") {
+	if strings.HasSuffix(root, "-static") || strings.HasSuffix(root, "-fresh") {
 		return recoveryReport(root, audit)
 	}
 	plan := schedule(seriesMode(root))

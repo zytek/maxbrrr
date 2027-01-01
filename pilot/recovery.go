@@ -7,33 +7,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
 
-// Only constants and source line/column numbers may leave the compiler.
-// Diagnostics can contain arbitrary source text and private paths.
-var location = regexp.MustCompile(`(?m)^\./main\.go:([1-9][0-9]{0,5}):([1-9][0-9]{0,5}): ([^\r\n]*)`)
-
-func diagnostic(stderr []byte) string {
-	var text strings.Builder
-	for _, m := range location.FindAllSubmatch(stderr, 3) {
-		kind := "compile error"
-		for _, s := range []string{"syntax error", "undefined", "not used", "cannot use", "no new variables", "has no field or method", "mismatched types", "invalid operation", "not enough arguments", "too many arguments", "missing return"} {
-			if bytes.Contains(m[3], []byte(s)) {
-				kind = s
-				break
-			}
-		}
-		fmt.Fprintf(&text, " Line %s, column %s (%s).", m[1], m[2], kind)
-	}
-	return text.String()
-}
+const revisionPrompt = "Review your previous submission against the original requirements. Check correctness, edge cases, and output format. Return only the complete replacement in the originally requested format."
 
 func repairTask(t task, parent attempt, path string) task {
 	if parent.Grade.AnswerHash == "" {
-		return t
+		panic("cannot revise missing source")
 	}
 	source := verifyGrade(t, parent, path)
 	// Match the source to the same route's stream before returning it to that route.
@@ -43,24 +25,7 @@ func repairTask(t task, parent attempt, path string) task {
 	if got != source || reason != "" {
 		panic("unverified prior answer")
 	}
-	cause := "A functional check failed."
-	switch parent.Grade.Status {
-	case "compile":
-		var r struct{ Stderr []byte }
-		check(json.Unmarshal([]byte(read(path+".guest")), &r))
-		cause = "The program did not compile." + diagnostic(r.Stderr)
-	case "query":
-		cause = "The query was rejected or returned the wrong column shape."
-	case "format":
-		cause = "The output did not follow the required JSON record format."
-	case "sql_budget", "timeout":
-		cause = "Execution exceeded the resource budget."
-	case "overflow":
-		cause = "The output was too large."
-	case "runtime":
-		cause = "The program exited unsuccessfully."
-	}
-	t.Prompt += "\n\nRevise your earlier submission. " + cause + " Recheck the full contract and return only the complete replacement in the requested format. Earlier submission follows.\n" + source
+	t.Prior = source
 	return t
 }
 
@@ -81,7 +46,7 @@ func recoveryInput(root string, b publicBlock, r publicRow, guided bool) task {
 func selected(b publicBlock) []publicRow {
 	var rows []publicRow
 	for _, r := range b.Attempts {
-		if !unresolved(r) && r.Outcome != "pass" {
+		if !unresolved(r) && r.Outcome != "pass" && r.SourceFormat != "absent" {
 			rows = append(rows, r)
 		}
 	}
@@ -89,8 +54,8 @@ func selected(b publicBlock) []publicRow {
 }
 
 func recoveryRoot(parent string) publicReport {
-	if filepath.Base(parent) != parent || !strings.HasSuffix(parent, "-challenge-low") {
-		panic("requires a challenge-low run ID")
+	if filepath.Base(parent) != parent || !strings.HasPrefix(seriesMode(parent), "challenge") {
+		panic("requires a challenge run ID")
 	}
 	p := report(parent, "")
 	for _, b := range p.Blocks {
@@ -100,31 +65,35 @@ func recoveryRoot(parent string) publicReport {
 	}
 	return p
 }
-func recoverPanel(parent string) {
+func recoverPanel(parent string, control bool) {
 	p := recoveryRoot(parent)
 	admit()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
 	defer cancel()
 	id := time.Now().UTC().Format("20060102T150405.000000Z")
-	for _, arm := range []string{"fresh", "guided"} {
+	arms := []string{"static"}
+	if control {
+		arms = append(arms, "fresh")
+	}
+	for _, arm := range arms {
 		root := "../.local/v2/" + id + "-" + arm
 		check(os.Mkdir(root, 0700))
 		check(os.WriteFile(root+"/parent", []byte(parent), 0600))
 		fmt.Fprintln(os.Stderr, filepath.Base(root))
 	}
 	for i, b := range p.Blocks {
-		for j := range 2 {
-			guided := (i+j)%2 == 1
+		for j := range arms {
+			guided := arms[(i+j)%len(arms)] == "static"
 			arm := "fresh"
 			if guided {
-				arm = "guided"
+				arm = "static"
 			}
 			var tasks []task
 			for _, r := range selected(b) {
 				tasks = append(tasks, recoveryInput(parent, b, r, guided))
 			}
 			if len(tasks) > 0 {
-				runBlock(ctx, "../.local/v2/"+id+"-"+arm, tasks, b.Seed+1000, b.Width, "high")
+				runBlock(ctx, "../.local/v2/"+id+"-"+arm, tasks, b.Seed+1000, b.Width, p.Effort)
 			}
 		}
 	}
@@ -133,11 +102,11 @@ func recoverPanel(parent string) {
 func recoveryReport(root, audit string) publicReport {
 	parent := read("../.local/v2/" + root + "/parent")
 	p := recoveryRoot(parent)
-	guided := strings.HasSuffix(root, "-guided")
-	p.Effort = "high"
-	p.Protocol = "direct-recovery-v1-fresh"
+	guided := strings.HasSuffix(root, "-static")
+
+	p.Protocol = "direct-recovery-v2-fresh"
 	if guided {
-		p.Protocol = "direct-recovery-v1-guided"
+		p.Protocol = "direct-recovery-v2-static"
 	}
 	audits := audited(audit)
 	for i, b := range p.Blocks {
@@ -153,7 +122,7 @@ func recoveryReport(root, audit string) publicReport {
 			check(e)
 			var a attempt
 			check(json.Unmarshal(data, &a))
-			if a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != "high" {
+			if a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != p.Effort {
 				panic("bad repair cell")
 			}
 			x := row(t, a, root, name, audits)

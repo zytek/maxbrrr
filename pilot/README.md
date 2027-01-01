@@ -2,7 +2,7 @@
 
 Run from the framework root on the Mac. The [working agreement](../docs/v2-plan.md) defines the eight tasks and the [Go design review](../docs/v2-go.md) lists the production requirements. The prototype samples a single hosted route. The existing CLI remains the tool for hardware benchmarks. Neither path starts an inference server.
 
-Use a dedicated running maxbrrr Lima VM with the benchmark login, Linux isolation tools, delegated cpu/memory/pids controllers, eight vCPUs and at least 13 GiB available. The pilot expects Go 1.26.11 linux/arm64 in the guest, SQLite 3.46 and Go 1.26+ on the host. A fresh setup writes a trusted worker and a standard-library build cache in the benchmark user's pilot02 directory. Do not update it while jobs are active. Never compile a submitted program or execute a submitted query on the Mac.
+Use a dedicated running maxbrrr Lima VM with the benchmark login, Linux isolation tools, delegated cpu/memory/pids controllers, eight vCPUs and at least 13 GiB available. The pilot expects Go 1.26.11 linux/arm64 in the guest, SQLite 3.46 and Go 1.26+ on the host. Setup installs trusted sources and a standard-library build cache in a directory identified by the worker digest. Do not update it while jobs are active. Never compile a submitted program or execute a submitted query on the Mac.
 
 ## Calibration without inference
 
@@ -14,7 +14,7 @@ bash pilot/run.sh audit
 bash pilot/run.sh load
 ```
 
-Validate runs positive and negative controls. Audit runs independent holdouts against the references and optionally saved answers. Load is a diagnostic alternating four and eight simultaneous grades. Do not overlap load with any other VM jobs. Success requires correct grades. Analyze group skew, pressure, failures and absolute slowdown separately. Initial affinity plus a verified CPU quota does not certify exclusive CPUs. No dual-endpoint certification exists yet.
+Validate runs positive and negative controls. Audit runs independent holdouts against the references and optionally saved answers. Load is a diagnostic alternating four and eight simultaneous grades. Do not overlap load with any other VM jobs. Success also requires the declared group skew, overlap, p95 and slowdown checks. Inspect resource pressure separately. V3 checks initial affinity and denies changes from the sandbox with a native filter. No dual-endpoint certification exists yet.
 
 ## Explicitly billable
 
@@ -25,7 +25,7 @@ bash pilot/hosted.sh screen
 bash pilot/hosted.sh core
 ```
 
-Screen is the direct coding component only. Add the separate 0.1 protocol and raw speed checks for a deployment. Core submits 72 model requests in nine blocks. Only single-line SSE data records with a final stop/length and DONE are supported. A duplicate stop is accepted only with the same reason on an empty usage trailer. First and Visible measure parser observations in seconds, relative to request dispatch. No aligned decode rate is inferred. Blank usage is unknown. A transport error may still be billable.
+Screen covers three seeds on four tasks and is the direct coding component only. Add the separate 0.1 protocol and raw speed checks for a deployment. Core submits 72 model requests in nine blocks. Only single-line SSE data records with a final stop/length and DONE are supported. A duplicate stop is accepted only with the same reason on an empty usage trailer. First and Visible measure parser observations in seconds, relative to request dispatch. No aligned decode rate is inferred. Blank usage is unknown. A transport error may still be billable.
 
 The private run ID prints to stderr. Under the ignored .local/v2 tree retain manifest, request, provider stream, answer, grade exchange and terminal attempt where available. Incomplete files and skipped work are unresolved. Do not rerun a partial queue under its original ID. Audit saved answers in the original checkout with the same grader, using only the run ID as argument.
 
@@ -72,8 +72,10 @@ Use `(cd pilot && go run . compare REPORT [REPEAT...])` on your own reviewed pro
 
 The first Qwen4 campaign uses typed-v2 and hosted-direct-v2. Use framework commit f6e5fcf to audit or export those private runs. Later typed-v3 code has a different identity and worker. The v3 setup stages by digest and checks the guest and placement before measured work. Run the scripts from a frozen checkout and never edit a launcher or worker during an invocation. The legacy runner should be used separately for established deployment results. A newly measured local baseline must be chosen explicitly.
 
-## Confirmation panel and one repair
+## Confirmation and recovery
 
-Use the trusted environment and hosted catalog checks above. Each line is a separate paid command. For confirmation, use `challenge-low` and `challenge` after v3 calibration. Each has 72 trials. Seeds 301–303 replace the two simple canaries with upload repair and optimal packing. The optional command `bash pilot/hosted.sh recover LOW_RUN_ID` requires a complete challenge-low series. It resubmits **only prior model outputs** to the same hosted route for guided repairs, executing two paid high requests per eligible failure. Use it only with your own trusted, private run. It is not a general-purpose archive importer.
+For a paid three-seed challenge, pass `challenge-low` or `challenge` to the hosted script. For a five-seed run select `challenge5-low` or `challenge5` instead. The first three seeds and orders are identical. These modes replace delta and merge with upload repair and optimal packing. Record the three-seed checkpoint before interpreting the extension.
 
-The fresh request repeats the task. The guided request includes the prior answer, broad failure class and at most three allowlisted compiler location hints. Both use the original seed plus 1,000. No hidden examples, raw diagnostics or reference solutions enter feedback. For absent source both requests are fresh. Order alternates by block. Run audit and report for each emitted run separately. Account for each policy by adding its repair block times and costs to the entire common low run. Reuse of the same low pass means the policies are paired. Short failure queues can underfill their requested width. Do not compare their throughput in isolation.
+After a complete challenge run, `bash pilot/hosted.sh recover RUN_ID` offers one paid revision per verified failed answer at the same effort and limits. It sends the original user prompt, previous assistant answer and the same final user instruction across tasks. There are no compiler hints, case details, oracle values or reasoning traces. No revision for missing answers, successful tasks or infrastructure incidents. No recursion. Use only a trusted run ID from the same route. Choose the optional `recovery-study` instead of `recover` only for a paired control experiment. That experiment also pays for one independent fresh answer to the original task. The two arms never see each other.
+
+Audit and report each child ID separately. The repair seed is the original plus 1,000. Credit the first valid answer once. Add all second-round time and cost to the common first pass. Measure recovered / eligible and eventual / planned, including unresolved counts. This models one opportunity to revise when a reliable verifier exists. It does not measure autonomous debugging. Short failure queues can underfill their requested width. Do not compare their throughput in isolation.

@@ -20,17 +20,24 @@ func schedule(mode string) design {
 	d := design{Effort: "high", Orders: [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}, Names: panel, First: 201, Limit: 24576, Budget: 3 * time.Hour}
 	switch mode {
 	case "core":
-	case "challenge", "challenge-low":
+	case "challenge", "challenge-low", "challenge5", "challenge5-low":
 		d.Names = []string{"repair", "packing", "envelope", "algorithm", "parser", "simulation", "ledger", "lineage"}
 		d.First = 301
-		if mode == "challenge-low" {
+		if strings.HasSuffix(mode, "-low") {
 			d.Effort = "low"
 			d.Orders = [][]int{{4, 2, 1}, {1, 4, 2}, {2, 1, 4}}
 		}
+		if strings.HasPrefix(mode, "challenge5") {
+			if d.Effort == "low" {
+				d.Orders = append(d.Orders, []int{1, 2, 4}, []int{2, 4, 1})
+			} else {
+				d.Orders = append(d.Orders, []int{4, 2, 1}, []int{1, 4, 2})
+			}
+		}
 	case "smoke", "screen":
-		d.First = 200
+		d.First = 198
 		d.Limit = 12288
-		d.Orders = [][]int{{1}}
+		d.Orders = [][]int{{1}, {1}, {1}}
 		d.Budget = 20 * time.Minute
 		d.Names = panel[:4]
 		if mode == "smoke" {
@@ -52,10 +59,23 @@ func schedule(mode string) design {
 	return d
 }
 func seriesMode(root string) string {
-	for _, mode := range []string{"challenge-low", "challenge", "screen", "core", "low", "lowrest", "lowall"} {
+	for _, mode := range []string{"challenge5-low", "challenge5", "challenge-low", "challenge", "screen", "core", "low", "lowrest", "lowall"} {
 		if strings.HasSuffix(root, "-"+mode) {
 			return mode
 		}
 	}
 	panic("unsupported run ID")
+}
+
+func requestLimit(seed int) time.Duration {
+	if seed <= 200 {
+		return 90 * time.Second
+	}
+	return 270 * time.Second
+}
+func tokenLimit(seed int) int {
+	if seed <= 200 {
+		return 12288
+	}
+	return 24576
 }

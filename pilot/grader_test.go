@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -195,9 +196,36 @@ func TestMatchedAccounting(t *testing.T) {
 	compareCells(a, b)
 }
 
-func TestFeedbackRedaction(t *testing.T) {
-	msg := diagnostic([]byte("private\n./main.go:22:5: cannot use PRIVATE_ANSWER as int\n./main.go:24:6: SECRET\n"))
-	if msg != " Line 22, column 5 (cannot use). Line 24, column 6 (compile error)." {
-		t.Fatal(msg)
+func TestStaticRepair(t *testing.T) {
+	for _, name := range allTasks {
+		q := load(name)
+		q.Prior = "PRIOR"
+		var body struct{ Messages []map[string]string }
+		check(json.Unmarshal(payload(q, 1301, "high"), &body))
+		m := body.Messages
+		if len(m) != 3 || m[0]["content"] != q.Prompt || m[1]["role"] != "assistant" || m[1]["content"] != "PRIOR" || m[2]["role"] != "user" || m[2]["content"] != revisionPrompt {
+			t.Fatal(name)
+		}
+	}
+	b := publicBlock{Attempts: []publicRow{{Outcome: "wrong", SourceFormat: "bare"}, {Outcome: "length", SourceFormat: "absent"}, {Outcome: "pass", SourceFormat: "bare"}, {Outcome: "infra", SourceFormat: "bare"}}}
+	if len(selected(b)) != 1 {
+		t.Fatal("eligibility")
+	}
+}
+func TestSeeds(t *testing.T) {
+	for _, name := range []string{"challenge", "challenge-low", "challenge5", "challenge5-low", "screen"} {
+		p := schedule(name)
+		n := 3
+		if strings.Contains(name, "5") {
+			n = 5
+		}
+		if len(p.Orders) != n {
+			t.Fatal(name)
+		}
+		for i := range p.Orders {
+			if tokenLimit(p.First+i) != p.Limit {
+				t.Fatal(name)
+			}
+		}
 	}
 }

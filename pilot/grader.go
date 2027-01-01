@@ -35,11 +35,11 @@ type example struct {
 }
 type mutation struct{ Name, From, To, Witness string }
 type task struct {
-	Name, Prompt, Ref, ID string
-	SQL                   bool
-	Cases                 []example
-	Mutants               []mutation
-	Inputs                []byte
+	Name, Prompt, Ref, ID, Prior string
+	SQL                          bool
+	Cases                        []example
+	Mutants                      []mutation
+	Inputs                       []byte
 }
 
 func load(name string) task {

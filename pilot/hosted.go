@@ -120,11 +120,17 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 	return "", "incomplete"
 }
 func payload(t task, seed int, effort string) []byte {
-	limit := 12288
-	if seed >= 201 {
-		limit = 24576
+	limit := tokenLimit(seed)
+	messages := []map[string]string{{"role": "user", "content": t.Prompt}}
+	if t.Prior != "" {
+		messages = append(messages, map[string]string{"role": "assistant", "content": t.Prior}, map[string]string{"role": "user", "content": revisionPrompt})
 	}
-	return encode(map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": t.Prompt}}, "stream": true, "max_tokens": limit, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed, "reasoning": map[string]string{"effort": effort}, "provider": map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"}})
+	return encode(map[string]any{
+		"model": model, "messages": messages, "stream": true, "max_tokens": limit,
+		"temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed,
+		"reasoning": map[string]string{"effort": effort},
+		"provider":  map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"},
+	})
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
 	data := payload(t, a.Seed, a.Effort)
@@ -205,7 +211,9 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effor
 				}
 				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v3"}
 				base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
-				src, reason := generate(block, t, &a, base, zero)
+				requestCtx, finish := context.WithTimeout(block, requestLimit(seed))
+				src, reason := generate(requestCtx, t, &a, base, zero)
+				finish()
 				if reason != "" {
 					a.Grade = grade{Status: reason, Total: len(t.Cases)}
 				} else {
