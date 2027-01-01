@@ -152,7 +152,7 @@ func generate(ctx context.Context, t task, a *attempt, base string, zero time.Ti
 	}
 	return stream(io.TeeReader(io.LimitReader(res.Body, 32<<20), file), a, start)
 }
-func hosted(mode string) {
+func admit() {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
 		panic("use hosted.sh")
 	}
@@ -162,6 +162,9 @@ func hosted(mode string) {
 			panic("reference admission failed")
 		}
 	}
+}
+func hosted(mode string) {
+	admit()
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
@@ -177,47 +180,52 @@ func hosted(mode string) {
 	for j, widths := range orders {
 		for _, w := range widths {
 			seed := plan.First + j
-			jobs := make(chan task, len(tasks))
-			for _, t := range tasks {
-				jobs <- t
-			}
-			close(jobs)
-			var wg sync.WaitGroup
-			block, stop := context.WithCancel(ctx)
-			zero := time.Now()
-			for lane := range w {
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
-					for t := range jobs {
-						if block.Err() != nil {
-							return
-						}
-						a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v3"}
-						base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
-						src, reason := generate(block, t, &a, base, zero)
-						if reason != "" {
-							a.Grade = grade{Status: reason, Total: len(t.Cases)}
-						} else {
-							check(os.WriteFile(base+".answer", []byte(src), 0600))
-							a.Grade = run(t, src, lane, base)
-						}
-						a.End = time.Since(zero).Seconds()
-						check(os.WriteFile(base+".json", encode(a), 0600))
-						fmt.Println(string(encode(a)))
-						if reason == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 || a.Grade.Status == "infra" {
-							stop()
-							return
-						}
-					}
-				}()
-			}
-			wg.Wait()
-			ended := block.Err() != nil
-			stop()
-			if ended {
-				panic("stopped block, inspect private history")
-			}
+			runBlock(ctx, root, tasks, seed, w, effort)
+
 		}
+	}
+}
+
+func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effort string) {
+	jobs := make(chan task, len(tasks))
+	for _, t := range tasks {
+		jobs <- t
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	block, stop := context.WithCancel(ctx)
+	zero := time.Now()
+	for lane := range w {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for t := range jobs {
+				if block.Err() != nil {
+					return
+				}
+				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v3"}
+				base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
+				src, reason := generate(block, t, &a, base, zero)
+				if reason != "" {
+					a.Grade = grade{Status: reason, Total: len(t.Cases)}
+				} else {
+					check(os.WriteFile(base+".answer", []byte(src), 0600))
+					a.Grade = run(t, src, lane, base)
+				}
+				a.End = time.Since(zero).Seconds()
+				check(os.WriteFile(base+".json", encode(a), 0600))
+				fmt.Println(string(encode(a)))
+				if reason == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 || a.Grade.Status == "infra" {
+					stop()
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	ended := block.Err() != nil
+	stop()
+	if ended {
+		panic("stopped block, inspect private history")
 	}
 }

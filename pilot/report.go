@@ -148,6 +148,9 @@ func report(root, audit string) publicReport {
 	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
 		panic("expected private run ID")
 	}
+	if strings.HasSuffix(root, "-guided") || strings.HasSuffix(root, "-fresh") {
+		return recoveryReport(root, audit)
+	}
 	plan := schedule(seriesMode(root))
 	p := publicReport{Protocol: "hosted-direct-v3", Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
 	orders, names, first := plan.Orders, plan.Names, plan.First

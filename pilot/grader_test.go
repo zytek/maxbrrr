@@ -194,3 +194,10 @@ func TestMatchedAccounting(t *testing.T) {
 	b[cell{1, "merge"}] = publicRow{RequestDigest: "different"}
 	compareCells(a, b)
 }
+
+func TestFeedbackRedaction(t *testing.T) {
+	msg := diagnostic([]byte("private\n./main.go:22:5: cannot use PRIVATE_ANSWER as int\n./main.go:24:6: SECRET\n"))
+	if msg != " Line 22, column 5 (cannot use). Line 24, column 6 (compile error)." {
+		t.Fatal(msg)
+	}
+}
