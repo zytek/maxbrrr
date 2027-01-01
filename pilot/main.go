@@ -11,7 +11,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -123,12 +123,18 @@ func main() {
 		if !controls() {
 			os.Exit(1)
 		}
+	case "mixed":
+		burst := loadTest("mixed")
+		staggered := paired(true)
+		if !burst || !staggered {
+			os.Exit(1)
+		}
 	case "paired":
-		if !paired() {
+		if !paired(false) {
 			os.Exit(1)
 		}
 	case "load":
-		if !loadTest() {
+		if !loadTest("simulation", "ledger", "algorithm") {
 			os.Exit(1)
 		}
 	case "validate":

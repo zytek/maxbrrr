@@ -60,8 +60,32 @@ func qualify(waves []wave) gate {
 	q.Eligible = q.Passed == 240 && q.Attempts == 240 && q.Waves == 40 && q.MinOverlap > 0 && q.Slowdown <= .15 && q.Skew <= .10 && q.P95 <= 2
 	return q
 }
-func measureWave(t task, cycle, width int) wave {
-	w := wave{Task: t.Name, Cycle: cycle, Width: width, Grades: make([]grade, width)}
+
+// Both groups see the same slot assignments. Each four-lane group has
+// two Go submissions and two SQL queries, with rotating finish order.
+func laneFixtures(mixed bool, fallback string) []task {
+	names := []string{fallback}
+	if mixed {
+		names = schedule("standard").Names
+	}
+	out := make([]task, len(names))
+	for i, n := range names {
+		out[i] = load(n)
+	}
+	return out
+}
+func fixtureIndex(cycle, slot, size int) int {
+	if size == 1 {
+		return 0
+	}
+	pick := [4]int{0, 1, 4, 5}
+	if (cycle/2)%2 == 1 {
+		pick[0], pick[1] = 2, 3
+	}
+	return pick[(slot+cycle)%4]
+}
+func measureWave(name string, fixtures []task, cycle, width int) wave {
+	w := wave{Task: name, Cycle: cycle, Width: width, Grades: make([]grade, width)}
 	var wg, ready sync.WaitGroup
 	ready.Add(width)
 	barrier := make(chan struct{})
@@ -71,6 +95,7 @@ func measureWave(t task, cycle, width int) wave {
 			defer wg.Done()
 			ready.Done()
 			<-barrier
+			t := fixtures[fixtureIndex(cycle, i, len(fixtures))]
 			w.Grades[i] = run(t, t.Ref, (4*cycle+i)%8, "")
 		}()
 	}
@@ -88,14 +113,14 @@ func measureWave(t task, cycle, width int) wave {
 	w.Overlap = max(0, earliest-latest)
 	return w
 }
-func loadTest() bool {
+func loadTest(names ...string) bool {
 	good := true
-	for _, name := range []string{"simulation", "ledger", "algorithm"} {
-		t := load(name)
+	for _, name := range names {
+		fixtures := laneFixtures(name == "mixed", name)
 		var waves []wave
 		for cycle := range 10 {
 			for _, width := range []int{4, 8, 8, 4} {
-				w := measureWave(t, cycle, width)
+				w := measureWave(name, fixtures, cycle, width)
 				waves = append(waves, w)
 				fmt.Println(string(encode(w)))
 			}

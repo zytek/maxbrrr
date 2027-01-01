@@ -298,3 +298,27 @@ func TestStreamedError(t *testing.T) {
 		}
 	}
 }
+
+func TestMixedWaves(t *testing.T) {
+	tasks := laneFixtures(true, "")
+	seen := map[string]bool{}
+	for i := range 10 {
+		sql := 0
+		for slot := range 4 {
+			idx := fixtureIndex(i, slot, len(tasks))
+			if idx != fixtureIndex(i, slot+4, len(tasks)) || fixtureIndex(i, slot, 1) != 0 {
+				t.Fatal("unpaired fixture")
+			}
+			if tasks[idx].SQL {
+				sql++
+			}
+			seen[tasks[idx].Name] = true
+		}
+		if sql != 2 {
+			t.Fatal(sql)
+		}
+	}
+	if len(seen) != 6 {
+		t.Fatal(seen)
+	}
+}

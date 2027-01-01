@@ -10,15 +10,15 @@ import (
 )
 
 // Two loopback fixtures, no inference. Stagger completion by 125 ms within
-// each group. Each returns the same trusted algorithm reference as SSE.
-func fakeEndpoint(source string) *httptest.Server {
-	text := []rune(source)
+// each group. Only the chosen public reference is streamed as SSE.
+func fakeEndpoint(fixtures []task) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slot := int(r.URL.Path[len(r.URL.Path)-1] - '0')
-		if slot < 0 || slot >= 4 {
+		var slot, index int
+		if _, e := fmt.Sscanf(r.URL.Path, "/%d/%d", &slot, &index); e != nil || slot < 0 || slot >= 4 || index < 0 || index >= len(fixtures) {
 			http.Error(w, "bad slot", 400)
 			return
 		}
+		text := []rune(fixtures[index].Ref)
 		w.Header().Set("Content-Type", "text/event-stream")
 		for i := range 4 {
 			time.Sleep(time.Duration(300+125*slot) * time.Millisecond / 4)
@@ -45,7 +45,7 @@ type dualTrial struct {
 	Slots               []replaySlot
 }
 
-func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, t task) dualTrial {
+func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, fixtures []task) dualTrial {
 	w := dualTrial{Cycle: cycle, Groups: groups, Slots: make([]replaySlot, 4*groups)}
 	var wg, ready sync.WaitGroup
 	ready.Add(len(w.Slots))
@@ -59,7 +59,9 @@ func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, t t
 			lane := (4*cycle + i) % 8
 			s := replaySlot{Lane: lane, Endpoint: side}
 			server := servers[side]
-			url := fmt.Sprintf("%s/%d", server.URL, i%4)
+			index := fixtureIndex(cycle, i, len(fixtures))
+			t := fixtures[index]
+			url := fmt.Sprintf("%s/%d/%d", server.URL, i%4, index)
 			ready.Done()
 			<-barrier
 			begin := time.Now()
@@ -94,9 +96,9 @@ func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, t t
 	w.Spread = last - first
 	return w
 }
-func paired() bool {
-	t := load("algorithm")
-	servers := [2]*httptest.Server{fakeEndpoint(t.Ref), fakeEndpoint(t.Ref)}
+func paired(mixed bool) bool {
+	fixtures := laneFixtures(mixed, "algorithm")
+	servers := [2]*httptest.Server{fakeEndpoint(fixtures), fakeEndpoint(fixtures)}
 	for _, s := range servers {
 		defer s.Close()
 		s.Client().Timeout = 5 * time.Second
@@ -108,7 +110,7 @@ func paired() bool {
 	var groups, groupGrades, drains, soloByServer, pairByServer [2][]float64
 	for i := range 10 {
 		for j, n := range []int{1, 2, 2, 1} {
-			w := dualWave(i, n, j%2, servers, t)
+			w := dualWave(i, n, j%2, servers, fixtures)
 			fmt.Println(string(encode(w)))
 			if w.Joint <= 0 || w.Spread > .1 || slices.ContainsFunc(w.Slots, func(s replaySlot) bool { return !s.OK }) {
 				good = false
@@ -153,6 +155,6 @@ func paired() bool {
 	}
 	good = good && bias(grade) <= .1 && bias(drain) <= .1
 	good = good && successes == 240 && skew <= .1 && b/a <= 1.15 && *p95 <= 2
-	fmt.Println(string(encode(map[string]any{"gradeGroups": grade, "gradeSkew": bias(grade), "drainGroups": drain, "drainSkew": bias(drain), "soloServers": alone, "pairedServers": shared, "parallelEfficiency": a / b, "passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
+	fmt.Println(string(encode(map[string]any{"mixed": mixed, "gradeGroups": grade, "gradeSkew": bias(grade), "drainGroups": drain, "drainSkew": bias(drain), "soloServers": alone, "pairedServers": shared, "parallelEfficiency": a / b, "passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
 	return good
 }

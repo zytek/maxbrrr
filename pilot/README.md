@@ -155,3 +155,5 @@ The two inputs must come from the same experiment. The command checks schedules,
 ## Current deadline policy
 
 Hosted-direct-v5 with direct-recovery-v4 supersedes v4 request shortening. Every coding admission requires its full 90 or 270 seconds plus the final 55-second reserve. New request_timeout, stage_deadline and cancelled statuses distinguish missing evidence from submission runtime timeout. Stopped blocks cannot enter a timing comparison. Use the original commit to read earlier histories. The offline sensitivity command supports both v4 and v5 projections separately.
+
+Run `bash pilot/run.sh mixed` with an idle guest to measure both synchronized grades and staggered simulated endpoints with a mixture of two Go tasks and two SQLite queries per side. The two sides get the same task sequence. The Go pairs alternate every two cycles and finish order rotates. This is a separate workload. It cannot replace a failed homogeneous gate. The command emits both summaries and exits nonzero if either fails.
