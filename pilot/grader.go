@@ -4,7 +4,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -77,7 +79,7 @@ func load(name string) task {
 		}
 		t.Inputs = append(t.Inputs, append(encode(input), '\n')...)
 	}
-	t.ID = digest(encode([]any{"typed-v3", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
+	t.ID = digest(encode([]any{"typed-v4", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
 	return t
 }
 
@@ -129,13 +131,13 @@ func same(a, b []byte) bool {
 }
 
 type grade struct {
-	AnswerHash, Exchange string
-	GuestStart           float64
-	Status               string
-	Passed, Total        int
-	Failed               []string
-	Wall, Guest          float64
-	Lane                 int
+	AnswerHash, Exchange, Nonce string
+	GuestStart                  float64
+	Status                      string
+	Passed, Total               int
+	Failed                      []string
+	Wall, Guest                 float64
+	Lane                        int
 }
 
 func caseGrade(t task, c example, line []byte) string {
@@ -194,8 +196,12 @@ func clean(s string) string {
 	}
 	return s
 }
-func jobBytes(t task, src string, lane int) []byte {
-	return encode(map[string]any{"lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs})
+func jobBytes(t task, src string, lane int, nonce string) []byte {
+	b, err := hex.DecodeString(nonce)
+	if err != nil || len(b) != 16 {
+		panic("invalid job nonce")
+	}
+	return encode(map[string]any{"nonce": nonce, "lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs})
 }
 func reply(t task, wire, b []byte) grade {
 	var r struct {
@@ -211,6 +217,7 @@ func reply(t task, wire, b []byte) grade {
 	}
 	switch {
 	case *r.Timeout: // No trustworthy phase if the outer sandbox deadline fires.
+	case !slices.Contains([]int{0, 120, 121, 122}, *r.Code): // Ambiguous or trusted failure, even with partial output.
 	case *r.Truncated:
 		g.Status = "overflow"
 	case *r.Code == 120:
@@ -227,6 +234,30 @@ func reply(t task, wire, b []byte) grade {
 	return g
 }
 func validReply(b []byte, target any) bool {
+	if len(b) > 6<<20 || !utf8.Valid(b) {
+		return false
+	}
+	// Validate exactly one copy of each field. encoding/json alone
+	// accepts duplicate and differently cased keys.
+	keys := map[string]bool{"request": true, "code": true, "timeout": true, "truncated": true, "start": true, "seconds": true, "stdout": true, "stderr": true}
+	scan := json.NewDecoder(bytes.NewReader(b))
+	if tok, e := scan.Token(); e != nil || tok != json.Delim('{') {
+		return false
+	}
+	for scan.More() {
+		key, e := scan.Token()
+		if e != nil || !keys[key.(string)] {
+			return false
+		}
+		delete(keys, key.(string))
+		var raw json.RawMessage
+		if scan.Decode(&raw) != nil || bytes.Equal(raw, []byte("null")) {
+			return false
+		}
+	}
+	if len(keys) != 0 {
+		return false
+	}
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	return d.Decode(target) == nil && d.Decode(new(any)) == io.EOF
@@ -240,7 +271,8 @@ func verifyGrade(t task, a attempt, base string) string {
 		panic("grade evidence changed")
 	}
 	if g.Status != "infra" {
-		v := reply(t, jobBytes(t, src, a.Lane), b)
+		v := reply(t, jobBytes(t, src, a.Lane, g.Nonce), b)
+		v.Nonce = g.Nonce
 		v.Lane, v.Wall, v.AnswerHash, v.Exchange = g.Lane, g.Wall, g.AnswerHash, g.Exchange
 		if !reflect.DeepEqual(g, v) {
 			panic("grade replay mismatch")
@@ -253,8 +285,12 @@ func run(t task, src string, lane int, private string) grade {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	cmd := guestCommand(ctx, "python3 -IBS pilot/guest.py")
-	wire := jobBytes(t, src, lane)
+	cmd := guestCommand(ctx, "./laned grade")
+	var id [16]byte
+	_, err := rand.Read(id[:])
+	check(err)
+	nonce := hex.EncodeToString(id[:])
+	wire := jobBytes(t, src, lane, nonce)
 	cmd.Stdin = bytes.NewReader(wire)
 	b, e := cmd.Output()
 	if private != "" {
@@ -265,6 +301,7 @@ func run(t task, src string, lane int, private string) grade {
 		g = reply(t, wire, b)
 	}
 	g.Wall = time.Since(start).Seconds()
+	g.Nonce = nonce
 	g.AnswerHash = digest([]byte(src))
 	g.Exchange = digest(b)
 	g.Lane = lane

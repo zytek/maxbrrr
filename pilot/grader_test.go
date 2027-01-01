@@ -229,3 +229,24 @@ func TestSeeds(t *testing.T) {
 		}
 	}
 }
+
+func TestTrustedEnvelope(t *testing.T) {
+	q := load("delta")
+	w := jobBytes(q, "example", 0, strings.Repeat("a", 32))
+	v := jobBytes(q, "example", 0, strings.Repeat("b", 32))
+	b := string(encode(map[string]any{"request": digest(w), "code": 120, "timeout": false, "truncated": false, "start": 1.2, "seconds": .05, "stdout": "", "stderr": ""}))
+	if reply(q, w, []byte(b)).Status != "compile" || reply(q, v, []byte(b)).Status != "infra" {
+		t.Fatal("nonce mismatch")
+	}
+	for _, bad := range []string{
+		strings.Replace(b, `"code":120`, `"code":120,"code":120`, 1),
+		strings.Replace(b, `"code"`, `"Code"`, 1),
+		strings.Replace(b, `"code":120`, `"code":null`, 1),
+		strings.Replace(b, `"timeout":false`, `"timeout":true`, 1),
+		strings.NewReplacer(`"truncated":false`, `"truncated":true`, `"code":120`, `"code":143`).Replace(b),
+		b + b, b + string([]byte{0xff})} {
+		if reply(q, w, []byte(bad)).Status != "infra" {
+			t.Fatalf("invalid frame accepted %q", bad)
+		}
+	}
+}
