@@ -20,6 +20,13 @@ func schedule(mode string) design {
 	d := design{Effort: "high", Orders: [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}, Names: panel, First: 201, Limit: 24576, Budget: 3 * time.Hour}
 	switch mode {
 	case "core":
+	case "challenge", "challenge-low":
+		d.Names = []string{"repair", "packing", "envelope", "algorithm", "parser", "simulation", "ledger", "lineage"}
+		d.First = 301
+		if mode == "challenge-low" {
+			d.Effort = "low"
+			d.Orders = [][]int{{4, 2, 1}, {1, 4, 2}, {2, 1, 4}}
+		}
 	case "smoke", "screen":
 		d.First = 200
 		d.Limit = 12288
@@ -45,7 +52,7 @@ func schedule(mode string) design {
 	return d
 }
 func seriesMode(root string) string {
-	for _, mode := range []string{"screen", "core", "low", "lowrest", "lowall"} {
+	for _, mode := range []string{"challenge-low", "challenge", "screen", "core", "low", "lowrest", "lowall"} {
 		if strings.HasSuffix(root, "-"+mode) {
 			return mode
 		}

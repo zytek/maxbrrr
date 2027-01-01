@@ -89,7 +89,7 @@ func audited(path string) map[string]grade {
 		check(json.Unmarshal(row[1], &source))
 		check(json.Unmarshal(row[2], &id))
 		check(json.Unmarshal(row[3], &g))
-		if !slices.Contains(panel, n) || holdout(load(n)).ID != id {
+		if !slices.Contains(allTasks, n) || holdout(load(n)).ID != id {
 			panic("audit drift")
 		}
 		if source == "reference" {
@@ -112,19 +112,20 @@ func knownStatus(s string) bool {
 }
 func row(t task, a attempt, root, base string, audits map[string]grade) publicRow {
 	g := a.Grade
-	if a.Version != "hosted-direct-v2" || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
+	if a.Version != "hosted-direct-v3" || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
 		panic("invalid attempt")
 	}
 	r := publicRow{Task: t.Name, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
 	prefix := "../.local/v2/" + root + "/" + strings.TrimSuffix(base, ".json")
 	r.SourceFormat = "absent"
-	if data, err := os.ReadFile(prefix + ".answer"); err == nil {
+	if g.AnswerHash != "" {
+		data := verifyGrade(t, a, prefix)
 		r.SourceFormat = "bare"
-		if clean(string(data)) != strings.TrimSpace(string(data)) {
+		if clean(data) != strings.TrimSpace(data) {
 			r.SourceFormat = "fenced"
 		}
-	} else if !os.IsNotExist(err) {
-		panic(err)
+	} else if !slices.Contains(strings.Fields("transport identity incomplete length protocol http"), g.Status) {
+		panic("missing answer digest")
 	}
 	if slices.Contains([]string{"pass", "wrong", "query", "sql_budget"}, g.Status) {
 		var guest struct{ Stdout []byte }
@@ -136,7 +137,7 @@ func row(t task, a attempt, root, base string, audits map[string]grade) publicRo
 	}
 	if h, ok := audits[root+"/"+base]; ok {
 		ht := holdout(t)
-		if !knownStatus(h.Status) || h.Total != len(ht.Cases) || h.Passed < 0 || h.Passed > h.Total || h.Status == "pass" && h.Passed != h.Total {
+		if h.AnswerHash != g.AnswerHash || !knownStatus(h.Status) || h.Total != len(ht.Cases) || h.Passed < 0 || h.Passed > h.Total || h.Status == "pass" && h.Passed != h.Total {
 			panic("invalid audit grade")
 		}
 		r.AuditDigest, r.Audit, r.AuditPassed, r.AuditChecks = ht.ID, h.Status, h.Passed, h.Total
@@ -148,7 +149,7 @@ func report(root, audit string) publicReport {
 		panic("expected private run ID")
 	}
 	plan := schedule(seriesMode(root))
-	p := publicReport{Protocol: "hosted-direct-v2", Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
+	p := publicReport{Protocol: "hosted-direct-v3", Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
 	orders, names, first := plan.Orders, plan.Names, plan.First
 	audits := audited(audit)
 	ts := map[string]task{}
@@ -197,26 +198,13 @@ func report(root, audit string) publicReport {
 // Per-case diagnostics continue after the first SQL exception. The original
 // Passed counter and whole-task outcome remain as recorded.
 func caseDetails(t task, out []byte) []string {
-	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
+	lines := bytes.Split(bytes.TrimSuffix(out, []byte("\n")), []byte("\n"))
 	if len(lines) != len(t.Cases) {
 		panic("missing output")
 	}
 	var result []string
 	for i, c := range t.Cases {
-		status := "wrong"
-		var problem struct{ Error string }
-		switch {
-		case same(lines[i], c.Want):
-			status = "pass"
-		case !valid(lines[i]):
-			status = "format"
-		case t.SQL && json.Unmarshal(lines[i], &problem) == nil && problem.Error != "":
-			status = "query"
-			if problem.Error == "steps" {
-				status = "sql_budget"
-			}
-		}
-		result = append(result, status)
+		result = append(result, caseGrade(t, c, lines[i]))
 	}
 	return result
 }

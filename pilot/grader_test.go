@@ -18,7 +18,7 @@ func TestTyped(t *testing.T) {
 	if clean("\x60\x60\x60go\r\ncode\r\n\x60\x60\x60") != "code\r\n" {
 		t.Fatal("fences")
 	}
-	for _, n := range panel {
+	for _, n := range allTasks {
 		a, b := load(n), load(n)
 		if a.ID != b.ID {
 			t.Fatal(n)
@@ -51,7 +51,7 @@ func TestOccupancy(t *testing.T) {
 	}
 }
 func TestAuditStable(t *testing.T) {
-	for _, n := range panel {
+	for _, n := range allTasks {
 		base := load(n)
 		h := holdout(base)
 		if h.ID == base.ID || h.ID != holdout(base).ID || len(h.Cases) < 12 {
@@ -61,7 +61,7 @@ func TestAuditStable(t *testing.T) {
 }
 
 func TestDisjoint(t *testing.T) {
-	for _, n := range panel {
+	for _, n := range allTasks {
 		base := load(n)
 		h := holdout(base)
 		for _, a := range base.Cases {
@@ -112,5 +112,20 @@ func TestCounterbalance(t *testing.T) {
 				t.Fatal(mode)
 			}
 		}
+	}
+}
+
+func TestEvidenceChecks(t *testing.T) {
+	task := load("delta")
+	if reply(task, []byte("x"), []byte(`{"code":0}`)).Status != "infra" {
+		t.Fatal("incomplete reply")
+	}
+	var out []string
+	for _, c := range task.Cases {
+		out = append(out, string(c.Want))
+	}
+	body := strings.Join(out, "\r\n") + "\r\n"
+	if score(task, []byte(body)).Status != "pass" || score(task, []byte(body+"\n")).Status != "format" {
+		t.Fatal("NDJSON framing")
 	}
 }

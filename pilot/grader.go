@@ -9,8 +9,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -19,6 +17,8 @@ import (
 )
 
 var panel = []string{"delta", "merge", "ledger", "parser", "envelope", "simulation", "lineage", "algorithm"}
+
+var allTasks = append(slices.Clone(panel), "repair", "packing")
 
 func check(e error) {
 	if e != nil {
@@ -63,6 +63,9 @@ func load(name string) task {
 	extended(&t)
 	seen := map[string]bool{}
 	for _, c := range t.Cases {
+		if t.Name == "packing" && !packingOK(c.Input, c.Want) {
+			panic(c.Name)
+		}
 		if seen[c.Name] || c.Name == "" || !valid(c.Want) || !valid(c.Input) {
 			panic("bad case " + c.Name)
 		}
@@ -74,7 +77,7 @@ func load(name string) task {
 		}
 		t.Inputs = append(t.Inputs, append(encode(input), '\n')...)
 	}
-	t.ID = digest(encode([]any{"typed-v2", t.Prompt, t.Cases, t.Ref, t.Mutants, read("grader.go"), read("guest.py"), read("query.py"), read("../src/maxbrrr/sandbox.py"), read("setup.sh")}))
+	t.ID = digest(encode([]any{"typed-v3", t.Prompt, t.Cases, t.Ref, t.Mutants, workerID(), read("grader.go"), read("packing.go"), read("scaled.go"), read("setup.sh")}))
 	return t
 }
 
@@ -126,40 +129,57 @@ func same(a, b []byte) bool {
 }
 
 type grade struct {
-	Status        string
-	Passed, Total int
-	Failed        []string
-	Wall, Guest   float64
-	Lane          int
+	AnswerHash, Exchange string
+	GuestStart           float64
+	Status               string
+	Passed, Total        int
+	Failed               []string
+	Wall, Guest          float64
+	Lane                 int
+}
+
+func caseGrade(t task, c example, line []byte) string {
+	if !valid(line) {
+		return "format"
+	}
+	if t.Name == "packing" {
+		if packingOK(c.Input, line) {
+			return "pass"
+		}
+		return "wrong"
+	}
+	if t.SQL {
+		var problem struct{ Error string }
+		if json.Unmarshal(line, &problem) == nil && problem.Error != "" {
+			if problem.Error == "steps" {
+				return "sql_budget"
+			}
+			return "query"
+		}
+	}
+	if same(line, c.Want) {
+		return "pass"
+	}
+	return "wrong"
 }
 
 func score(t task, out []byte) grade {
 	g := grade{Total: len(t.Cases), Status: "format"}
-	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
+	lines := bytes.Split(bytes.TrimSuffix(out, []byte("\n")), []byte("\n"))
 	if len(lines) != g.Total {
 		return g
 	}
-	for i, c := range t.Cases {
-		if !valid(lines[i]) {
-			return g
-		}
-		var problem struct{ Error string }
-		if t.SQL && json.Unmarshal(lines[i], &problem) == nil && problem.Error != "" {
-			g.Status = "query"
-			if problem.Error == "steps" {
-				g.Status = "sql_budget"
-			}
-			return g
-		}
-		if same(lines[i], c.Want) {
-			g.Passed++
-		} else {
-			g.Failed = append(g.Failed, c.Name)
-		}
-	}
 	g.Status = "pass"
-	if g.Passed != g.Total {
-		g.Status = "wrong"
+	for i, c := range t.Cases {
+		status := caseGrade(t, c, lines[i])
+		if status == "pass" {
+			g.Passed++
+			continue
+		}
+		g.Failed = append(g.Failed, c.Name)
+		if g.Status == "pass" || g.Status == "wrong" {
+			g.Status = status
+		}
 	}
 	return g
 }
@@ -174,47 +194,85 @@ func clean(s string) string {
 	}
 	return s
 }
+func jobBytes(t task, src string, lane int) []byte {
+	return encode(map[string]any{"lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs})
+}
+func reply(t task, wire, b []byte) grade {
+	var r struct {
+		Request            string
+		Code               *int
+		Timeout, Truncated *bool
+		Start, Seconds     float64
+		Stdout, Stderr     []byte
+	}
+	g := grade{Status: "infra", Total: len(t.Cases)}
+	if !validReply(b, &r) || r.Request != digest(wire) || r.Start <= 0 || r.Seconds <= 0 || r.Code == nil || r.Timeout == nil || r.Truncated == nil || r.Stdout == nil || r.Stderr == nil {
+		return g
+	}
+	switch {
+	case *r.Timeout: // No trustworthy phase if the outer sandbox deadline fires.
+	case *r.Truncated:
+		g.Status = "overflow"
+	case *r.Code == 120:
+		g.Status = "compile"
+	case *r.Code == 121:
+		g.Status = "runtime"
+	case *r.Code == 122:
+		g.Status = "timeout"
+	case *r.Code == 0:
+		g = score(t, r.Stdout)
+	}
+	g.GuestStart = r.Start
+	g.Guest = r.Seconds
+	return g
+}
+func validReply(b []byte, target any) bool {
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	return d.Decode(target) == nil && d.Decode(new(any)) == io.EOF
+}
+func verifyGrade(t task, a attempt, base string) string {
+	src := read(base + ".answer")
+	g := a.Grade
+	b, e := os.ReadFile(base + ".guest")
+	check(e)
+	if digest([]byte(src)) != g.AnswerHash || digest(b) != g.Exchange || g.Lane != a.Lane {
+		panic("grade evidence changed")
+	}
+	if g.Status != "infra" {
+		v := reply(t, jobBytes(t, src, a.Lane), b)
+		v.Lane, v.Wall, v.AnswerHash, v.Exchange = g.Lane, g.Wall, g.AnswerHash, g.Exchange
+		if !reflect.DeepEqual(g, v) {
+			panic("grade replay mismatch")
+		}
+	}
+	return src
+}
+
 func run(t task, src string, lane int, private string) grade {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ssh", "-F", filepath.Join(os.Getenv("HOME"), ".lima/maxbrrr/ssh.config"), "-o", "ControlPath="+os.Getenv("PILOT_SOCKET"), "-o", "ControlMaster=no", "-o", "ConnectTimeout=5", "-o", "ForwardAgent=no", "-o", "BatchMode=yes", "-l", "benchmark", "lima-maxbrrr", "cd pilot02 && python3 -IS pilot/guest.py")
-	cmd.Stdin = bytes.NewReader(encode(map[string]any{"lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs}))
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd := guestCommand(ctx, "python3 -IS pilot/guest.py")
+	wire := jobBytes(t, src, lane)
+	cmd.Stdin = bytes.NewReader(wire)
 	b, e := cmd.Output()
-	var r struct {
-		Code               int
-		Timeout, Truncated bool
-		Seconds            float64
-		Stdout, Stderr     []byte
-	}
-	g := grade{Status: "infra", Total: len(t.Cases)}
 	if private != "" {
 		check(os.WriteFile(private+".guest", b, 0600))
 	}
-	if e == nil && json.Unmarshal(b, &r) == nil && r.Seconds > 0 {
-		switch {
-		case r.Timeout:
-			g.Status = "timeout"
-		case r.Truncated:
-			g.Status = "overflow"
-		case r.Code == 125:
-		case r.Code == 120:
-			g.Status = "compile"
-		case r.Code == 121:
-			g.Status = "runtime"
-		case r.Code == 0:
-			g = score(t, r.Stdout)
-		}
+	g := grade{Status: "infra", Total: len(t.Cases)}
+	if e == nil {
+		g = reply(t, wire, b)
 	}
 	g.Wall = time.Since(start).Seconds()
-	g.Guest = r.Seconds
+	g.AnswerHash = digest([]byte(src))
+	g.Exchange = digest(b)
 	g.Lane = lane
 	return g
 }
 func validate(out io.Writer) bool {
 	all := true
-	for _, n := range panel {
+	for _, n := range allTasks {
 		t := load(n)
 		for i := 0; i <= len(t.Mutants); i++ {
 			src, label, want := t.Ref, "reference", "pass"

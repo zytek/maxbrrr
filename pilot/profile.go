@@ -6,8 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -28,7 +26,7 @@ func profile(target string) {
 		if a.ID != t.ID || a.Grade.Status != "pass" {
 			panic("requires primary pass")
 		}
-		sources = append(sources, clean(read(strings.TrimSuffix(path, ".json")+".answer")))
+		sources = append(sources, clean(verifyGrade(t, a, strings.TrimSuffix(path, ".json"))))
 	}
 	sizes := []int{2000, 20000, 80000}
 	inputs := [][]byte{}
@@ -40,8 +38,7 @@ func profile(target string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ssh", "-F", filepath.Join(os.Getenv("HOME"), ".lima/maxbrrr/ssh.config"), "-S", os.Getenv("PILOT_SOCKET"), "-o", "ForwardAgent=no", "-l", "benchmark", "lima-maxbrrr", "cd pilot02 && python3 -IS pilot/profile.py")
-	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	cmd := guestCommand(ctx, "python3 -IS pilot/profile.py")
 	cmd.Stdin = bytes.NewReader(encode(map[string]any{"sources": sources, "inputs": inputs}))
 	out, e := cmd.Output()
 	check(e)

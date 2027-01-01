@@ -156,6 +156,12 @@ func hosted(mode string) {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
 		panic("use hosted.sh")
 	}
+	for _, n := range []string{"delta", "ledger"} {
+		t := load(n)
+		if run(t, t.Ref, 0, "").Status != "pass" {
+			panic("reference admission failed")
+		}
+	}
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
@@ -187,7 +193,7 @@ func hosted(mode string) {
 						if block.Err() != nil {
 							return
 						}
-						a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v2"}
+						a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v3"}
 						base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
 						src, reason := generate(block, t, &a, base, zero)
 						if reason != "" {

@@ -24,7 +24,7 @@ def rows(db):
         return sqlite3.SQLITE_OK if ok else sqlite3.SQLITE_DENY
 
     db.set_authorizer(allow)
-    steps = iter(range(2000))
+    steps = iter(range(1999))
     db.set_progress_handler(lambda: next(steps, None) is None, 1000)
     result = db.execute(Path("answer.sql").read_text())
     if len(result.description or ()) != 4:

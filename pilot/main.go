@@ -6,15 +6,18 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall}")
+	fmt.Fprintln(os.Stderr, "use replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low}")
 	os.Exit(2)
 }
 func main() {
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
 	}
+	if os.Args[1] != "report" && os.Args[1] != "replay" {
+		preflight()
+	}
 	switch os.Args[1] {
-	case "core", "smoke", "screen", "low", "lowrest", "lowall":
+	case "core", "smoke", "screen", "low", "lowrest", "lowall", "challenge", "challenge-low":
 		hosted(os.Args[1])
 	case "replay":
 		if len(os.Args) != 3 {
