@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -32,7 +33,7 @@ type usage struct {
 }
 type attempt struct {
 	Name, ID, Request, Version, Effort string
-	Width, Seed, Lane, HTTP            int
+	Limit, Width, Seed, Lane, HTTP     int
 	Dispatch, Service, End             float64
 	First, Visible                     *float64
 	Model, Provider                    bool
@@ -120,8 +121,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 	}
 	return "", "incomplete"
 }
-func payload(t task, seed int, effort string) []byte {
-	limit := tokenLimit(seed)
+func payload(t task, seed int, effort string, limit int) []byte {
 	messages := []map[string]string{{"role": "user", "content": t.Prompt}}
 	if t.Prior != "" {
 		messages = append(messages, map[string]string{"role": "assistant", "content": t.Prior}, map[string]string{"role": "user", "content": revisionPrompt})
@@ -134,7 +134,7 @@ func payload(t task, seed int, effort string) []byte {
 	})
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
-	data := payload(t, a.Seed, a.Effort)
+	data := payload(t, a.Seed, a.Effort, a.Limit)
 	a.Request = digest(data)
 	check(os.WriteFile(base+".request", data, 0600))
 	req, e := http.NewRequestWithContext(ctx, "POST", api+"/chat/completions", bytes.NewReader(data))
@@ -171,7 +171,7 @@ func admit() {
 		}
 	}
 }
-func hosted(mode string) {
+func hosted(parent context.Context, mode string) string {
 	admit()
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
@@ -182,19 +182,20 @@ func hosted(mode string) {
 		tasks[i] = load(n)
 	}
 	effort, orders, budget := plan.Effort, plan.Orders, plan.Budget
-	ctx, cancel := context.WithTimeout(context.Background(), budget)
+	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
-	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go")}), 0600))
+	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go"), plan, installedID(), protocol}), 0600))
 	for j, widths := range orders {
 		for _, w := range widths {
 			seed := plan.First + j
-			runBlock(ctx, root, tasks, seed, w, effort)
+			runBlock(ctx, root, tasks, seed, w, plan)
 
 		}
 	}
+	return filepath.Base(root)
 }
 
-func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effort string) {
+func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan design) {
 	jobs := make(chan task, len(tasks))
 	for _, t := range tasks {
 		jobs <- t
@@ -202,18 +203,28 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effor
 	close(jobs)
 	var wg sync.WaitGroup
 	block, stop := context.WithCancel(ctx)
+	defer stop()
+	var once sync.Once
+	var controls atomic.Int32
+	status := "completed"
+	abort := func(cause string) { once.Do(func() { status = cause; stop() }) }
 	zero := time.Now()
 	for lane := range w {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for t := range jobs {
+				limit, ok := cutoff(block, time.Now(), plan.RequestTime)
+				if !ok {
+					abort("deadline")
+					return
+				}
 				if block.Err() != nil {
 					return
 				}
-				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v3"}
+				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: plan.Effort, Limit: plan.Limit, Version: protocol}
 				base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
-				requestCtx, finish := context.WithTimeout(block, requestLimit(seed))
+				requestCtx, finish := context.WithTimeout(block, limit)
 				src, reason := generate(requestCtx, t, &a, base, zero)
 				finish()
 				if reason != "" {
@@ -223,7 +234,7 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effor
 					a.Grade = run(t, src, lane, base)
 				}
 				a.End = time.Since(zero).Seconds()
-				check(os.WriteFile(base+".json", encode(a), 0600))
+				atomicRecord(base+".json", a)
 				fmt.Println(string(encode(a)))
 				// A single candidate may exhaust its cgroup. Never score a
 				// generic infrastructure exit as a candidate failure. Retain the
@@ -231,21 +242,29 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, effor
 				// before assigning another request.
 				unhealthy := false
 				if a.Grade.Status == "infra" && block.Err() == nil {
-					control := run(t, t.Ref, lane, "")
-					check(os.WriteFile(base+".control", encode(control), 0600))
+					controls.Add(1)
+					control := run(t, t.Ref, lane, base+".control")
+					atomicRecord(base+".control", control)
 					unhealthy = control.Status != "pass"
 				}
-				if reason == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 || unhealthy {
-					stop()
-					return
+				switch {
+				case reason == "identity":
+					abort("identity")
+				case a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403:
+					abort("authorization")
+				case unhealthy:
+					abort("control")
 				}
 			}
 		}()
 	}
 	wg.Wait()
-	ended := block.Err() != nil
-	stop()
-	if ended {
+	if ctx.Err() != nil {
+		abort("deadline")
+	}
+	r := terminal{Seed: seed, Width: w, Planned: len(tasks), Status: status, Drain: time.Since(zero).Seconds(), Controls: int(controls.Load())}
+	atomicRecord(receiptName(root, seed, w), r)
+	if status != "completed" {
 		panic("stopped block, inspect private history")
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maxbrrr/pilot/internal/routecheck"
 	"os"
+	"strings"
+	"time"
 )
 
 func usageError() {
@@ -12,6 +14,7 @@ func usageError() {
 	os.Exit(2)
 }
 func main() {
+	started := time.Now()
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
 	}
@@ -24,13 +27,30 @@ func main() {
 		preflight()
 	}
 	switch os.Args[1] {
-	case "core", "smoke", "screen", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
-		hosted(os.Args[1])
+	case "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
+		hosted(context.Background(), os.Args[1])
+	case "campaign":
+		if len(os.Args) != 3 || !strings.HasPrefix(os.Args[2], "challenge") {
+			usageError()
+		}
+		p := schedule(os.Args[2])
+		ctx, stop := context.WithDeadline(context.Background(), started.Add(6*time.Hour))
+		defer stop()
+		screen := "screen"
+		if p.Effort == "low" {
+			screen = "screen-low"
+		}
+		quick, cancel := context.WithDeadline(ctx, started.Add(30*time.Minute))
+		hosted(quick, screen)
+		cancel()
+		id := hosted(ctx, os.Args[2])
+		recoverPanel(ctx, id, false)
+		fmt.Fprintf(os.Stderr, "campaign completed %.3fs\n", time.Since(started).Seconds())
 	case "recover", "recovery-study":
 		if len(os.Args) != 3 {
 			usageError()
 		}
-		recoverPanel(os.Args[2], os.Args[1] == "recovery-study")
+		recoverPanel(context.Background(), os.Args[2], os.Args[1] == "recovery-study")
 	case "policy":
 		if len(os.Args) != 5 {
 			usageError()

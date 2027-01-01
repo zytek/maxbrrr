@@ -8,8 +8,10 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
+	"time"
 )
 
 // report is an allowlist. No response text, file names, exception strings,
@@ -29,7 +31,8 @@ type publicRow struct {
 type publicBlock struct {
 	Seed, Width, Planned, Delivered, Unresolved, MeasuredPeak int
 	Complete                                                  bool
-	Seconds, AtWidth                                          float64
+	Status                                                    string
+	Drain, Seconds, AtWidth                                   float64
 	Attempts                                                  []publicRow
 }
 type publicReport struct {
@@ -112,7 +115,7 @@ func knownStatus(s string) bool {
 }
 func row(t task, a attempt, root, base string, audits map[string]grade) publicRow {
 	g := a.Grade
-	if a.Version != "hosted-direct-v3" || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
+	if a.Version != protocol || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort, a.Limit)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
 		panic("invalid attempt")
 	}
 	r := publicRow{Task: t.Name, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
@@ -120,6 +123,11 @@ func row(t task, a attempt, root, base string, audits map[string]grade) publicRo
 	r.SourceFormat = "absent"
 	if g.AnswerHash != "" {
 		data := verifyGrade(t, a, prefix)
+		var checkStream attempt
+		text, reason := stream(bytes.NewReader([]byte(read(prefix+".stream"))), &checkStream, time.Now())
+		if reason != "" || text != data || a.HTTP != 200 || a.Model != checkStream.Model || a.Provider != checkStream.Provider || !reflect.DeepEqual(a.Usage, checkStream.Usage) {
+			panic("provider evidence mismatch")
+		}
 		r.SourceFormat = "bare"
 		if clean(data) != strings.TrimSpace(data) {
 			r.SourceFormat = "fenced"
@@ -152,7 +160,7 @@ func report(root, audit string) publicReport {
 		return recoveryReport(root, audit)
 	}
 	plan := schedule(seriesMode(root))
-	p := publicReport{Protocol: "hosted-direct-v3", Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
+	p := publicReport{Protocol: protocol, Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
 	orders, names, first := plan.Orders, plan.Names, plan.First
 	audits := audited(audit)
 	ts := map[string]task{}
@@ -174,7 +182,7 @@ func report(root, audit string) publicReport {
 				if a.Effort == "" {
 					a.Effort = "high"
 				}
-				if a.Effort != p.Effort || a.Name != n || a.Seed != b.Seed || a.Width != w {
+				if a.Limit != p.Limit || a.Effort != p.Effort || a.Name != n || a.Seed != b.Seed || a.Width != w {
 					panic("cell mismatch")
 				}
 				r := row(ts[n], a, root, name, audits)
@@ -187,11 +195,7 @@ func report(root, audit string) publicReport {
 					b.Unresolved++
 				}
 			}
-			b.MeasuredPeak, b.AtWidth = occupancy(b.Attempts, w)
-			if b.MeasuredPeak > w {
-				panic("impossible width")
-			}
-			b.Complete = len(b.Attempts) == b.Planned
+			finishBlock("../.local/v2/"+root, &b)
 			p.Blocks = append(p.Blocks, b)
 		}
 	}

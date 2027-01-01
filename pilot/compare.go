@@ -20,7 +20,7 @@ type comparison struct {
 }
 type stats struct {
 	Width, Attempts, Delivered, Bare, Audited, MissingAudit, Unresolved int
-	Wall, AtWidth, DeliveredPerHour                                     float64
+	Wall, LastValidation, AtWidth, DeliveredPerHour                     float64
 	MedValidated, P95Validated, MedGrade, P95Grade                      *float64
 	Billed, Tokens                                                      int
 	ReportedCost                                                        float64
@@ -85,7 +85,15 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 			if !b.Complete || len(b.Attempts) != b.Planned || b.Seconds <= 0 || b.MeasuredPeak != w || b.AtWidth <= 0 {
 				panic("missing coverage or occupancy")
 			}
-			st.Wall += b.Seconds
+			st.LastValidation += b.Seconds
+			if in.Protocol == protocol {
+				if b.Status != "completed" || b.Drain < b.Seconds {
+					panic("unverified terminal state")
+				}
+				st.Wall += b.Drain
+			} else {
+				st.Wall += b.Seconds
+			}
 			st.AtWidth += b.AtWidth
 			for _, r := range b.Attempts {
 				k := cell{b.Seed, r.Task}

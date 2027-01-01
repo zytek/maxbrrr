@@ -201,7 +201,7 @@ func TestStaticRepair(t *testing.T) {
 		q := load(name)
 		q.Prior = "PRIOR"
 		var body struct{ Messages []map[string]string }
-		check(json.Unmarshal(payload(q, 1301, "high"), &body))
+		check(json.Unmarshal(payload(q, 1301, "high", 24576), &body))
 		m := body.Messages
 		if len(m) != 3 || m[0]["content"] != q.Prompt || m[1]["role"] != "assistant" || m[1]["content"] != "PRIOR" || m[2]["role"] != "user" || m[2]["content"] != revisionPrompt {
 			t.Fatal(name)
@@ -222,8 +222,8 @@ func TestSeeds(t *testing.T) {
 		if len(p.Orders) != n {
 			t.Fatal(name)
 		}
-		for i := range p.Orders {
-			if tokenLimit(p.First+i) != p.Limit {
+		for range p.Orders {
+			if p.RequestTime <= 0 || p.Limit == 0 {
 				t.Fatal(name)
 			}
 		}

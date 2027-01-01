@@ -13,7 +13,8 @@ type delivery struct {
 	Eligible, Attempted, Recovered, RecoveredAudited, StillFailed, RepairUnresolved, Missing int
 	Eventual, EventualAudited, AuditLoss, AuditUnknown                                       int
 	ChargedRows, MissingCost                                                                 int
-	FirstSeconds, AddedSeconds, ReportedCost                                                 float64
+	IncompleteBlocks                                                                         int
+	FirstSeconds, AddedSeconds, MeasuredDrain, ReportedCost                                  float64
 }
 
 func (d *delivery) charge(r publicRow) {
@@ -36,7 +37,7 @@ func (d *delivery) verified(r publicRow) bool {
 	return false
 }
 func joined(p, c publicReport, seeds, width int) delivery {
-	if p.Protocol != "hosted-direct-v3" || !slices.Contains([]string{"direct-recovery-v2-static", "direct-recovery-v2-fresh"}, c.Protocol) ||
+	if p.Protocol != protocol || !slices.Contains([]string{"direct-recovery-v3-static", "direct-recovery-v3-fresh"}, c.Protocol) ||
 		p.Model != c.Model || p.Route != c.Route || p.Effort != c.Effort || p.Limit != c.Limit || len(p.Blocks) != len(c.Blocks) {
 		panic("incompatible policy reports")
 	}
@@ -54,6 +55,10 @@ func joined(p, c publicReport, seeds, width int) delivery {
 		d.Planned += b.Planned
 		d.FirstSeconds += b.Seconds
 		d.AddedSeconds += r.Seconds
+		d.MeasuredDrain += b.Drain + r.Drain
+		if !r.Complete {
+			d.IncompleteBlocks++
+		}
 		eligible := map[string]string{}
 		for _, a := range b.Attempts {
 			d.charge(a)

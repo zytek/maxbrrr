@@ -8,16 +8,17 @@ import (
 // A series has the same task set, cap and effort in every block. The
 // treatment is the requested number of simultaneous validation workers.
 type design struct {
-	Effort string
-	Orders [][]int
-	Names  []string
-	First  int
-	Limit  int
-	Budget time.Duration
+	Effort      string
+	Orders      [][]int
+	Names       []string
+	First       int
+	Limit       int
+	RequestTime time.Duration
+	Budget      time.Duration
 }
 
 func schedule(mode string) design {
-	d := design{Effort: "high", Orders: [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}, Names: panel, First: 201, Limit: 24576, Budget: 3 * time.Hour}
+	d := design{Effort: "high", Orders: [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}, Names: panel, First: 201, Limit: 24576, Budget: 3 * time.Hour, RequestTime: 270 * time.Second}
 	switch mode {
 	case "core":
 	case "challenge", "challenge-low", "challenge5", "challenge5-low":
@@ -34,7 +35,11 @@ func schedule(mode string) design {
 				d.Orders = append(d.Orders, []int{4, 2, 1}, []int{1, 4, 2})
 			}
 		}
-	case "smoke", "screen":
+	case "smoke", "screen", "screen-low":
+		if mode == "screen-low" {
+			d.Effort = "low"
+		}
+		d.RequestTime = 90 * time.Second
 		d.First = 198
 		d.Limit = 12288
 		d.Orders = [][]int{{1}, {1}, {1}}
@@ -59,23 +64,10 @@ func schedule(mode string) design {
 	return d
 }
 func seriesMode(root string) string {
-	for _, mode := range []string{"challenge5-low", "challenge5", "challenge-low", "challenge", "screen", "core", "low", "lowrest", "lowall"} {
+	for _, mode := range []string{"challenge5-low", "challenge5", "challenge-low", "challenge", "screen-low", "screen", "smoke", "core", "low", "lowrest", "lowall"} {
 		if strings.HasSuffix(root, "-"+mode) {
 			return mode
 		}
 	}
 	panic("unsupported run ID")
-}
-
-func requestLimit(seed int) time.Duration {
-	if seed <= 200 {
-		return 90 * time.Second
-	}
-	return 270 * time.Second
-}
-func tokenLimit(seed int) int {
-	if seed <= 200 {
-		return 12288
-	}
-	return 24576
 }

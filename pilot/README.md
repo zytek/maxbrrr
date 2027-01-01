@@ -97,3 +97,13 @@ The three-seed checkpoint is a subset of the five-seed result. Eventual counts e
 ## Go route admission
 
 From the repository root, `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)` checks the public catalog without a key or a generation. Allow the built evaluator network access. A temporary executable produced by `go run` may have a different firewall identity. The controller checks again before paid admissions. An advertised quantization or seed parameter does not prove that the backend applied it.
+
+## Direct v4 development path
+
+Direct v4 is under qualification. Use **109b32e** for offline policy joins on retained direct-v3 panels and db470dc for replay of the replacement challenge. Do not copy their task IDs into new history. The v4 workflow uses a Go host and a separate Go guest worker. SQLite calls use the native SQLite library through cgo. Bash and SSH handle staging and connection lifetime. The historical Python CLI remains for v0.1.0.
+
+A paid `bash pilot/hosted.sh campaign challenge-low` runs the matching three-seed quick screen, a 72-request panel and one fixed revision per eligible miss. Use `challenge5-low` for five seeds, or omit `-low` for high. One six-hour monotonic deadline covers the workflow. The screen has a 30-minute outer and a 20-minute coding deadline. Allow 55 seconds to finish a grade and a health check, and shorten a request near a deadline. An interrupted block stays incomplete. Setup, separate audit and optional research costs need their own wall accounting. The screen currently covers direct coding only.
+
+The last validated offset and the elapsed queue drain are distinct. A private terminal record must verify the drain and controls before comparison. Missing or stopped blocks stay out of comparisons. The ordinary revision command consumes one claim on the parent. Do not remove a claim or reuse a stopped ID. Sparse revision queues retain per-cell failures and incomplete block counts. A static revision is never stacked with the independent fresh control.
+
+Guest toolchain for the staged worker is Go 1.26.11 linux/arm64, GCC 14.2.0, libseccomp and SQLite 3.46.1 development files. Installation pins a separate local artifact manifest under the ignored worker directory. Setup never replaces an existing worker. A stale lane marker after a disconnect stops admission. Check the exact named user scope has stopped and the VM is idle before clearing a stale marker. Never clear a marker during an active run. The profile uses a 10 s build cap inside a 15 s sandbox and a fresh 5 s sandbox per execution. Keep new profile timings separate from v3.

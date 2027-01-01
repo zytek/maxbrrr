@@ -65,10 +65,15 @@ func recoveryRoot(parent string) publicReport {
 	}
 	return p
 }
-func recoverPanel(parent string, control bool) {
+func recoverPanel(parentCtx context.Context, parent string, control bool) {
 	p := recoveryRoot(parent)
+	if control && p.Effort != "low" {
+		panic("fresh study requires low effort")
+	}
+	plan := schedule(seriesMode(parent))
 	admit()
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Minute)
+	atomicRecord("../.local/v2/"+parent+"/revision.claim", map[string]any{"fresh": control})
+	ctx, cancel := context.WithTimeout(parentCtx, 90*time.Minute)
 	defer cancel()
 	id := time.Now().UTC().Format("20060102T150405.000000Z")
 	arms := []string{"static"}
@@ -92,9 +97,7 @@ func recoverPanel(parent string, control bool) {
 			for _, r := range selected(b) {
 				tasks = append(tasks, recoveryInput(parent, b, r, guided))
 			}
-			if len(tasks) > 0 {
-				runBlock(ctx, "../.local/v2/"+id+"-"+arm, tasks, b.Seed+1000, b.Width, p.Effort)
-			}
+			runBlock(ctx, "../.local/v2/"+id+"-"+arm, tasks, b.Seed+1000, b.Width, plan)
 		}
 	}
 }
@@ -104,9 +107,9 @@ func recoveryReport(root, audit string) publicReport {
 	p := recoveryRoot(parent)
 	guided := strings.HasSuffix(root, "-static")
 
-	p.Protocol = "direct-recovery-v2-fresh"
+	p.Protocol = "direct-recovery-v3-fresh"
 	if guided {
-		p.Protocol = "direct-recovery-v2-static"
+		p.Protocol = "direct-recovery-v3-static"
 	}
 	audits := audited(audit)
 	for i, b := range p.Blocks {
@@ -122,7 +125,7 @@ func recoveryReport(root, audit string) publicReport {
 			check(e)
 			var a attempt
 			check(json.Unmarshal(data, &a))
-			if a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != p.Effort {
+			if a.Limit != p.Limit || a.Name != r.Task || a.Width != v.Width || a.Seed != v.Seed || a.Effort != p.Effort {
 				panic("bad repair cell")
 			}
 			x := row(t, a, root, name, audits)
@@ -135,8 +138,7 @@ func recoveryReport(root, audit string) publicReport {
 				v.Unresolved++
 			}
 		}
-		v.Complete = len(v.Attempts) == v.Planned
-		v.MeasuredPeak, v.AtWidth = occupancy(v.Attempts, v.Width)
+		finishBlock("../.local/v2/"+root, &v)
 		p.Blocks[i] = v
 	}
 	return p
