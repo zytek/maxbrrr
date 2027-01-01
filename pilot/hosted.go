@@ -48,6 +48,9 @@ type frame struct {
 }
 
 func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
+	return streamFor(body, a, start, "")
+}
+func streamFor(body io.Reader, a *attempt, start time.Time, localModel string) (string, string) {
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 65536), 2<<20)
 	// ScanLines otherwise treats a frame cut off by a network read error
@@ -73,7 +76,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 		}
 		data := strings.TrimSpace(line[5:])
 		if data == "[DONE]" {
-			if !a.Provider || !a.Model {
+			if (localModel == "" && !a.Provider) || !a.Model {
 				return "", "identity"
 			}
 			a.Usage = latest
@@ -89,14 +92,14 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 		if json.Unmarshal([]byte(data), &f) != nil || len(f.Choices) > 1 {
 			return "", "protocol"
 		}
-		if f.Provider != "" {
+		if localModel == "" && f.Provider != "" {
 			if f.Provider != routecheck.Provider {
 				return "", "identity"
 			}
 			a.Provider = true
 		}
 		if f.Model != "" {
-			if f.Model != model && f.Model != canonical {
+			if localModel != "" && f.Model != localModel || localModel == "" && f.Model != model && f.Model != canonical {
 				return "", "identity"
 			}
 			a.Model = true
