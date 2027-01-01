@@ -100,3 +100,17 @@ func TestPackingVerifier(t *testing.T) {
 		}
 	}
 }
+func TestCounterbalance(t *testing.T) {
+	for _, mode := range []string{"core", "lowall"} {
+		d := schedule(mode)
+		for i := range 3 {
+			var seen int
+			for _, order := range d.Orders {
+				seen |= order[i]
+			}
+			if seen != 7 {
+				t.Fatal(mode)
+			}
+		}
+	}
+}

@@ -159,37 +159,18 @@ func hosted(mode string) {
 	root := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-" + mode
 	check(os.Mkdir(root, 0700))
 	fmt.Fprintln(os.Stderr, filepath.Base(root))
-	tasks := make([]task, len(panel))
-	for i, n := range panel {
+	plan := schedule(mode)
+	tasks := make([]task, len(plan.Names))
+	for i, n := range plan.Names {
 		tasks[i] = load(n)
 	}
-	effort := "high"
-	orders := [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}
-	if mode == "low" {
-		effort = "low"
-		orders = [][]int{{4, 2, 1}}
-	}
-	if mode == "screen" {
-		tasks = tasks[:4]
-		orders = [][]int{{1}}
-	}
-	if mode == "smoke" {
-		tasks = tasks[:1]
-		orders = [][]int{{1}}
-	}
-	budget := 3 * time.Hour
-	if mode != "core" && mode != "low" {
-		budget = 20 * time.Minute
-	}
+	effort, orders, budget := plan.Effort, plan.Orders, plan.Budget
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go")}), 0600))
 	for j, widths := range orders {
 		for _, w := range widths {
-			seed := 201 + j
-			if mode != "core" && mode != "low" {
-				seed = 200
-			}
+			seed := plan.First + j
 			jobs := make(chan task, len(tasks))
 			for _, t := range tasks {
 				jobs <- t

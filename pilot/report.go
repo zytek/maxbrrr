@@ -147,21 +147,9 @@ func report(root, audit string) publicReport {
 	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
 		panic("expected private run ID")
 	}
-	p := publicReport{Protocol: "hosted-direct-v2", Model: canonical, Route: "featherless/bf16", Effort: "high", Limit: 24576}
-	orders := [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}
-	names := panel
-	first := 201
-	if strings.HasSuffix(root, "-screen") {
-		orders = [][]int{{1}}
-		names = panel[:4]
-		first = 200
-		p.Limit = 12288
-	} else if strings.HasSuffix(root, "-low") {
-		orders = [][]int{{4, 2, 1}}
-		p.Effort = "low"
-	} else if !strings.HasSuffix(root, "-core") {
-		panic("expected screen or core")
-	}
+	plan := schedule(seriesMode(root))
+	p := publicReport{Protocol: "hosted-direct-v2", Model: canonical, Route: "featherless/bf16", Effort: plan.Effort, Limit: plan.Limit}
+	orders, names, first := plan.Orders, plan.Names, plan.First
 	audits := audited(audit)
 	ts := map[string]task{}
 	for _, n := range names {
