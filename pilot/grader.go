@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -32,7 +33,7 @@ type example struct {
 	Name        string
 	Input, Want json.RawMessage
 }
-type mutation struct{ Name, From, To string }
+type mutation struct{ Name, From, To, Witness string }
 type task struct {
 	Name, Prompt, Ref, ID string
 	SQL                   bool
@@ -59,6 +60,7 @@ func load(name string) task {
 	if len(t.Cases) == 0 || len(t.Mutants) < 3 {
 		panic(name)
 	}
+	extended(&t)
 	seen := map[string]bool{}
 	for _, c := range t.Cases {
 		if seen[c.Name] || c.Name == "" || !valid(c.Want) || !valid(c.Input) {
@@ -72,7 +74,7 @@ func load(name string) task {
 		}
 		t.Inputs = append(t.Inputs, append(encode(input), '\n')...)
 	}
-	t.ID = digest(encode([]any{"typed-v1", t.Prompt, t.Cases}))
+	t.ID = digest(encode([]any{"typed-v2", t.Prompt, t.Cases, t.Ref, t.Mutants, read("grader.go"), read("guest.py"), read("query.py"), read("../src/maxbrrr/sandbox.py"), read("setup.sh")}))
 	return t
 }
 
@@ -141,8 +143,12 @@ func score(t task, out []byte) grade {
 		if !valid(lines[i]) {
 			return g
 		}
-		if t.SQL && string(lines[i]) == `{"query_error":true}` {
+		var problem struct{ Error string }
+		if t.SQL && json.Unmarshal(lines[i], &problem) == nil && problem.Error != "" {
 			g.Status = "query"
+			if problem.Error == "steps" {
+				g.Status = "sql_budget"
+			}
 			return g
 		}
 		if same(lines[i], c.Want) {
@@ -172,7 +178,7 @@ func run(t task, src string, lane int, private string) grade {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ssh", "-F", filepath.Join(os.Getenv("HOME"), ".lima/maxbrrr/ssh.config"), "-o", "ControlPath=none", "-o", "ForwardAgent=no", "-o", "BatchMode=yes", "-l", "benchmark", "lima-maxbrrr", "cd pilot02 && python3 -IS pilot/guest.py")
+	cmd := exec.CommandContext(ctx, "ssh", "-F", filepath.Join(os.Getenv("HOME"), ".lima/maxbrrr/ssh.config"), "-o", "ControlPath="+os.Getenv("PILOT_SOCKET"), "-o", "ControlMaster=no", "-o", "ConnectTimeout=5", "-o", "ForwardAgent=no", "-o", "BatchMode=yes", "-l", "benchmark", "lima-maxbrrr", "cd pilot02 && python3 -IS pilot/guest.py")
 	cmd.Stdin = bytes.NewReader(encode(map[string]any{"lane": lane, "sql": t.SQL, "answer": clean(src), "inputs": t.Inputs}))
 	cmd.Env = []string{"PATH=/usr/bin:/bin"}
 	b, e := cmd.Output()
@@ -195,9 +201,9 @@ func run(t task, src string, lane int, private string) grade {
 		case r.Code == 125:
 		case r.Code == 120:
 			g.Status = "compile"
-		case r.Code != 0:
+		case r.Code == 121:
 			g.Status = "runtime"
-		default:
+		case r.Code == 0:
 			g = score(t, r.Stdout)
 		}
 	}
@@ -222,7 +228,7 @@ func validate(out io.Writer) bool {
 				want = "wrong"
 			}
 			g := run(t, src, i%8, "")
-			if g.Status != want {
+			if g.Status != want || (i > 0 && !slices.Contains(g.Failed, t.Mutants[i-1].Witness)) {
 				all = false
 			}
 			fmt.Fprintln(out, string(encode([]any{n, label, t.ID, g})))

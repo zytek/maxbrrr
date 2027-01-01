@@ -5,7 +5,9 @@ import "os"
 func main() {
 	switch os.Args[1] {
 	case "load":
-		loadTest()
+		if !loadTest() {
+			os.Exit(1)
+		}
 	case "validate":
 		if !validate(os.Stdout) {
 			os.Exit(1)

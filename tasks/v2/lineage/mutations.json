@@ -1,8 +1,8 @@
 [
-  {"name":"include-root","from":"WHERE node <> root","to":"WHERE 1"},
-  {"name":"longest-walk","from":"min(depth)","to":"max(depth)"},
-  {"name":"deduplicate-by-bytes","from":"sum(p.bytes)","to":"sum(DISTINCT p.bytes)"},
-  {"name":"allow-blocked-root","from":"WHERE p.blocked = 0","to":"WHERE 1"},
-  {"name":"allow-blocked-child","from":"c.blocked = 0 AND ","to":""},
-  {"name":"trim-last-hop","from":"FROM packages) - 1","to":"FROM packages) - 2"}
+  {"name": "include-root", "from": "WHERE node <> root", "to": "WHERE 1", "witness": "isolated-and-self"},
+  {"name": "longest-walk", "from": "min(depth)", "to": "max(depth)", "witness": "cyclic-shortcuts"},
+  {"name": "deduplicate-by-bytes", "from": "sum(p.bytes)", "to": "sum(DISTINCT p.bytes)", "witness": "diamond-equal-sizes"},
+  {"name": "allow-blocked-root", "from": "WHERE p.blocked = 0", "to": "WHERE 1", "witness": "isolated-and-self"},
+  {"name": "allow-blocked-child", "from": "c.blocked = 0 AND ", "to": "", "witness": "blocked-cut-and-bypass"},
+  {"name": "trim-last-hop", "from": "FROM packages) - 1", "to": "FROM packages) - 2", "witness": "directed-chain"}
 ]

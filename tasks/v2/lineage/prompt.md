@@ -1,4 +1,4 @@
-Report the transitive download footprint for each release. An edge (parent, child) means parent depends on child. The graph may contain self-loops, cycles, and shared dependencies. Foreign keys are valid. There are at most 40 packages and all totals fit in signed 53 bits.
+Report the transitive download footprint for each release. An edge (parent, child) means parent depends on child. The graph may contain self-loops, cycles, and shared dependencies. Foreign keys are valid. There are at most 16 packages, 32 edges and 4 releases and all totals fit in signed 53 bits.
 
 Start from the release's root package and follow edges in their given direction. A blocked package cannot be entered or traversed, including at the root. Ignore a blocked path if there is another usable path to the same target. Other release roots are ordinary packages when traversing.
 

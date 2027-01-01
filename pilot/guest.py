@@ -2,6 +2,7 @@
 
 import asyncio
 import base64
+import fcntl
 import json
 import sys
 import time
@@ -14,14 +15,19 @@ from maxbrrr import sandbox
 GO = """set -eu
 cp -as /warm/. /tmp/go-cache/ || exit 125
 go build -p 1 -o /tmp/solution main.go || exit 120
-exec /tmp/solution < inputs
+/tmp/solution < inputs || exit 121
 """
 
 
 async def main():
-    job = json.load(sys.stdin)
+    job = json.loads(sys.stdin.buffer.read(10_000_001))
+    if type(job["lane"]) is not int or job["lane"] not in range(8):
+        raise ValueError("lane")
+    if len(job["answer"].encode()) > 256_000 or type(job["sql"]) is not bool:
+        raise ValueError("source")
     lane = job["lane"]
-    with TemporaryDirectory() as d:
+    with TemporaryDirectory() as d, Path.home().joinpath(f".pilot02-lane-{lane}").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         path = Path(d)
         sql = job["sql"]
         (path / ("answer.sql" if sql else "main.go")).write_text(job["answer"])
