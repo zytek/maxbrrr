@@ -129,3 +129,49 @@ func TestEvidenceChecks(t *testing.T) {
 		t.Fatal("NDJSON framing")
 	}
 }
+
+func TestLoadGate(t *testing.T) {
+	var waves []wave
+	for i := range 40 {
+		size := 4
+		if i%4 == 1 || i%4 == 2 {
+			size = 8
+		}
+		w := wave{Width: size, Wall: 1, Overlap: .05}
+		for j := range size {
+			w.Grades = append(w.Grades, grade{Status: "pass", Lane: j, Wall: .99})
+		}
+		waves = append(waves, w)
+	}
+	if !qualify(waves).Eligible {
+		t.Fatal("healthy")
+	}
+	for i := range waves {
+		if waves[i].Width == 8 {
+			waves[i].Wall = 1.16
+		}
+	}
+	if qualify(waves).Eligible {
+		t.Fatal("slowdown")
+	}
+	for i := range waves {
+		waves[i].Wall = 1
+		for j := range waves[i].Grades {
+			if j >= 4 {
+				waves[i].Grades[j].Wall = .7
+			}
+		}
+	}
+	if qualify(waves).Eligible {
+		t.Fatal("skew")
+	}
+	for i := range waves {
+		for j := range waves[i].Grades {
+			waves[i].Grades[j].Wall = .99
+		}
+	}
+	waves[0].Overlap = 0
+	if qualify(waves).Eligible {
+		t.Fatal("no overlap")
+	}
+}
