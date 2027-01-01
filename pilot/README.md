@@ -123,3 +123,11 @@ Integrated workflows write private audit, summary and stage timing records in ea
 Run `(cd pilot && go run . bundle CONTROL_ID REPLICATE)` to create a private prompt packet for replicate 1–5, rotated by three tasks each time. Give a fresh model context access only to the packet and the empty answer slots. Request one source file per heading. Do not provide fixtures, tools to execute code, or feedback. Retain the delivery record. Treat an absent submission as missing evidence.
 
 Run `bash pilot/run.sh reference CONTROL_ID` once for isolated grading. It refuses to overwrite a previous evidence directory. Keep source and grade exchanges private. The ten submissions in one packet share a model context. Compare correctness and diagnostic categories only. A replicate index is not a sampling seed and the file-writing session produces no valid endpoint throughput. Never merge those observations with a direct endpoint series.
+
+## Forecasting a schedule from verified panels
+
+```sh
+(cd pilot && go run . forecast ORIGINAL_REPORT STATIC_REPORT 60 45 30)
+```
+
+Supply hypothetical completion tokens/s **per stream** at C1, C2 and C4. Use matched reviewed direct and revision projections. The command refills the earliest available lane within each block, adds two seconds per response and retains observed grade time. It holds token counts, revision eligibility and per-stream rates fixed through the drain. Unknown lengths use the cap. Over270 counts jobs that would exceed the service allowance. They remain in the modeled duration. Include preflight, screen, offline audits and a reserve in the operating estimate. Sensitivity scenarios cannot certify an engine, predict generated answers or convert a censored run into a full score.
