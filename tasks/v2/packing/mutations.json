@@ -1,0 +1,8 @@
+[
+  {"name":"greedy-first-fit-decreasing","from":"best != nil && used >= len(best)","to":"best != nil","witness":"greedy-trap"},
+  {"name":"forbid-equal-load","from":"loads[b]+size > s.Capacity","to":"loads[b]+size >= s.Capacity","witness":"exact-fit"},
+  {"name":"off-by-one-capacity","from":"loads[b]+size > s.Capacity","to":"loads[b]+size > min(s.Capacity+1, 100)","witness":"over-by-one"},
+  {"name":"drop-repeated-items","from":"best[b] = slices.Clone(boxes[b])","to":"best[b] = slices.CompactFunc(slices.Clone(boxes[b]), func(i, j int) bool { return s.Sizes[i] == s.Sizes[j] })","witness":"greedy-trap"},
+  {"name":"one-based-indices","from":"best[b] = slices.Clone(boxes[b])","to":"best[b] = slices.Clone(boxes[b]); for j := range best[b] { best[b][j]++ }","witness":"one"},
+  {"name":"null-empty","from":"return best","to":"if len(best) == 0 { return nil }; return best","witness":"empty"}
+]

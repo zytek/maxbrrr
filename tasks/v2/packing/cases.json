@@ -1,0 +1,14 @@
+[
+  {"name":"empty","input":{"capacity":10,"sizes":[]},"want":[]},
+  {"name":"one","input":{"capacity":7,"sizes":[7]},"want":[[0]]},
+  {"name":"exact-fit","input":{"capacity":10,"sizes":[4,6]},"want":[[0,1]]},
+  {"name":"over-by-one","input":{"capacity":10,"sizes":[5,6]},"want":[[0],[1]]},
+  {"name":"many-optima","input":{"capacity":10,"sizes":[4,4,6,6]},"want":[[0,2],[1,3]]},
+  {"name":"greedy-trap","input":{"capacity":10,"sizes":[6,5,3,2,2,2]},"want":[[0,3,4],[1,2,5]]},
+  {"name":"size-lower-bound-is-loose","input":{"capacity":10,"sizes":[6,6,6,6,2,2,2]},"want":[[0,4,5],[1,6],[2],[3]]},
+  {"name":"noncontiguous","input":{"capacity":9,"sizes":[1,5,7,3,4,2,5]},"want":[[0,3,6],[1,4],[2,5]]},
+  {"name":"unit-capacity","input":{"capacity":1,"sizes":[1,1,1,1]},"want":[[0],[1],[2],[3]]},
+  {"name":"twelve-all-fit","input":{"capacity":100,"sizes":[1,2,3,4,5,6,7,8,9,10,11,34]},"want":[[0,1,2,3,4,5,6,7,8,9,10,11]]},
+  {"name":"paired-extremes","input":{"capacity":100,"sizes":[99,96,98,97,95,94,5,6,1,2,3,4]},"want":[[0,8],[1,11],[2,9],[3,10],[4,6],[5,7]]},
+  {"name":"all-but-one-full","input":{"capacity":13,"sizes":[4,13,9,2,6,8,3,6]},"want":[[0,2],[1],[3,5,6],[4,7]]}
+]

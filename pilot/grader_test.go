@@ -81,3 +81,22 @@ func TestCompleteSQLDetail(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPackingVerifier(t *testing.T) {
+	input := []byte(`{"capacity":10,"sizes":[4,4,6,6]}`)
+	for _, legal := range []string{"[[3,0],[2,1]]", "[[0,2],[1,3]]"} {
+		if !packingOK(input, []byte(legal)) {
+			t.Fatal(legal)
+		}
+	}
+	for _, bad := range []string{"[[0,1],[2],[3]]", "[[0,2],[0,3]]", "[[null,2],[1,3]]", "[[0,1],[2,3]]", "[[]]", "null", "[]", "[[2,1],[3,4]]"} {
+		if packingOK(input, []byte(bad)) {
+			t.Fatal(bad)
+		}
+	}
+	for _, c := range load("packing").Cases {
+		if !packingOK(c.Input, c.Want) {
+			t.Fatal(c.Name)
+		}
+	}
+}

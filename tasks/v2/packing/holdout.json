@@ -1,0 +1,14 @@
+[
+  {"name":"hold-odd-halves","input":{"capacity":11,"sizes":[6,6,6,6,6,6,6,6,6,6,6,6]},"want":[[0],[1],[2],[3],[4],[5],[6],[7],[8],[9],[10],[11]]},
+  {"name":"hold-three-way","input":{"capacity":12,"sizes":[3,4,5,3,4,5,3,4,5,3,4,5]},"want":[[0,1,2],[3,4,5],[6,7,8],[9,10,11]]},
+  {"name":"hold-arbitrary-order","input":{"capacity":8,"sizes":[1,7,5,4,6,2,4,3]},"want":[[0,1],[2,7],[3,6],[4,5]]},
+  {"name":"hold-double-trap","input":{"capacity":10,"sizes":[2,6,2,5,3,2,5,3,2,6,2,2]},"want":[[0,1,2],[3,4,5],[6,7,8],[9,10,11]]},
+  {"name":"hold-large-small","input":{"capacity":100,"sizes":[100,1,1,97,100,1]},"want":[[0],[1,2,3,5],[4]]},
+  {"name":"hold-gaps","input":{"capacity":7,"sizes":[4,4,4,4,4,2,2,2,2,2,2]},"want":[[0,5],[1,6],[2,7],[3,8],[4,9],[10]]},
+  {"name":"hold-one-slack","input":{"capacity":35,"sizes":[1,1,1,1,1,1,1,1,1,1,1,23]},"want":[[0,1,2,3,4,5,6,7,8,9,10,11]]},
+  {"name":"hold-three-equal","input":{"capacity":10,"sizes":[5,5,5]},"want":[[0,1],[2]]},
+  {"name":"hold-distinct","input":{"capacity":25,"sizes":[14,9,11,7,6,3,4,21]},"want":[[0,2],[1,3,4,5],[6,7]]},
+  {"name":"hold-single-slack","input":{"capacity":100,"sizes":[2]},"want":[[0]]},
+  {"name":"hold-ascending","input":{"capacity":6,"sizes":[1,2,3,4,5,6]},"want":[[0,4],[1,3],[2],[5]]},
+  {"name":"hold-empty","input":{"capacity":1,"sizes":[]},"want":[]}
+]
