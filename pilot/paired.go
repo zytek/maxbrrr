@@ -1,0 +1,141 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"time"
+)
+
+// Two loopback fixtures, no inference. Stagger completion by 125 ms within
+// each group. Each returns the same trusted algorithm reference as SSE.
+func fakeEndpoint(source string) *httptest.Server {
+	text := []rune(source)
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		slot := int(r.URL.Path[len(r.URL.Path)-1] - '0')
+		if slot < 0 || slot >= 4 {
+			http.Error(w, "bad slot", 400)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := range 4 {
+			time.Sleep(time.Duration(300+125*slot) * time.Millisecond / 4)
+			finish := ""
+			if i == 3 {
+				finish = "stop"
+			}
+			data := map[string]any{"model": model, "provider": "Featherless", "choices": []any{map[string]any{"index": 0, "delta": map[string]string{"content": string(text[len(text)*i/4 : len(text)*(i+1)/4])}, "finish_reason": finish}}}
+			fmt.Fprintf(w, "data: %s\n\n", encode(data))
+			w.(http.Flusher).Flush()
+		}
+		fmt.Fprint(w, "data: [DONE]\n\n")
+	}))
+}
+
+type replaySlot struct {
+	Lane                          int
+	Dispatch, Service, Grade, End float64
+	OK                            bool
+}
+type dualTrial struct {
+	Cycle, Groups       int
+	Joint, Spread, Wall float64
+	Slots               []replaySlot
+}
+
+func dualWave(cycle, groups int, servers [2]*httptest.Server, t task) dualTrial {
+	w := dualTrial{Cycle: cycle, Groups: groups, Slots: make([]replaySlot, 4*groups)}
+	var wg, ready sync.WaitGroup
+	ready.Add(len(w.Slots))
+	barrier := make(chan struct{})
+	var zero time.Time
+	for i := range w.Slots {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			side := i / 4
+			lane := (4*cycle + i) % 8
+			s := replaySlot{Lane: lane}
+			server := servers[side]
+			url := fmt.Sprintf("%s/%d", server.URL, i%4)
+			ready.Done()
+			<-barrier
+			begin := time.Now()
+			s.Dispatch = begin.Sub(zero).Seconds()
+			res, e := server.Client().Get(url)
+			if e == nil {
+				src, status := stream(res.Body, &attempt{}, begin)
+				res.Body.Close()
+				s.Service = time.Since(begin).Seconds()
+				if status == "" && src == t.Ref {
+					g := run(t, src, lane, "")
+					s.Grade = g.Wall
+					s.OK = g.Status == "pass"
+				}
+			}
+			s.End = time.Since(zero).Seconds()
+			w.Slots[i] = s
+		}()
+	}
+	ready.Wait()
+	zero = time.Now()
+	close(barrier)
+	wg.Wait()
+	w.Wall = time.Since(zero).Seconds()
+	first, last, earliestEnd := w.Wall, 0., w.Wall
+	for _, s := range w.Slots {
+		first = min(first, s.Dispatch)
+		last = max(last, s.Dispatch)
+		earliestEnd = min(earliestEnd, s.Dispatch+s.Service)
+	}
+	w.Joint = max(0, earliestEnd-last)
+	w.Spread = last - first
+	return w
+}
+func paired() bool {
+	t := load("algorithm")
+	servers := [2]*httptest.Server{fakeEndpoint(t.Ref), fakeEndpoint(t.Ref)}
+	for _, s := range servers {
+		defer s.Close()
+		s.Client().Timeout = 5 * time.Second
+	}
+	good := true
+	var solo, both, grades []float64
+	var successes int
+	minJoint, maxSpread := 1., 0.
+	var groups [2][]float64
+	for i := range 10 {
+		for _, n := range []int{1, 2, 2, 1} {
+			w := dualWave(i, n, servers, t)
+			fmt.Println(string(encode(w)))
+			if w.Joint <= 0 || w.Spread > .1 || slices.ContainsFunc(w.Slots, func(s replaySlot) bool { return !s.OK }) {
+				good = false
+			}
+			minJoint = min(minJoint, w.Joint)
+			maxSpread = max(maxSpread, w.Spread)
+			for _, s := range w.Slots {
+				grades = append(grades, s.Grade)
+				if s.OK {
+					successes++
+				}
+			}
+			if n == 1 {
+				solo = append(solo, w.Wall)
+			} else {
+				both = append(both, w.Wall)
+				for _, s := range w.Slots {
+					groups[s.Lane/4] = append(groups[s.Lane/4], s.End)
+				}
+			}
+		}
+	}
+	x, y := median(groups[0]), median(groups[1])
+	a, b := median(solo), median(both)
+	skew := max(x, y)/min(x, y) - 1
+	_, p95 := quantiles(grades)
+	good = good && successes == 240 && skew <= .1 && b/a <= 1.15 && *p95 <= 2
+	fmt.Println(string(encode(map[string]any{"passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
+	return good
+}

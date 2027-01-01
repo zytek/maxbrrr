@@ -6,7 +6,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -48,6 +48,10 @@ func main() {
 		fmt.Println(string(encode(report(os.Args[2], path))))
 	case "audit":
 		if !audit(os.Args[2:]) {
+			os.Exit(1)
+		}
+	case "paired":
+		if !paired() {
 			os.Exit(1)
 		}
 	case "load":
