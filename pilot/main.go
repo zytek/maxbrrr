@@ -5,9 +5,16 @@ import (
 	"os"
 )
 
+func usageError() {
+	fmt.Fprintln(os.Stderr, "use validate, load, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low}")
+	os.Exit(2)
+}
 func main() {
+	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
+		usageError()
+	}
 	switch os.Args[1] {
-	case "core", "smoke", "screen":
+	case "core", "smoke", "screen", "low":
 		hosted(os.Args[1])
 	case "profile":
 		arg := ""
@@ -34,6 +41,6 @@ func main() {
 			os.Exit(1)
 		}
 	default:
-		panic("use validate or load")
+		usageError()
 	}
 }

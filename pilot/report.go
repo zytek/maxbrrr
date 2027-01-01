@@ -109,7 +109,7 @@ func knownStatus(s string) bool {
 }
 func row(t task, a attempt, root, base string, audits map[string]grade) publicRow {
 	g := a.Grade
-	if a.Version != "hosted-direct-v2" || a.ID != t.ID || a.Request != digest(payload(t, a.Seed)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
+	if a.Version != "hosted-direct-v2" || a.ID != t.ID || a.Request != digest(payload(t, a.Seed, a.Effort)) || a.Request != digest([]byte(read("../.local/v2/"+root+"/"+strings.TrimSuffix(base, ".json")+".request"))) || !knownStatus(g.Status) || a.Lane < 0 || a.Lane >= a.Width || a.Dispatch < 0 || a.Service < 0 || a.End+1e-6 < a.Dispatch+a.Service+g.Wall || g.Total != len(t.Cases) || g.Passed < 0 || g.Passed > g.Total || g.Status == "pass" && (!a.Model || !a.Provider || g.Passed != g.Total) {
 		panic("invalid attempt")
 	}
 	r := publicRow{Task: t.Name, TaskDigest: t.ID, RequestDigest: a.Request, Outcome: g.Status, Lane: a.Lane, HTTP: a.HTTP, Checks: g.Total, Passed: g.Passed, Dispatch: a.Dispatch, Service: a.Service, Validated: a.End, Grading: g.Wall, First: a.First, Visible: a.Visible, Model: a.Model, Provider: a.Provider, Usage: a.Usage, Audit: "pending"}
@@ -135,6 +135,9 @@ func report(root, audit string) publicReport {
 		names = panel[:4]
 		first = 200
 		p.Limit = 12288
+	} else if strings.HasSuffix(root, "-low") {
+		orders = [][]int{{4, 2, 1}}
+		p.Effort = "low"
 	} else if !strings.HasSuffix(root, "-core") {
 		panic("expected screen or core")
 	}
@@ -155,7 +158,10 @@ func report(root, audit string) publicReport {
 				check(e)
 				var a attempt
 				check(json.Unmarshal(data, &a))
-				if a.Name != n || a.Seed != b.Seed || a.Width != w {
+				if a.Effort == "" {
+					a.Effort = "high"
+				}
+				if a.Effort != p.Effort || a.Name != n || a.Seed != b.Seed || a.Width != w {
 					panic("cell mismatch")
 				}
 				r := row(ts[n], a, root, name, audits)

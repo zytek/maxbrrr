@@ -30,13 +30,13 @@ type usage struct {
 	} `json:"completion_tokens_details"`
 }
 type attempt struct {
-	Name, ID, Request, Version string
-	Width, Seed, Lane, HTTP    int
-	Dispatch, Service, End     float64
-	First, Visible             *float64
-	Model, Provider            bool
-	Usage                      *usage
-	Grade                      grade
+	Name, ID, Request, Version, Effort string
+	Width, Seed, Lane, HTTP            int
+	Dispatch, Service, End             float64
+	First, Visible                     *float64
+	Model, Provider                    bool
+	Usage                              *usage
+	Grade                              grade
 }
 type frame struct {
 	Model, Provider string
@@ -119,15 +119,15 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 	}
 	return "", "incomplete"
 }
-func payload(t task, seed int) []byte {
+func payload(t task, seed int, effort string) []byte {
 	limit := 12288
 	if seed >= 201 {
 		limit = 24576
 	}
-	return encode(map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": t.Prompt}}, "stream": true, "max_tokens": limit, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed, "reasoning": map[string]string{"effort": "high"}, "provider": map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"}})
+	return encode(map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": t.Prompt}}, "stream": true, "max_tokens": limit, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed, "reasoning": map[string]string{"effort": effort}, "provider": map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"}})
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
-	data := payload(t, a.Seed)
+	data := payload(t, a.Seed, a.Effort)
 	a.Request = digest(data)
 	check(os.WriteFile(base+".request", data, 0600))
 	req, e := http.NewRequestWithContext(ctx, "POST", api+"/chat/completions", bytes.NewReader(data))
@@ -163,7 +163,12 @@ func hosted(mode string) {
 	for i, n := range panel {
 		tasks[i] = load(n)
 	}
+	effort := "high"
 	orders := [][]int{{1, 2, 4}, {2, 4, 1}, {4, 1, 2}}
+	if mode == "low" {
+		effort = "low"
+		orders = [][]int{{4, 2, 1}}
+	}
 	if mode == "screen" {
 		tasks = tasks[:4]
 		orders = [][]int{{1}}
@@ -173,16 +178,16 @@ func hosted(mode string) {
 		orders = [][]int{{1}}
 	}
 	budget := 3 * time.Hour
-	if mode != "core" {
+	if mode != "core" && mode != "low" {
 		budget = 20 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
-	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, orders, tasks, read("hosted.go")}), 0600))
+	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, effort, orders, tasks, read("hosted.go")}), 0600))
 	for j, widths := range orders {
 		for _, w := range widths {
 			seed := 201 + j
-			if mode != "core" {
+			if mode != "core" && mode != "low" {
 				seed = 200
 			}
 			jobs := make(chan task, len(tasks))
@@ -201,7 +206,7 @@ func hosted(mode string) {
 						if block.Err() != nil {
 							return
 						}
-						a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Version: "hosted-direct-v2"}
+						a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: effort, Version: "hosted-direct-v2"}
 						base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
 						src, reason := generate(block, t, &a, base, zero)
 						if reason != "" {

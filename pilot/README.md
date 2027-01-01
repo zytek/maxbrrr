@@ -52,3 +52,5 @@ bash pilot/run.sh profile RUN_ID/201-c1-algorithm.json
 ```
 
 This stages the trusted profiler, builds each program once inside isolation and exercises 2,000, 20,000 and 80,000 intervals on a sparse timeline. Rows contain span count, trial (discard warm-up 0), implementation (0 reference, 1 candidate) and seconds. Timed runs include workspace staging, fresh sandbox and program startup, JSON I/O and process teardown. Every row must match the independent oracle. Treat small differences as unresolved. These times measure a complete isolated invocation, including a fixed overhead that dominates many small programs.
+
+A separate paid `bash pilot/hosted.sh low` runs the full panel for requested seed 201 at low effort in C4/C2/C1 order, 24 calls total. Do not mix this series with the three-block high run.
