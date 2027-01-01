@@ -1,0 +1,91 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Regrade only direct-v3 panels that the frozen reader already verified.
+// Cross-check each private submission, stream and exchange against that
+// run. Never patch the original evidence or send another model request.
+type recheck struct {
+	Seed, Width                                                        int
+	Task, Original, OriginalAudit, Now, Audit, TaskDigest, AuditDigest string
+	GradeSeconds, AuditSeconds                                         float64
+}
+
+func originalSource(root string, p publicReport, b publicBlock, r publicRow, t task) (string, bool) {
+	prefix := fmt.Sprintf("../.local/v2/%s/%d-c%d-%s", root, b.Seed, b.Width, r.Task)
+	var a attempt
+	check(json.Unmarshal([]byte(read(prefix+".json")), &a))
+	want := payload(t, b.Seed, p.Effort, p.Limit)
+	if a.Version != "hosted-direct-v3" || a.Width != b.Width || a.Seed != b.Seed || a.Name != t.Name || a.ID != r.TaskDigest || a.Request != r.RequestDigest || a.Request != digest(want) || read(prefix+".request") != string(want) || a.Grade.Status != r.Outcome || a.Grade.Passed != r.Passed || a.Grade.Total != r.Checks || a.Lane != r.Lane || a.Effort != p.Effort || a.End != r.Validated {
+		panic("different source panel")
+	}
+	if r.SourceFormat == "absent" {
+		if a.Grade.AnswerHash != "" || r.Outcome == "pass" {
+			panic("missing submission")
+		}
+		return "", false
+	}
+	src := read(prefix + ".answer")
+	var streamAttempt attempt
+	got, reason := stream(bytes.NewReader([]byte(read(prefix+".stream"))), &streamAttempt, time.Now())
+	if got != src || reason != "" || digest([]byte(src)) != a.Grade.AnswerHash || digest([]byte(read(prefix+".guest"))) != a.Grade.Exchange {
+		panic("changed original evidence")
+	}
+	return src, true
+}
+func regrade(root, projection string) {
+	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
+		panic("expected private run ID")
+	}
+	var p publicReport
+	check(json.Unmarshal([]byte(read(projection)), &p))
+	plan := schedule(seriesMode(root))
+	if p.Protocol != "hosted-direct-v3" || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
+		panic("unsupported panel")
+	}
+	dst := "../.local/v2/" + time.Now().UTC().Format("20060102T150405.000000Z") + "-regrade"
+	check(os.Mkdir(dst, 0700))
+	fmt.Fprintln(os.Stderr, filepath.Base(dst))
+	atomicRecord(dst+"/source", []string{root, projectionID(p), workerID(), installedID()})
+	var results []recheck
+	for i, b := range p.Blocks {
+		n := len(plan.Orders[0])
+		if !b.Complete || b.Planned != len(plan.Names) || len(b.Attempts) != b.Planned || b.Seed != plan.First+i/n || b.Width != plan.Orders[i/n][i%n] {
+			panic("incomplete or unexpected block")
+		}
+		for j, r := range b.Attempts {
+			if r.Task != plan.Names[j] || !slices.Contains(allTasks, r.Task) || !knownStatus(r.Outcome) || !knownStatus(r.Audit) {
+				panic("missing verified grade")
+			}
+			t := load(r.Task)
+			h := holdout(t)
+			name := fmt.Sprintf("%s/%d-c%d-%s", dst, b.Seed, b.Width, t.Name)
+			row := recheck{Seed: b.Seed, Width: b.Width, Task: r.Task, Original: r.Outcome, OriginalAudit: r.Audit, Now: "absent", Audit: "absent", TaskDigest: t.ID, AuditDigest: h.ID}
+			if src, ok := originalSource(root, p, b, r, t); ok {
+				g := run(t, src, r.Lane, name)
+				a := run(h, src, r.Lane, name+".hold")
+				atomicRecord(name+".grades", []grade{g, a})
+				row.Now = g.Status
+				row.Audit = a.Status
+				row.GradeSeconds = g.Wall
+				row.AuditSeconds = a.Wall
+				if g.Status == "infra" || a.Status == "infra" {
+					panic("ambiguous regrade, inspect lane")
+				}
+			}
+			results = append(results, row)
+		}
+	}
+	out := map[string]any{"Protocol": "isolated-regrade-v1", "OriginalProjection": projectionID(p), "Worker": installedID(), "Rows": results}
+	atomicRecord(dst+"/summary", out)
+	fmt.Println(string(encode(out)))
+}

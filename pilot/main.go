@@ -61,6 +61,11 @@ func main() {
 			usageError()
 		}
 		summarize(os.Args[2:])
+	case "regrade":
+		if len(os.Args) != 4 {
+			usageError()
+		}
+		regrade(os.Args[2], os.Args[3])
 	case "replay":
 		if len(os.Args) != 3 {
 			usageError()
