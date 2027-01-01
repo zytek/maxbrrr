@@ -229,3 +229,12 @@ func TestDeadlineMatchesDispatch(t *testing.T) {
 		t.Fatal("late dispatch", reason)
 	}
 }
+
+func TestTruncatedFrameNotComparableOnReplay(t *testing.T) {
+	partial := "data: {\"model\":"
+	_, live := stream(io.MultiReader(strings.NewReader(partial), iotest.ErrReader(io.ErrUnexpectedEOF)), &attempt{}, time.Now())
+	_, saved := stream(strings.NewReader(partial), &attempt{}, time.Now())
+	if live != "incomplete" || saved != "protocol" || !unrepeatableRead(live) || unrepeatableRead(saved) {
+		t.Fatal(live, saved)
+	}
+}

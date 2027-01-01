@@ -11,6 +11,16 @@ import (
 	"time"
 )
 
+// A saved byte slice cannot reproduce a transport-level read error.
+// Keep the original incident explicit, without a parser comparison.
+func unrepeatableRead(status string) bool {
+	switch status {
+	case "request_timeout", "cancelled", "stage_deadline", "incomplete", "transport":
+		return true
+	}
+	return false
+}
+
 // Offline parser ceiling. No request overhead or actual network pacing.
 func replay(root string, times int) {
 	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
@@ -25,7 +35,7 @@ func replay(root string, times int) {
 		p := "../.local/v2/" + root + "/" + file.Name()
 		var old attempt
 		check(json.Unmarshal([]byte(read(p)), &old))
-		if old.Grade.Status == "request_timeout" || old.Grade.Status == "cancelled" || old.Grade.Status == "stage_deadline" {
+		if unrepeatableRead(old.Grade.Status) {
 			// A bare byte replay lacks the original read error and live deadline.
 			fmt.Println(string(encode([]any{strings.TrimSuffix(file.Name(), ".json"), 0, nil, nil, old.Grade.Status})))
 			continue
