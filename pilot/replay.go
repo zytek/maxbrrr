@@ -25,6 +25,11 @@ func replay(root string, times int) {
 		p := "../.local/v2/" + root + "/" + file.Name()
 		var old attempt
 		check(json.Unmarshal([]byte(read(p)), &old))
+		if old.Grade.Status == "request_timeout" || old.Grade.Status == "cancelled" || old.Grade.Status == "stage_deadline" {
+			// A bare byte replay lacks the original read error and live deadline.
+			fmt.Println(string(encode([]any{strings.TrimSuffix(file.Name(), ".json"), 0, nil, nil, old.Grade.Status})))
+			continue
+		}
 		if old.HTTP != 200 {
 			continue
 		}

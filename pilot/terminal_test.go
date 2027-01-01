@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -188,4 +191,41 @@ func TestShortStageDoesNotDispatch(t *testing.T) {
 		}
 	}()
 	runBlock(ctx, root, []task{{Name: "delta"}}, 301, 1, schedule("standard"))
+}
+
+func TestPartialDeadlineFrame(t *testing.T) {
+	broken := "data: {\"model\":"
+	if _, status := stream(io.MultiReader(strings.NewReader(broken), iotest.ErrReader(context.DeadlineExceeded)), &attempt{}, time.Now()); status != "incomplete" {
+		t.Fatal(status)
+	}
+	if _, status := stream(strings.NewReader(broken+"\n"), &attempt{}, time.Now()); status != "protocol" {
+		t.Fatal(status)
+	}
+}
+
+type observeDeadline struct{ deadline time.Time }
+
+func (o *observeDeadline) RoundTrip(req *http.Request) (*http.Response, error) {
+	o.deadline, _ = req.Context().Deadline()
+	return nil, context.Canceled
+}
+func TestDeadlineMatchesDispatch(t *testing.T) {
+	previous := client
+	mock := &observeDeadline{}
+	client = &http.Client{Transport: mock}
+	defer func() { client = previous }()
+	zero := time.Now()
+	a := attempt{AllowanceSeconds: 90}
+	_, reason := dispatch(context.Background(), []byte("{}"), &a, t.TempDir()+"/request", zero, nil)
+	if reason != "transport" || math.Abs(mock.deadline.Sub(zero).Seconds()-a.Dispatch-90) > 1e-8 {
+		t.Fatal(reason, mock.deadline, a.Dispatch)
+	}
+	mock.deadline = time.Time{}
+	ctx, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	a = attempt{AllowanceSeconds: 90}
+	_, reason = dispatch(ctx, []byte("{}"), &a, t.TempDir()+"/request", zero, nil)
+	if reason != "stage_deadline" || a.Dispatch != 0 || !mock.deadline.IsZero() {
+		t.Fatal("late dispatch", reason)
+	}
 }

@@ -55,6 +55,14 @@ type frame struct {
 func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 	scan := bufio.NewScanner(body)
 	scan.Buffer(make([]byte, 65536), 2<<20)
+	// ScanLines otherwise treats a frame cut off by a network read error
+	// as a complete final line and incorrectly reports malformed JSON.
+	scan.Split(func(data []byte, final bool) (int, []byte, error) {
+		if final && scan.Err() != nil && !bytes.Contains(data, []byte{'\n'}) {
+			return 0, nil, scan.Err()
+		}
+		return bufio.ScanLines(data, final)
+	})
 	var answer strings.Builder
 	finish := ""
 	for scan.Scan() {
@@ -147,7 +155,7 @@ func generate(ctx context.Context, t task, a *attempt, base string, zero time.Ti
 	a.Request = digest(data)
 	return dispatch(ctx, data, a, base, zero, func(body io.Reader, start time.Time) (string, string) { return stream(body, a, start) })
 }
-func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero time.Time, parse func(io.Reader, time.Time) (string, string)) (string, string) {
+func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero time.Time, parse func(io.Reader, time.Time) (string, string)) (answer, reason string) {
 	check(os.WriteFile(base+".request", data, 0600))
 	req, e := http.NewRequestWithContext(ctx, "POST", api+"/chat/completions", bytes.NewReader(data))
 	check(e)
@@ -157,6 +165,16 @@ func dispatch(ctx context.Context, data []byte, a *attempt, base string, zero ti
 	check(e)
 	defer file.Close()
 	start := time.Now()
+	if a.AllowanceSeconds > 0 {
+		limit := time.Duration(a.AllowanceSeconds) * time.Second
+		if !fullOpportunity(ctx, start, limit) {
+			return "", "stage_deadline"
+		}
+		request, finish := context.WithDeadline(ctx, start.Add(limit))
+		defer finish()
+		defer func() { reason = interruption(ctx, request, reason) }()
+		req = req.WithContext(request)
+	}
 	a.Dispatch = start.Sub(zero).Seconds()
 	defer func() { a.Service = time.Since(start).Seconds() }()
 	res, e := client.Do(req)
@@ -241,10 +259,11 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 				}
 				a := attempt{Name: t.Name, ID: t.ID, Seed: seed, Width: w, Lane: lane, Effort: plan.Effort, Limit: plan.Limit, Version: protocol, AllowanceSeconds: int(limit / time.Second)}
 				base := fmt.Sprintf("%s/%d-c%d-%s", root, seed, w, t.Name)
-				requestCtx, finish := context.WithTimeout(block, limit)
-				src, reason := generate(requestCtx, t, &a, base, zero)
-				reason = interruption(block, requestCtx, reason)
-				finish()
+				src, reason := generate(block, t, &a, base, zero)
+				if reason == "stage_deadline" && a.Dispatch == 0 {
+					noBudget.Store(true)
+					return
+				}
 				if reason != "" {
 					a.Grade = grade{Status: reason, Total: len(t.Cases)}
 				} else {
