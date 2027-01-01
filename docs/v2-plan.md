@@ -1,0 +1,36 @@
+# 0.2 working agreement · draft 1
+
+Optimize **correct work delivered per elapsed hour** under a stated latency and error budget. Keep first-pass success, speed and recovery separate. This is a development protocol, with no automatic promotion of snapshots or baselines. Preserve 0.1 in its original format. Commit changes to prompt, cases, scoring, limits, scheduler and transport as separate versioned experiments.
+
+## What to change first
+
+Recalculated from the sibling results checkout, reports/qwen4-runtime-20261229.csv, serial_matrix=1. The 162 Spark runs spent 805 of 1,193 minutes on hard repositories, 203 on four app variants. Strix's 159 observed runs spent 772 of 1,225 minutes on repositories with three runs absent. The 19.89/23.64 h reference includes estimates for missing Strix runs. Median validated minus elapsed in qwen4-panel-attempts.csv was 0.15 s for discovery, 0.99 s for apps and 4.79 s for repository repairs against median elapsed 11.78, 52.96 and 77.53 s respectively. These deltas are proxies including orchestration. The fastest improvement comes from reducing repeated long generations. Measure Go's incremental gain separately with identical response replays.
+
+Discovery (96 attempts per width) Infernix 73/75/64, Basalt 71/75/72 and Flash Next 76/70/67 for C1/2/4. Flash's apparent C2 throughput advantage depended on one seed. Nano lost eight high-effort hard successes across two hosts at C2, all at deadline. Preserve timeout, malformed output, request, compile, execution, semantic and infrastructure categories. Never infer engine fault from disagreement alone.
+
+0.1 Go substitution rebuilt whitespace on a miss, ambiguous expectations changed scores, an interactive scheduler could pass despite disabled pointer events, and Luna corrected only its regression tests. Retire browser grading and model-authored test gates from the default path. Keep historical browser, tool, full repository and long-context probes opt-in and separate. A single-shot code test cannot establish agent competence.
+
+## Decision schedule per endpoint
+
+| Stage | Work and fixed stop | Decision |
+|---|---|---|
+| Simple, first 30 min | Existing short C1 stream and tool protocol probes plus two small typed exercises and two diagnostic challenges at one explicit effort. Reserve 5 min for startup and 5 for raw probes, four 270 s response budgets plus grading. | Identity, usage, TTFT, decode and wall, malformed tool or output, build, obvious semantic regressions. Partial if the budget runs out. |
+| Core, cumulative 3 h target | Eight fixed challenges × C1/2/4 × three seed blocks = 72 attempts. Rotate width order 124/241/412. Report after each complete block. | Paired success differences, validated throughput, tail latency, route/timeout diagnostics. |
+| Confirm, cumulative 6 h ceiling | Two more blocks or a predeclared second effort on the same panel, plus a bounded agent repair holdout. Decide the question before seeing outcomes. | Check reversals with repeat and leave-one-block-out, report cost of one repair including failed attempts. |
+| Deep | Extra seeds, same-seed repeats, long repository, WASM and performance investigations by hypothesis. | Reproduce disagreement or ambiguity with a minimal witness. |
+
+C1 is the anchor. At 60 s per answer, perfect packing would take 42 minutes for core, serial 72 min. At 150 s, 105–180 min. These are arithmetic scenarios. Use measured queue drains including stragglers and grading to update forecasts. Apply a monotonic stage deadline, stop admitting work at the reserve and label censored cells. Never replace slow cases or count missing coverage as a pass. Keep inputs, seeds, token cap, temperature, effort, route and deadlines matched across widths. Record realized overlap, service time, final validation time and output tokens including hidden usage when reported. One host per endpoint, no other inference load. Compare paired task outcomes and show both directions of flips. Never pool cases inside one task as independent attempts. Don't recommend a wider deployment when reliability or tail bounds are unresolved.
+
+## Pilot and graduation gates
+
+1. Preserve existing streaming, offline sandbox and archives while prototyping a Go controller. Measure before migrating. Use disposable isolated Linux workspaces for every compilation and run, including references. Keep credentials and expected answers outside. No Chrome in the new panel.
+2. Version each exact task bundle. Review examples against typed oracles, malformed and boundary inputs, multiple correct solutions and at least three executable mutants per task. A compile error never kills a semantic mutant. Require all reference checks and all targeted mutant kills. Add independent cases after inspecting real failures, freeze a new revision and regrade all preserved answers separately. Only sanitized summaries leave private storage.
+3. Score task candidates 0–2 each on unambiguous contract, oracle evidence, realistic challenge, diagnostic diversity and grading speed. Require 8/10 plus hard gates above, review ceiling/floor cases after each trial. Keep easy canaries. Avoid tuning hidden cases to a single model. Require a second implementation or differential oracle and unused variants before release.
+4. Qualify two simultaneous four-lane groups with matched fixtures on Lima. This Mac reports 8 performance + 4 efficiency cores and 48 GiB. VM has 8 vCPU and 16 GiB. Reserve guest memory, cap CPU per lane, rotate group assignments. Check actual controls, memory pressure, swap, dispatch and grade p95. Compare single vs paired throughput and group skew, flag >10% skew or >15% slowdown for investigation. Never claim exclusive physical cores from guest affinity. Repeat on real endpoints before hardware comparisons.
+5. Pilot Qwen4 on the named OpenRouter route once fixtures pass. Preserve all responses and errors privately. Publish observed cost coverage and independent review. Hosted load measures client concurrency, with provider batching and cache unverified. Luna is a separate reference if credit runs out. Production readiness still requires matched hardware runs.
+
+## Decision log
+
+- D1. Begin with single-file Go and SQLite. A Go-to-WASM guest requires a pinned runtime, ABI and startup calibration. Defer until a native twin demonstrates extra signal.
+- D2. Standalone semantic grading advances first. Keep raw protocol probes and real tool-use repairs as distinct tracks to catch engine problems. Compare 0.1 via a frozen overlap panel only.
+- D3. No new defaults for inference engines, new machine configuration, advertised speed claims or 0.2 release until reviewed.
