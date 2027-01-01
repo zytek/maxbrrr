@@ -35,6 +35,7 @@ func fakeEndpoint(fixtures []task) *httptest.Server {
 }
 
 type replaySlot struct {
+	Fixture                       string
 	Lane, Endpoint                int
 	Dispatch, Service, Grade, End float64
 	OK                            bool
@@ -61,6 +62,7 @@ func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, fix
 			server := servers[side]
 			index := fixtureIndex(cycle, i, len(fixtures))
 			t := fixtures[index]
+			s.Fixture = t.Name
 			url := fmt.Sprintf("%s/%d/%d", server.URL, i%4, index)
 			ready.Done()
 			<-barrier
@@ -96,8 +98,8 @@ func dualWave(cycle, groups, firstEndpoint int, servers [2]*httptest.Server, fix
 	w.Spread = last - first
 	return w
 }
-func paired(mixed bool) bool {
-	fixtures := laneFixtures(mixed, "algorithm")
+func paired(workload string) bool {
+	fixtures := laneFixtures(workload)
 	servers := [2]*httptest.Server{fakeEndpoint(fixtures), fakeEndpoint(fixtures)}
 	for _, s := range servers {
 		defer s.Close()
@@ -155,6 +157,6 @@ func paired(mixed bool) bool {
 	}
 	good = good && bias(grade) <= .1 && bias(drain) <= .1
 	good = good && successes == 240 && skew <= .1 && b/a <= 1.15 && *p95 <= 2
-	fmt.Println(string(encode(map[string]any{"mixed": mixed, "gradeGroups": grade, "gradeSkew": bias(grade), "drainGroups": drain, "drainSkew": bias(drain), "soloServers": alone, "pairedServers": shared, "parallelEfficiency": a / b, "passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
+	fmt.Println(string(encode(map[string]any{"workload": workload, "gradeGroups": grade, "gradeSkew": bias(grade), "drainGroups": drain, "drainSkew": bias(drain), "soloServers": alone, "pairedServers": shared, "parallelEfficiency": a / b, "passed": successes, "minJoint": minJoint, "maxSpread": maxSpread, "gradeP95": *p95, "solo": a, "paired": b, "groups": []float64{x, y}, "skew": skew, "slowdown": b/a - 1, "eligible": good})))
 	return good
 }

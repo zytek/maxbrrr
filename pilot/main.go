@@ -124,13 +124,16 @@ func main() {
 			os.Exit(1)
 		}
 	case "mixed":
-		burst := loadTest("mixed")
-		staggered := paired(true)
-		if !burst || !staggered {
+		groups := []string{"repair-packing-sql", "parser-simulation-sql"}
+		ok := loadTest(groups...)
+		for _, group := range groups {
+			ok = paired(group) && ok
+		}
+		if !ok {
 			os.Exit(1)
 		}
 	case "paired":
-		if !paired(false) {
+		if !paired("algorithm") {
 			os.Exit(1)
 		}
 	case "load":

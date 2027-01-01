@@ -13,6 +13,7 @@ type wave struct {
 	Cycle, Width  int
 	Wall, Overlap float64
 	Grades        []grade
+	Fixtures      []string
 }
 type gate struct {
 	Task                                          string
@@ -63,10 +64,13 @@ func qualify(waves []wave) gate {
 
 // Both groups see the same slot assignments. Each four-lane group has
 // two Go submissions and two SQL queries, with rotating finish order.
-func laneFixtures(mixed bool, fallback string) []task {
-	names := []string{fallback}
-	if mixed {
-		names = schedule("standard").Names
+func laneFixtures(name string) []task {
+	names := []string{name}
+	switch name {
+	case "repair-packing-sql":
+		names = []string{"repair", "packing", "ledger", "lineage"}
+	case "parser-simulation-sql":
+		names = []string{"parser", "simulation", "ledger", "lineage"}
 	}
 	out := make([]task, len(names))
 	for i, n := range names {
@@ -74,18 +78,9 @@ func laneFixtures(mixed bool, fallback string) []task {
 	}
 	return out
 }
-func fixtureIndex(cycle, slot, size int) int {
-	if size == 1 {
-		return 0
-	}
-	pick := [4]int{0, 1, 4, 5}
-	if (cycle/2)%2 == 1 {
-		pick[0], pick[1] = 2, 3
-	}
-	return pick[(slot+cycle)%4]
-}
+func fixtureIndex(cycle, slot, size int) int { return (slot + cycle) % size }
 func measureWave(name string, fixtures []task, cycle, width int) wave {
-	w := wave{Task: name, Cycle: cycle, Width: width, Grades: make([]grade, width)}
+	w := wave{Task: name, Cycle: cycle, Width: width, Grades: make([]grade, width), Fixtures: make([]string, width)}
 	var wg, ready sync.WaitGroup
 	ready.Add(width)
 	barrier := make(chan struct{})
@@ -96,6 +91,7 @@ func measureWave(name string, fixtures []task, cycle, width int) wave {
 			ready.Done()
 			<-barrier
 			t := fixtures[fixtureIndex(cycle, i, len(fixtures))]
+			w.Fixtures[i] = t.Name
 			w.Grades[i] = run(t, t.Ref, (4*cycle+i)%8, "")
 		}()
 	}
@@ -116,7 +112,7 @@ func measureWave(name string, fixtures []task, cycle, width int) wave {
 func loadTest(names ...string) bool {
 	good := true
 	for _, name := range names {
-		fixtures := laneFixtures(name == "mixed", name)
+		fixtures := laneFixtures(name)
 		var waves []wave
 		for cycle := range 10 {
 			for _, width := range []int{4, 8, 8, 4} {
