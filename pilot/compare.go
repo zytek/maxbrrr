@@ -27,6 +27,8 @@ type stats struct {
 	Outcomes                                                            map[string]int
 	VsSerial                                                            *comparison
 	VsOriginal                                                          *comparison
+	AuditedPerHour                                                      float64
+	AuditedVsSerial, AuditedVsOriginal                                  *comparison
 }
 type series struct {
 	Protocol, Effort, Model, Route string
@@ -36,6 +38,14 @@ type series struct {
 
 func unresolved(r publicRow) bool {
 	return slices.Contains(strings.Fields("infra transport identity incomplete protocol provider_error http absent"), r.Outcome)
+}
+func auditedSample(rows sample) sample {
+	out := sample{}
+	for k, r := range rows {
+		r.Outcome = auditedOutcome(r)
+		out[k] = r
+	}
+	return out
 }
 func compareCells(x, y sample) comparison {
 	if len(x) != len(y) {
@@ -135,15 +145,20 @@ func aggregate(in publicReport, base map[int]sample) (series, map[int]sample) {
 			panic("missing width")
 		}
 		st.DeliveredPerHour = 3600 * float64(st.Delivered) / st.Wall
+		st.AuditedPerHour = 3600 * float64(st.Audited) / st.Wall
 		st.MedValidated, st.P95Validated = quantiles(validated)
 		st.MedGrade, st.P95Grade = quantiles(grading)
 		if w != 1 {
 			d := compareCells(cells[1], sub)
 			st.VsSerial = &d
+			a := compareCells(auditedSample(cells[1]), auditedSample(sub))
+			st.AuditedVsSerial = &a
 		}
 		if base != nil {
 			d := compareCells(base[w], sub)
 			st.VsOriginal = &d
+			a := compareCells(auditedSample(base[w]), auditedSample(sub))
+			st.AuditedVsOriginal = &a
 		}
 		s.Results = append(s.Results, st)
 	}

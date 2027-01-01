@@ -141,3 +141,13 @@ Use `(cd pilot && go run . reference-report ID1 ID2 ID3 ID4 ID5)` for a complete
 Use `bash pilot/hosted.sh campaign standard-low` for the six-task development panel. Choose `standard5-low` for five seeds or remove `-low` for high effort. It keeps repair, packing, parser, simulation, ledger and lineage. Effort, widths, seeds, token cap, grading, audit and one revision follow the challenge schedule. Only the eight-task challenge includes envelope and window. Never compare their aggregate scores directly. Forecasting a standard run returns only its six-task schedule.
 
 Audit receipts in the current reader have five fields. The final field locates the private holdout exchange directory. Every reference and graded answer must reproduce its recorded verdict from that exchange before publication. Keep the entire private directory with the audit. An older four-field receipt needs its original reader (8591f14 for the initial Go campaign). Alternatively create a new offline audit with a fresh file name and retain both projections separately.
+
+## Checking stability
+
+`compare` preserves primary counts and rates. Use AuditedPerHour, AuditedVsSerial and AuditedVsOriginal for decisions. An unverified primary pass adds no audited credit and makes its pair unresolved. Audited rates keep time spent on unresolved work. For a complete direct-v4 panel with one static revision, run the following against reviewed, verified projections.
+
+```sh
+(cd pilot && go run . sensitivity ORIGINAL_REPORT STATIC_REPORT)
+```
+
+The two inputs must come from the same experiment. The command checks schedules, tasks, eligibility and occupancy. It cannot authenticate two public files independently. Match their digests to the policy receipt. Each result compares C1 with one width. OnlyFirst counts serial-only wins. OnlySecond counts parallel-only wins. Net subtracts losses from gains after omitting a seed or a task. A sign reversal calls for more trials. Unknown pairs remain explicit. Seconds includes full block drains and the static rows include revision time. AtWidth covers the original panel only. Rates omit setup, probes and offline audits. Never interpret a sparse revision queue as a sustained concurrency test.

@@ -122,3 +122,63 @@ func TestStandardPanel(t *testing.T) {
 		t.Fatal(rows)
 	}
 }
+
+func TestPairedSensitivity(t *testing.T) {
+	p, c := syntheticForecast()
+	p.Protocol = protocol
+	c.Protocol = "direct-recovery-v3-static"
+	for i := range p.Blocks {
+		b, r := &p.Blocks[i], &c.Blocks[i]
+		b.Status, r.Status = "completed", "completed"
+		b.Drain, r.Drain = 10, 2
+		b.AtWidth, b.MeasuredPeak = 4, b.Width
+		for j := range b.Attempts {
+			b.Attempts[j].Audit = "pass"
+		}
+		r.Attempts[0].Outcome, r.Attempts[0].Audit = "pass", "pass"
+		if b.Width == 4 && b.Seed == 302 {
+			r.Attempts[0].Audit = "wrong"
+		}
+		if b.Width == 2 && b.Seed == 301 {
+			b.Attempts[4].Audit = "pending"
+		}
+	}
+	got := sensitivities(p, c)
+	if len(got) != 8 || got[0].Paired.Unresolved != 1 || got[0].OmitSeed[0].Unknown != 0 || got[1].Parallel.Audited != 15 {
+		t.Fatal(got[0])
+	}
+	row := got[3]
+	if row.Paired.OnlyFirst != 1 || row.Paired.OnlySecond != 0 || row.OmitSeed[1].Net != 0 || row.OmitSeed[0].Net != -1 || row.OmitTask[0].Net != 0 || row.Parallel.Seconds != 36 || row.Parallel.Audited != 17 || row.Serial.Audited != 18 {
+		t.Fatal(row)
+	}
+	if got[7].Parallel.Planned != 40 || got[7].Parallel.Audited != 29 {
+		t.Fatal(got[7])
+	}
+}
+
+func TestPrimaryAndAuditedComparison(t *testing.T) {
+	p, _ := syntheticForecast()
+	for i := range p.Blocks {
+		b := &p.Blocks[i]
+		b.MeasuredPeak = b.Width
+		b.Seconds, b.AtWidth = 10, 4
+		for j := range b.Attempts {
+			b.Attempts[j].Audit = "pass"
+		}
+		if b.Width == 1 && b.Seed == 301 {
+			b.Attempts[4].Audit = "wrong"
+		}
+		if b.Width == 2 && b.Seed == 302 {
+			b.Attempts[4].Audit = "pending"
+		}
+	}
+	s, base := aggregate(p, nil)
+	serial, wide := s.Results[0], s.Results[1]
+	if serial.Audited != 24 || serial.Delivered != 25 || serial.AuditedPerHour != 1728 || serial.DeliveredPerHour != 1800 || wide.VsSerial.Both != 25 || wide.AuditedVsSerial.Both != 23 || wide.AuditedVsSerial.Unresolved != 1 || wide.AuditedVsSerial.OnlySecond != 1 {
+		t.Fatal(s)
+	}
+	repeat, _ := aggregate(p, base)
+	if repeat.Results[1].AuditedVsOriginal.Unresolved != 1 {
+		t.Fatal(repeat)
+	}
+}
