@@ -2,6 +2,8 @@
 
 **Version 0.2.0** measures how many coding tasks a deployment solves per elapsed hour. Compare first attempts, recovery after one fixed revision and throughput at one, two or four simultaneous requests. Start with the [operator guide](pilot/README.md) and [changelog](CHANGELOG.md).
 
+The [0.3 proposal](docs/v3-plan.md) covers multi-turn projects, diagnostic recovery and performance tests. Its schedules and acceptance criteria are open for review.
+
 ## Run the Go evaluator
 
 Use a Mac with Go 1.26 and a [prepared Lima worker](docs/guest.md). Keep one controller per dedicated worker. From the repository root, stage the isolated graders and run the offline checks.
