@@ -1,4 +1,4 @@
-# 0.2 working agreement · draft 5
+# 0.2 working agreement · draft 6
 
 Optimize **correct work delivered per elapsed hour** under a stated latency and error budget. Keep first-pass success, speed and recovery separate. This is a development protocol, with no automatic promotion of snapshots or baselines. Preserve 0.1 in its original format. Commit changes to prompt, cases, scoring, limits, scheduler and transport as separate versioned experiments.
 
@@ -171,3 +171,20 @@ Direct-v5 and recovery-v4 replace the earlier final-request shortening rule. Onl
 The first integrated direct-v4 challenge revealed a false primary pass on upload repair. A 64 KiB reader stopped before completing the largest valid request. The independent 500-chunk case caught it. Typed-v5 adds a separate legal primary input with 100 middle retries followed by the two missing endpoints. Its serialized length exceeds 64 KiB. A defect that drops the tail has to fail this specific example. A map-based test reconstructs every receipt and byte. The independent parser panel now includes a distinct comment-only successful empty command, motivated by a Luna submission that returned an object without the required array. Task prompts and the revision instruction stay fixed.
 
 Keep direct-v4 and the original external packet cohorts immutable. Before measuring the shortened schedule, qualify the changed checks, replay the complete direct panel and blind controls, and report differences separately. Never issue an extra revision retroactively. A discovered primary miss could have changed the revision queue. Preserve the observed timing and eligibility in the original experiment. Use the new scoring and deadline identifiers for the next measurement.
+
+
+### D15 · grade delivered work and control for actual concurrency
+
+Use [the three-command workflow](../pilot/README.md). Keep the six standard tasks and three seeds. Escalate to five seeds to investigate an unstable result. Direct-v6 and recovery-v5 cover the pinned hosted route. Local-pair-v3 runs mirrored C1/C2/C4 blocks against two independently managed deployments with four isolated graders each. Rotate groups on every seed at each width. A repeated first seed at C1 gives a within-width disagreement control outside the primary denominator. The same-seed request can still yield different generations. Compare that variation with the paired differences across widths before blaming an engine.
+
+Record primary, holdout and bare audited successes, fixed-prompt recoveries, unresolved incidents, measured overlap, service and grade queue time separately. Use the side-specific block drain for delivery rates. An invalid comparative block suppresses timing claims. A stopped recovery leaves an intact first-pass estimate if all first-pass blocks drained. The full campaign clock also includes control blocks and waits at shared barriers. A timeout is a workload miss with unknown semantic outcome. Use the slower C1 capability diagnostic to investigate the parser, window and envelope before inferring weak reasoning. Keep it outside operational totals.
+
+The paired check mirrors solo and simultaneous C4 and binds both launch identities, worker, effort, build, primary and audit identities to the explicit comparison. Unequal reported work can conceal overload. Use the 5% per-task volume tolerance as a screening heuristic and report missing usage. Qualify again if a launch, task, worker or runner changes. Synthetic qualification cannot establish real decode behavior, independent Mac core scheduling, or the real three-to-six-hour target. Keep the 0.1 results and earlier 0.2 cohorts separate.
+
+### D16 · typed-v6 and hold-v4
+
+Include malformed quotes and escapes at byte zero. Bound the total spooler input and output and the largest escaped result. Distinguish an empty array, zero offset or empty string from an absent field. Validate independently written alternatives on the original ten tasks, primary and holdout controls on all twelve, and named counterexamples for every mutant. Keep the unused reserve examples away from model prompts and score reports.
+
+Keep planner and patch optional. Planner accepts any feasible minimum-round deployment order, checked by exhaustive search. Patch accepts a replacement for one function, with its own local definitions and a host-owned driver. Compile and execute only inside the guest. The current task measures constrained editing with one submission. Tool loops, a decoder and WASM remain outside this iteration until they demonstrate extra signal.
+
+Separate the prompt, fixtures, applicable comparator and runtime digests from the full controller build. Freeze both primary and holdout identities. A change to a shared comparator can require replay of every dependent answer. A test-only change affects provenance without invalidating grading. Use explicit historical projections and selective replay for score changes. Never reuse an answer for a different prompt.

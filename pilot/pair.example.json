@@ -1,0 +1,28 @@
+{
+  "Effort": "low",
+  "Sides": [
+    {
+      "URL": "http://127.0.0.1:19001/v1",
+      "Model": "replace-from-models",
+      "Engine": "infernix",
+      "Build": "replace-with-commit",
+      "Weights": "replace-with-weight-digest",
+      "Recipe": "replace-with-launch-recipe-digest",
+      "Launch": "replace-spark-launch-id",
+      "Context": 65536,
+      "Dry": 0,
+      "EffortField": "template"
+    },
+    {
+      "URL": "http://127.0.0.1:19002/v1",
+      "Model": "replace-from-models",
+      "Engine": "halogen",
+      "Build": "replace-with-commit",
+      "Weights": "replace-with-weight-digest",
+      "Recipe": "replace-with-launch-recipe-digest",
+      "Launch": "replace-strix-launch-id",
+      "Context": 65536,
+      "EffortField": "reasoning_effort"
+    }
+  ]
+}

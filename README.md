@@ -1,6 +1,8 @@
 # maxbrrr
 
-For 0.2 development see the [working plan](docs/v2-plan.md), [Go migration review](docs/v2-go.md) and [isolated pilot](pilot/README.md). The commands below describe the established evaluator.
+**0.2 development** · Start with the [Go operator guide](pilot/README.md) and [working plan](docs/v2-plan.md). The normal workflow is `./brrr qualify`, `./brrr run PROFILE` and `./brrr report RUN_ID`. Run only one controller per dedicated Lima worker. The [migration review](docs/v2-go.md) records the historical constraints.
+
+## Frozen 0.1 evaluator
 
 Benchmark local LLMs and inference engines on coding quality, latency, throughput and deployment cost. The CLI is `brrr`. Use a full clone for the Git-based repair benchmarks.
 

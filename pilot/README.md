@@ -1,94 +1,38 @@
-# maxbrrr 0.2 · direct evaluation
+# maxbrrr 0.2 · operator guide
 
-Start here for the development workflow. The [working agreement](../docs/v2-plan.md) explains the tasks and decision gates. The [architecture review](../docs/v2-go.md) records the historical constraints and remaining release work.
+Run from the root of a frozen 0.2 checkout. The Go controller handles requests, scheduling, grades, evidence and reporting. The shell wrapper manages the private output directory and SSH lifetime. For provisioning and specialist commands see [worker setup and research operations](RESEARCH.md). The [working agreement](../docs/v2-plan.md) records the protocol and decision gates.
 
-A Go controller on the Mac streams Qwen4 from one pinned OpenRouter route. It sends submitted Go programs and SQLite queries to an isolated Go worker in a dedicated Linux VM. Native SQLite and libseccomp use cgo. Bash and SSH handle staging and connection lifetime. The two-client diagnostics run against simulated endpoints. Live paired hardware admission remains open. Use the frozen 0.1 evaluator for historical Pi, repository and browser workflows. Neither evaluator should launch an inference server.
+## Qualify
 
-## Prepare and qualify
+Prepare the dedicated eight-vCPU Lima guest once with `bash pilot/setup.sh`. Keep it idle and run **one controller at a time**. Use `./brrr qualify` for offline Go race tests, vet, reference and defect checks, independent fixtures, valid alternative implementations, boundary controls, synchronized loads, streamed loads and the complete two-endpoint simulation. Each step retains private records, including failed gates. No model or credential is needed. A stale lane marker or ambiguous guest failure needs inspection before further use.
 
-Use a frozen checkout and a dedicated running maxbrrr Lima VM with the benchmark login, Linux isolation tools, delegated CPU, memory and PID controllers, eight vCPUs and at least 13 GiB available. Use Go 1.26+ on the host. The guest requires Go 1.26.11 linux/arm64, GCC 14.2.0, libseccomp and SQLite 3.46.1 development files. The setup command stages trusted sources, builds a standard library cache and pins the guest artifacts by digest. It refuses to overwrite a worker. Never run candidate code, queries or builds on the Mac.
+`./brrr run simulate` isolates the actual scheduler and two local SSE fixtures. It uses the real HTTP client, lane groups, refill, grading and audit path. It can qualify the runner under a fixed workload. Only a separate live check can assess the current deployments.
 
-Run from the framework root. Run one command at a time on an idle VM. These checks use no inference.
+## Run
 
-```sh
-umask 077
-(cd pilot && go test -race ./... && go vet ./...)
-bash pilot/setup.sh
-bash pilot/run.sh validate
-bash pilot/run.sh audit
-bash pilot/run.sh controls
-bash pilot/run.sh load
-bash pilot/run.sh paired
-bash pilot/run.sh mixed
-```
+Coordinate access before use. Point **two operator-managed loopback tunnels** at already running endpoints. Put a copy of [the example](pair.example.json) under `.local/v2/pair.json`. Treat every field as an example, including context and effort mapping. Fill in the served model IDs, engine commits, weights, full recipe digests and distinct launch IDs. Record context **per request**, verify the reasoning parameter on each engine, and attest numeric DRY zero on Infernix. `template` sends chat template kwargs with thinking enabled. `reasoning_effort` sends the top-level field. Use one common effort. No credentials, proxy, redirects or engine management. The controller checks the advertised models, context when available, conservative request size and stream identity. This does not prove a backend applied the seed, precision, template or launch settings.
 
-- Validate exercises ten references and at least three intentional defects per task. Audit uses independent fixtures. Controls check compile, runtime, output limits, a forced deadline and a clean subsequent grade.
-- Load alternates four and eight synchronized grades in ten ABBA cycles per task. Paired alternates one and two four-stream loopback servers with 300–675 ms arrivals and real grading. Mixed runs both patterns separately for repair + packing and parser + simulation, each with ledger and lineage. Slot assignments rotate and mirror across both groups. Inspect each workload separately.
-- Require correct results, overlap, p95 grade time at most 2 s, slowdown at most 15% and group skew at most 10%. The streaming test also requires launch spread at most 100 ms. Check memory pressure and swap. Preserve a red gate even if another workload passes. Hardware comparisons also require real matched solo and simultaneous runs.
-- A stale lane marker stops admission. Verify its exact user scope has stopped and the VM is idle before clearing it. Keep failed attempts. When a grade is ambiguous the same lane must pass a reference before accepting new work.
-
-## Run one paid workflow
-
-Keep OPENROUTER_API_KEY in the trusted host environment. Set a provider spending cap. Never pass the key as an argument or copy it to the VM. Each invocation is a new paid run. The controller does not retry or enforce a dollar limit. It checks Qwen4 model identity and the Featherless BF16 catalog entry before use, with fallbacks disabled. Advertised precision and accepted seeds are unverified backend properties.
-
-To check the public catalog without a key or a generation run `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)`. An ephemeral go run executable may have a different firewall identity.
-
-Choose one command. A campaign already includes its own screen. Protect redirected stdout and stderr as private evidence.
-
-| Command from the repository root | Contents |
+| Command after `./brrr run` | Work per deployment |
 |---|---|
-| `bash pilot/hosted.sh simple low` | Three speed and three mock tool calls, then delta, merge, ledger and parser at C1, three seeds each. |
-| `bash pilot/hosted.sh campaign standard-low` | Screen plus repair, packing, parser, simulation, ledger and lineage at C1/C2/C4, three seeds, 54 direct tasks and one revision opportunity. |
-| `bash pilot/hosted.sh campaign challenge-low` | Add envelope and window as budget stress, 72 direct tasks before revisions. |
-| `bash pilot/hosted.sh campaign standard5-low` | Five seeds, 90 direct tasks. The equivalent challenge5-low has 120. |
+| `screen .local/v2/pair.json` | 12 C1 requests across delta, merge, ledger and parser. Three seeds, 90 seconds per call, 12,288 output tokens, 30-minute outer budget. |
+| `check .local/v2/pair.json` | Two solo and four simultaneous C4 blocks per endpoint, each with the same six tasks and requested seed. Both endpoints take each lane group. |
+| `standard .local/v2/pair.json` | Six tasks × three seeds × C1/C2/C4, then six repeated C1 controls and one fixed review per eligible miss. |
+| `standard5 .local/v2/pair.json` | Five seeds, 90 first attempts, six repeats and the same revision policy. |
+| `capability .local/v2/pair.json` | Parser, window algorithm and envelope at C1, three seeds. 900 seconds per request to investigate operational timeouts. |
+| `extended .local/v2/pair.json` | Deployment planner and constrained quota repair at C1, three seeds, 900 seconds per request. |
 
-For high effort use `simple high` or remove the campaign mode's `-low` suffix. Choose the panel, effort and seed count before observing outcomes. Seeds 301–303 are a checkpoint within 301–305. Width order rotates each seed. The two panels have different task mixes and queue occupancy. Keep their timings and scores separate.
+Except for the screen, these are **separate** six-hour maximum runs with a 24,576-token request cap. The default operational allowance is 270 seconds. Admission reserves another 55 seconds for grading. Already admitted jobs drain. A six-hour cutoff can leave partial results. The screen and hardware check are separate from the standard clock. Run the hardware check once per unchanged launch and checkout. Keep calibration, setup and all-in operator time visible.
 
-**Time budgets.** The controller clock starts at entry after building the controller and establishing the SSH master. Allow 30 minutes for the screen including five minutes of protocol probes and 20 minutes of coding. The direct panel has a three-hour cap and revisions have 90 minutes. A six-hour outer deadline includes the screen and offline audits. Provisioning, build and initial SSH costs are separate. Measure operator wall time too.
+A standard block sends the same requested task and seed to each side. Each finishes its own queue and both drain before the next block. Four independent graders per side share no work across sides. The assignment rotates with the seed. Slots refill on response, with a bounded queue of four pending grades. Only resolved primary misses with source receive the original task, source and one [fixed prompt](recovery.go). Keep revision results separate from direct accuracy. Sparse revision queues measure the policy at actual occupancy.
 
-Hosted-direct-v5 with direct-recovery-v4 admits a coding request only if the entire 90 s screen or 270 s panel allowance and a 55 s grade and control reserve fit. The service clock starts at HTTP dispatch. Full caps are 12,288 and 24,576 output tokens respectively. Request timeout, stage deadline, peer cancellation and transport errors are unresolved. Submission execution timeout is a different result. Incomplete blocks cannot enter a timing comparison. Never continue under a stopped ID. Retain the original and link a replacement separately.
+The separate paid profiles `hosted-screen-low`, `hosted-standard-low` and `hosted-standard5-low` also accept the suffix `-high` in place of `-low`. Each uses the pinned OpenRouter route and an environment key. Set an account spending limit. Hosted campaigns include their own probe screen and use the hosted scheduler. They have no paired hardware control. Never pool the two protocols.
 
-**Recovery.** Only a resolved primary miss with verified source qualifies. Send the original prompt, previous answer and one [fixed instruction](recovery.go), with the original effort and limits and seed offset 1,000. No hints, test diagnostics or reasoning traces. A revision cannot trigger another. Report recovered / eligible and eventual / planned with all time and missing data. This measures a policy with an external verifier. It does not measure autonomous debugging.
+## Report
 
-For separate research runs the same panel command without `campaign` runs only the direct stage. After a complete standalone panel use `bash pilot/hosted.sh recover RUN_ID` once. The alternative low-only `recovery-study RUN_ID` also pays for an independent fresh answer for each eligible failure. It consumes the same revision claim. Never stack both on one parent.
+Run `./brrr report RUN_ID` offline using the ID printed to stderr. A hosted campaign also prints child IDs. Prefer the campaign ID. Both complete and interrupted runs retain the original evidence. Missing requests, unknown usage and pending audits earn no credit. A static queue with unresolved parent coverage can have planned count -1. Inspect stage completeness before using any counts. Never resume into an old directory.
 
-## Read and compare
+Use `./brrr report STANDARD_ID CHECK_ID` to explicitly link a live control. Require matching build, worker, effort, task and audit identities, ordered deployments and launch IDs. Retain the output even on a failed gate. Require a green offline qualification, a valid live check, and measured joint occupancy before comparing hardware. The live check requires reported prompt counts to match, completion volumes within 5% of the first observation per task, matching verdicts, a maximum 15% median slowdown per endpoint, 10% group skew, 2 s p95 grading and 100 ms launch spread. Cache state and unrelated host load remain potential confounders. A mismatch is inconclusive.
 
-The ignored .local/v2 directory holds private run manifests, requests, streams, submissions, guest exchanges, block receipts, audit files and timing records. Each stage ID prints to stderr. Integrated runs create summary files automatically. Keep the whole directory private. Check the stage links in simple and campaign. Only reviewed allowlisted projections belong in the results repository. Keep missing or interrupted data explicit and choose hardware baselines deliberately.
+Read the raw number of passes on **both** fixture sets and the subset delivered bare without removing an outer Markdown fence. Rates use each side’s own drain, including its grades and holdouts. Overall elapsed includes the shared barriers and repeat. Output tokens per second include prefill and HTTP service and require complete counters. A successful response without trustworthy counters can still be graded. Failed timing gates suppress comparative rates. A nonzero run exit can therefore have useful correctness evidence.
 
-For a completed v5 campaign run `(cd pilot && go run . campaign-report DIRECT_ID)`. Use the direct panel ID, not the screen or revision ID. This offline reader checks the probe records, campaign links, timing bounds, saved summaries, primary and holdout exchanges and returns one JSON review candidate with the screen, panel, revisions, policy and sensitivity. It makes no network requests and publishes nothing. It cannot independently verify clocks, remote execution, or the cause of an absent response. Keep interrupted evidence and document any coverage gaps separately.
-
-For a separate audit use a fresh unused output path. Keep the fifth audit field and the corresponding holdout directory together. The reader rechecks each grade against its exchange. Each reference must pass. Do not mix audit versions.
-
-```sh
-umask 077
-set -C
-bash pilot/run.sh audit RUN_ID > .local/v2/RUN_ID.audit
-(cd pilot && go run . report RUN_ID ../.local/v2/RUN_ID.audit)
-(cd pilot && go run . policy CHILD_ID PARENT_AUDIT CHILD_AUDIT)
-(cd pilot && go run . compare REPORT)
-(cd pilot && go run . sensitivity ORIGINAL_REPORT STATIC_REPORT)
-(cd pilot && go run . forecast ORIGINAL_REPORT STATIC_REPORT 60 45 30)
-```
-
-- Report without an audit leaves independent grades pending. Policy joins private evidence and prints parent and child projection digests. Check both digests before using two public files together. A partial revision queue can only supply a lower bound on time.
-- Compare accepts additional identical-panel repeat files. Use AuditedPerHour, AuditedVsSerial and AuditedVsOriginal for decisions. Primary counts remain diagnostic. Unverified passes contribute no audited credit. Unresolved pairs contribute neither wins nor losses. Keep their time. Reported costs cover only observed counters.
-- Sensitivity compares C1 with C2 and C4 before and after revision. OnlyFirst counts serial-only wins. OnlySecond counts parallel-only wins. Net subtracts losses from gains after omitting one seed or task. A sign reversal calls for more trials. Seconds includes full block drains. AtWidth covers the original panel. Sparse revisions can underfill their requested width. Rate denominators omit setup, probes and offline audits.
-- Forecast takes hypothetical completion tokens/s per stream at C1, C2 and C4. It refills the earliest available lane, adds 2 s startup per response and retains observed grades, output lengths and revision eligibility. Unknown lengths use the cap. Over270 counts jobs exceeding the service allowance without truncating them. Add setup, screen, audit and operating reserve. It cannot certify hardware.
-- Probe rates include prefill, network, queue and reported completion tokens. Report capped 512-token trials separately from early stops. Tool probes validate typed arguments and execute nothing. First and Visible measure parser observations from dispatch. Neither is an aligned GPU decode rate.
-
-## Blind controls and profiling
-
-Use `(cd pilot && go run . bundle CONTROL_ID REPLICATE)` for a rotated ten-task packet, replicate 1–5. Give a fresh model access only to the packet and answer slots. Request one source file per heading, with no build, test or grader access. Keep the delivery record. Use `bash pilot/run.sh reference CONTROL_ID` once for isolated grading. A missing file is missing evidence.
-
-For a one-time follow-up run `(cd pilot && go run . revision-bundle CONTROL_ID)` after a primary miss. Give CONTROL_ID-rev to a fresh session with matching effort. Grade with `bash pilot/run.sh reference CONTROL_ID-rev`. Use `(cd pilot && go run . reference-report ID1 ID2 ID3 ID4 ID5)` in trial order. The reader verifies both sets of grades and the packets. Ten tasks share a context. A session number is not a sampling seed. Keep this evidence separate from endpoint timing and throughput.
-
-Use `bash pilot/run.sh profile RUN_ID/301-c1-algorithm.json` on an idle VM after checking both grades. Omit the argument for reference only. The diagnostic builds once and validates 2,000, 20,000 and 80,000 intervals. Each row gives size, trial, implementation (0 reference, 1 candidate) and seconds. Discard warm-up trial 0. Times include a new sandbox, startup, data transfer within the sandbox and teardown. Treat small differences as unresolved.
-
-## Historical readers
-
-Use f6e5fcf for direct-v2, 109b32e for direct-v3 and 8591f14 for the initial direct-v4 workflow with four-field audits. Use 4c69b00 for v4 five-field audit receipts. The superseded Python guest is preserved at 109b32e. Only the historical offline parser comparison uses [replay.py](replay.py). Use `(cd pilot && go run . replay RUN_ID)` for Go stream replay. A transport interruption lacks reproducible read semantics and has no parser match verdict.
-
-To recheck a complete direct-v3 challenge first regenerate and verify the original projection in its frozen checkout. In the new checkout run `bash pilot/run.sh regrade RUN_ID VERIFIED_REPORT`. This offline route checks original requests, answer and reply digests, and runs each present source against the new primary and independent fixtures. It creates a separate history with a parent digest. It cannot change a historical cohort, generate missing answers or replace a baseline.
-
-Typed-v5 includes a large valid upload record and hold-v3 adds an empty-success parser check. The regrade command also accepts a complete direct-v4 panel verified with its original reader and drain records. Store the new assessment alongside the earlier results. Keep the original revision opportunities fixed.
+Keep `.local/v2` private, including projections until reviewed. Only publish allowlisted aggregate fields. Preserve separate model, engine, effort and recipe labels in the results repository. Keep every failure, select baselines explicitly and compare repetitions before attributing a difference to an engine.
