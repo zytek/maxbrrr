@@ -56,6 +56,8 @@ For separate research runs the same panel command without `campaign` runs only t
 
 The ignored .local/v2 directory holds private run manifests, requests, streams, submissions, guest exchanges, block receipts, audit files and timing records. Each stage ID prints to stderr. Integrated runs create summary files automatically. Keep the whole directory private. Check the stage links in simple and campaign. Only reviewed allowlisted projections belong in the results repository. Keep missing or interrupted data explicit and choose hardware baselines deliberately.
 
+For a completed v5 campaign run `(cd pilot && go run . campaign-report DIRECT_ID)`. Use the direct panel ID, not the screen or revision ID. This offline reader checks the probe records, campaign links, timing bounds, saved summaries, primary and holdout exchanges and returns one JSON review candidate with the screen, panel, revisions, policy and sensitivity. It makes no network requests and publishes nothing. It cannot independently verify clocks, remote execution, or the cause of an absent response. Keep interrupted evidence and document any coverage gaps separately.
+
 For a separate audit use a fresh unused output path. Keep the fifth audit field and the corresponding holdout directory together. The reader rechecks each grade against its exchange. Each reference must pass. Do not mix audit versions.
 
 ```sh

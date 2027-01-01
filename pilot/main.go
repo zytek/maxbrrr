@@ -11,7 +11,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use campaign-report DIRECT_ID, sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -21,6 +21,13 @@ func main() {
 	}
 	if os.Args[1] == "reference-report" {
 		fmt.Println(string(encode(externalReport(os.Args[2:]))))
+		return
+	}
+	if os.Args[1] == "campaign-report" {
+		if len(os.Args) != 3 {
+			usageError()
+		}
+		fmt.Println(string(encode(campaignReport(os.Args[2]))))
 		return
 	}
 	if os.Args[1] == "sensitivity" {
