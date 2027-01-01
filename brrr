@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 usage() {
-  echo 'usage: ./brrr qualify | run simulate | run {check|screen|standard|standard5|capability|extended} CONFIG | run hosted-{screen|standard|standard5}-{low|high} | run hosted-nano-default | report RUN_ID [CHECK_ID]' >&2
+  echo 'usage: ./brrr qualify | run simulate | run {check|screen|standard|standard5|capability|extended} CONFIG | run hosted-{screen|standard|standard5}-{low|high} | run hosted-coreweave-low | run hosted-nano-default | report RUN_ID [CHECK_ID]' >&2
   exit 2
 }
 case "${1:-}" in
@@ -44,6 +44,7 @@ case "${1:-}" in
         [[ $file == /* ]] || file=$PWD/$file
         exec bash pilot/run.sh pair "$2" "$file"
         ;;
+      hosted-coreweave-low) args=(coreweave-low) ;;
       hosted-nano-default) args=(nano-default) ;;
       hosted-screen-low|hosted-screen-high) args=(simple "${2##*-}") ;;
       hosted-standard-low|hosted-standard-high|hosted-standard5-low|hosted-standard5-high)

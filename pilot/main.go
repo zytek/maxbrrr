@@ -9,7 +9,7 @@ import (
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use campaign-report DIRECT_ID, sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, inspect-nano, nano-default, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use campaign-report DIRECT_ID, sensitivity ORIGINAL STATIC, forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, inspect-coreweave, coreweave-low, inspect-nano, nano-default, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, mixed, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -71,7 +71,7 @@ func main() {
 		bundle(os.Args[2], n)
 		return
 	}
-	if os.Args[1] == "inspect" || os.Args[1] == "inspect-nano" {
+	if os.Args[1] == "inspect" || os.Args[1] == "inspect-nano" || os.Args[1] == "inspect-coreweave" {
 		window, e := active.Lookup(context.Background())
 		check(e)
 		check(window.Validate(payload(load("repair"), 301, "high", 24576)))
@@ -103,6 +103,8 @@ func main() {
 			usageError()
 		}
 		simple(context.Background(), started, os.Args[2])
+	case "coreweave-low":
+		campaign(started, "standard-low")
 	case "nano-default":
 		campaign(started, "standard")
 	case "campaign":

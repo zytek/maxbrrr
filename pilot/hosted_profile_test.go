@@ -55,3 +55,25 @@ func TestNanoCampaignProfile(t *testing.T) {
 		t.Fatal("wrong replay")
 	}
 }
+
+func TestCoreWeaveLowRoute(t *testing.T) {
+	old := active
+	t.Cleanup(func() { active = old })
+	q := load("parser")
+	original := string(payload(q, 301, "low", 24576))
+	selectProfile([]string{"coreweave-low"})
+	if string(payload(q, 301, "low", 24576)) != strings.Replace(original, "featherless/bf16", "coreweave/bf16", 1) {
+		t.Fatal("request changed beyond provider")
+	}
+	for _, p := range probes.Plans() {
+		if string(p.BodyFor(active)) != strings.Replace(string(p.Body()), "featherless/bf16", "coreweave/bf16", 1) {
+			t.Fatal("probe changed beyond provider")
+		}
+	}
+	id := stageID() + "-campaign"
+	active = old
+	selectProfile([]string{"review-run", id})
+	if active != routecheck.CoreWeave || profileName("standard-low") != "qwen4-coreweave-low-v1" {
+		t.Fatal("lost route")
+	}
+}

@@ -7,6 +7,7 @@ type Profile struct {
 }
 
 var Qwen = Profile{Model, Canonical, Tag, Provider, Quantization}
+var CoreWeave = Profile{Model, Canonical, "coreweave/bf16", "CoreWeave", Quantization}
 var Nano = Profile{"mistralai/mistral-5-nano", "mistralai/mistral-5-nano-20261217", "mistral/contributor", "Mistral", "unknown"}
 
 // Apply sets only parameters the pinned deployment advertises. Nano has
@@ -17,7 +18,7 @@ func (p Profile) Apply(body map[string]any, effort string) {
 	body["provider"] = opts
 	body["top_p"] = 0.95
 	switch p {
-	case Qwen:
+	case Qwen, CoreWeave:
 		opts["quantizations"] = []string{p.Quantization}
 		opts["data_collection"] = "deny"
 		body["temperature"] = 1.0

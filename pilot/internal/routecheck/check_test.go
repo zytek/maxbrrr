@@ -163,3 +163,24 @@ func TestNanoAdmission(t *testing.T) {
 		}
 	}
 }
+
+func TestCoreWeaveAdmission(t *testing.T) {
+	epCore := strings.NewReplacer("Featherless", "CoreWeave", "featherless", "coreweave").Replace(strings.TrimSuffix(ep, "}") + strings.TrimSuffix(params, "]") + `,"tools","tool_choice"],"max_completion_tokens":943718}`)
+	for _, tc := range []struct {
+		entry string
+		want  error
+	}{
+		{epCore, nil}, {ep, errRoute}, {strings.Replace(epCore, "seed", "other", 1), errParams}, {strings.Replace(epCore, "943718", "1000", 1), errParams},
+	} {
+		_, err := CoreWeave.lookup(t.Context(), roundTrip(func(req *http.Request) (*http.Response, error) {
+			body := models
+			if strings.HasSuffix(req.URL.Path, "/endpoints") {
+				body = strings.Replace(endpoints, ep, tc.entry, 1)
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}))
+		if err != tc.want {
+			t.Fatalf("got %v want %v", err, tc.want)
+		}
+	}
+}

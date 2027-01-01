@@ -28,9 +28,9 @@ bash pilot/run.sh mixed
 
 ## Run one paid workflow
 
-Keep OPENROUTER_API_KEY in the trusted host environment. Set a provider spending cap. Never pass the key as an argument or copy it to the VM. Each invocation is a new paid run. The controller does not retry or enforce a dollar limit. The Qwen commands check Qwen4 and Featherless BF16. The opt-in Nano command checks Mistral 5 Nano and the contributor route, which permits data collection. All disable fallbacks. Advertised precision and accepted seeds are unverified backend properties.
+Keep OPENROUTER_API_KEY in the trusted host environment. Set a provider spending cap. Never pass the key as an argument or copy it to the VM. Each invocation is a new paid run. The controller does not retry or enforce a dollar limit. The Qwen commands check Qwen4 and Featherless BF16 or the explicitly selected CoreWeave BF16 route. The opt-in Nano command checks Mistral 5 Nano and the contributor route, which permits data collection. All disable fallbacks. Advertised precision and accepted seeds are unverified backend properties.
 
-To check the public catalog without a key or a generation run `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)`. Substitute `inspect-nano` for `inspect` to check Nano. An ephemeral go run executable may have a different firewall identity.
+To check the public catalog without a key or a generation run `(cd pilot && go build -o ../.local/v2/pilot . && ../.local/v2/pilot inspect)`. Substitute `inspect-coreweave` to check the alternate Qwen route or `inspect-nano` for `inspect` to check Nano. An ephemeral go run executable may have a different firewall identity.
 
 Choose one command. A campaign already includes its own screen. Protect redirected stdout and stderr as private evidence.
 

@@ -19,14 +19,28 @@ type intent struct {
 	Profile                       string `json:",omitempty"`
 }
 
+func profileName(mode string) string {
+	switch active {
+	case routecheck.Qwen:
+		return ""
+	case routecheck.Nano:
+		if mode == "standard" {
+			return "nano-contributor-default-v1"
+		}
+	case routecheck.CoreWeave:
+		if mode == "standard-low" {
+			return "qwen4-coreweave-low-v1"
+		}
+	}
+	panic("unsupported hosted profile and schedule")
+}
+
 func beginCampaign(ctx context.Context, mode string) context.Context {
 	id := stageID() + "-campaign"
 	root := stageRoot(id)
 	check(os.Mkdir(root, 0700))
 	v := intent{Mode: mode, Build: buildID(), Schedule: digest(encode(schedule(mode))), Worker: installedID()}
-	if active == routecheck.Nano {
-		v.Profile = "nano-contributor-default-v1"
-	}
+	v.Profile = profileName(mode)
 	atomicRecord(root+"intent", v)
 	fmt.Fprintln(os.Stderr, id)
 	return context.WithValue(ctx, campaignKey{}, id)
@@ -42,7 +56,7 @@ func campaignProgress(id string) any {
 	var p intent
 	readRecord(root+"intent", &p)
 	hash := regexp.MustCompile("^[a-f0-9]{64}$")
-	if active == routecheck.Nano && (p.Profile != "nano-contributor-default-v1" || p.Mode != "standard") || active == routecheck.Qwen && p.Profile != "" {
+	if p.Profile != profileName(p.Mode) {
 		panic("different hosted profile")
 	}
 	if !isPanel(p.Mode) || !hash.MatchString(p.Build) || !hash.MatchString(p.Worker) || p.Schedule != digest(encode(schedule(p.Mode))) {
