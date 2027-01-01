@@ -1,6 +1,8 @@
-# 0.2 working agreement · draft 4
+# 0.2 working agreement · draft 5
 
 Optimize **correct work delivered per elapsed hour** under a stated latency and error budget. Keep first-pass success, speed and recovery separate. This is a development protocol, with no automatic promotion of snapshots or baselines. Preserve 0.1 in its original format. Commit changes to prompt, cases, scoring, limits, scheduler and transport as separate versioned experiments.
+
+**Current recommendation.** Start with the [Go screen and standard panel](../pilot/README.md), three seeds and one same-effort revision for eligible misses. Use the eight-task challenge for budget stress and the five-seed variant for confirmation. The decision log preserves earlier proposals. Later entries supersede conflicting details. Real dual-endpoint timing is still unqualified.
 
 ## What to change first
 
@@ -15,7 +17,7 @@ Discovery (96 attempts per width) Infernix 73/75/64, Basalt 71/75/72 and Flash N
 | Stage | Work and fixed stop | Decision |
 |---|---|---|
 | Simple, first 30 min | Existing short C1 stream and tool protocol probes plus two small typed exercises and two diagnostic challenges at one explicit effort. Reserve 5 min for startup and 5 for raw probes, three seeds per exercise, 90 s request cap and 20 min coding budget. | Identity, usage, TTFT, decode and wall, malformed tool or output, build, obvious semantic regressions. Partial if the budget runs out. |
-| Core, cumulative 3 h target | Eight fixed challenges × C1/2/4 × three seed blocks = 72 attempts. Rotate width order 124/241/412. Report after each complete block. | Paired success differences, validated throughput, tail latency, route/timeout diagnostics. |
+| Core, cumulative 3 h target | Six standard tasks × C1/2/4 × three seeds = 54 attempts. The eight-task stress-inclusive panel has 72. Rotate width order 124/241/412 for high and 421/142/214 for low. Report after each complete block. | Paired success differences, validated throughput, tail latency, route/timeout diagnostics. |
 | Confirm, cumulative 6 h ceiling | Two more requested seeds or a predeclared second effort on the same panel. Include one static revision per eligible miss in the standard policy. Decide the question before seeing outcomes. | Check reversals with repeat and leave-one-block-out, report cost of one repair including failed attempts. |
 | Deep | Extra seeds, same-seed repeats, long repository, WASM and performance investigations by hypothesis. | Reproduce disagreement or ambiguity with a minimal witness. |
 
@@ -114,7 +116,7 @@ Keep the trigger visible. The verifier knows an answer failed, the model receive
 
 ### D10 · Go migration and new investigation window
 
-The operator requested a Go workflow throughout at 13:02 UTC. Continue through at least 17:05 UTC. Keep v0.1.0 and the previous direct pilot commits replayable. Preserve the active direct-v3 campaign on a frozen controller and worker. Work towards a separate Go implementation of the complete direct workflow, including route admission, orchestration, scoring, reporting and the disposable Linux worker. Use system SQLite through its native API, the system Go compiler, systemd and bubblewrap. Never replace the running worker in place. The archive reader and legacy opt-in experiments can stay at the historical version until needed.
+The operator requested a Go workflow throughout at 13:02 UTC. The initial development window was later extended without a deadline. Keep v0.1.0 and the previous direct pilot commits replayable. Preserve the active direct-v3 campaign on a frozen controller and worker. Work towards a separate Go implementation of the complete direct workflow, including route admission, orchestration, scoring, reporting and the disposable Linux worker. Use system SQLite through its native API, the system Go compiler, systemd and bubblewrap. Never replace the running worker in place. The archive reader and legacy opt-in experiments can stay at the historical version until needed.
 
 The first new challenge attempt stopped after five recorded responses. One packing solution looped when its partial choice was empty and exhausted the sandbox cgroup. The service reported exit 143 and the user journal showed an OOM kill. Keep that row unresolved under the frozen protocol. A reference may establish lane health, never change the grade. Restart under a fresh ID. Preserve both the stopped projection and the restarted trial. Later implementation must prove a block ended normally before allowing comparison, track final validation and queue drain separately, enforce the cumulative experiment deadline and account for missing repairs. Recheck isolated execution under both synchronized and staggered traffic. A paired synthetic diagnostic cannot qualify hardware.
 
