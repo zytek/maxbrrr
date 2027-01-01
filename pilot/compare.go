@@ -35,7 +35,7 @@ type series struct {
 }
 
 func unresolved(r publicRow) bool {
-	return slices.Contains(strings.Fields("infra transport identity incomplete protocol http absent"), r.Outcome)
+	return slices.Contains(strings.Fields("infra transport identity incomplete protocol provider_error http absent"), r.Outcome)
 }
 func compareCells(x, y sample) comparison {
 	if len(x) != len(y) {

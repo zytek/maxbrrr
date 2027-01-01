@@ -287,3 +287,14 @@ func TestWindowFixtures(t *testing.T) {
 		}
 	}
 }
+
+func TestStreamedError(t *testing.T) {
+	for _, code := range []int{402, 502} {
+		var a attempt
+		frame := "data: " + string(encode(map[string]any{"error": map[string]any{"code": code, "message": "private"}})) + "\n\n"
+		src, reason := stream(strings.NewReader(frame), &a, time.Now())
+		if src != "" || reason != "provider_error" || a.StreamError != code || !unresolved(publicRow{Outcome: reason}) || fatalCode(code) != (code == 402) {
+			t.Fatal(code)
+		}
+	}
+}

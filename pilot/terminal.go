@@ -60,7 +60,7 @@ func finishBlock(root string, b *publicBlock) {
 	}
 	controls := 0
 	for _, a := range b.Attempts {
-		if a.Outcome == "identity" || a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403 {
+		if a.Outcome == "identity" || fatalCode(a.HTTP) || fatalCode(a.StreamError) {
 			panic("fatal attempt marked complete")
 		}
 		if a.Outcome != "infra" {

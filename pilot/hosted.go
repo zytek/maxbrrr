@@ -32,13 +32,13 @@ type usage struct {
 	} `json:"completion_tokens_details"`
 }
 type attempt struct {
-	Name, ID, Request, Version, Effort string
-	Limit, Width, Seed, Lane, HTTP     int
-	Dispatch, Service, End             float64
-	First, Visible                     *float64
-	Model, Provider                    bool
-	Usage                              *usage
-	Grade                              grade
+	Name, ID, Request, Version, Effort          string
+	Limit, Width, Seed, Lane, HTTP, StreamError int
+	Dispatch, Service, End                      float64
+	First, Visible                              *float64
+	Model, Provider                             bool
+	Usage                                       *usage
+	Grade                                       grade
 }
 type frame struct {
 	Model, Provider string
@@ -78,7 +78,7 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 			return answer.String(), ""
 		}
 		var f frame
-		if json.Unmarshal([]byte(data), &f) != nil || len(f.Choices) > 1 || len(f.Error) > 0 && string(f.Error) != "null" {
+		if json.Unmarshal([]byte(data), &f) != nil || len(f.Choices) > 1 {
 			return "", "protocol"
 		}
 		if f.Provider != "" {
@@ -92,6 +92,14 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 				return "", "identity"
 			}
 			a.Model = true
+		}
+		if len(f.Error) > 0 && string(f.Error) != "null" {
+			var incident struct{ Code int }
+			if json.Unmarshal(f.Error, &incident) != nil || incident.Code < 400 || incident.Code > 599 {
+				return "", "protocol"
+			}
+			a.StreamError = incident.Code
+			return "", "provider_error"
 		}
 		if len(f.Choices) == 1 {
 			c := f.Choices[0]
@@ -250,7 +258,7 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 				switch {
 				case reason == "identity":
 					abort("identity")
-				case a.HTTP == 401 || a.HTTP == 402 || a.HTTP == 403:
+				case fatalCode(a.HTTP) || fatalCode(a.StreamError):
 					abort("authorization")
 				case unhealthy:
 					abort("control")
@@ -268,3 +276,5 @@ func runBlock(ctx context.Context, root string, tasks []task, seed, w int, plan 
 		panic("stopped block, inspect private history")
 	}
 }
+
+func fatalCode(code int) bool { return code == 401 || code == 402 || code == 403 }
