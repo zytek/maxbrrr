@@ -34,3 +34,21 @@ bash pilot/run.sh audit RUN_ID
 ```
 
 Each emitted audit row lists task, source, audit digest and result. Keep it separate from the primary grade. Do not commit raw output or any contents of the private directory. Review sanitized summaries in the sibling results repository before promotion. Use the original commit to replay a private run if hashes changed.
+
+## Report and performance diagnostic
+
+From the repository root, store private audit evidence and emit the reviewed projection. The report command needs no VM or key. Use fresh paths for each run. Without the audit file holdout outcomes remain pending.
+
+```sh
+umask 077
+bash pilot/run.sh audit RUN_ID > .local/v2/RUN_ID.audit
+(cd pilot && go run . report RUN_ID ../.local/v2/RUN_ID.audit)
+```
+
+Run the following optional algorithm experiment only with an idle guest. Omit the argument for reference only. The argument selects an existing passed answer. Verify both primary and audit outcomes before interpreting the timings.
+
+```sh
+bash pilot/run.sh profile RUN_ID/201-c1-algorithm.json
+```
+
+This stages the trusted profiler, builds each program once inside isolation and exercises 2,000, 20,000 and 80,000 intervals on a sparse timeline. Rows contain span count, trial (discard warm-up 0), implementation (0 reference, 1 candidate) and seconds. Timed runs include workspace staging, fresh sandbox and program startup, JSON I/O and process teardown. Every row must match the independent oracle. Treat small differences as unresolved. These times measure a complete isolated invocation, including a fixed overhead that dominates many small programs.

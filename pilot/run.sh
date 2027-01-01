@@ -13,4 +13,7 @@ cleanup() {
 trap cleanup EXIT
 go build -o "$tmp/pilot" .
 ssh "${opts[@]}" -o ControlPersist=15m -MNf lima-maxbrrr
+if [[ "${1:-}" = profile ]]; then
+  ssh "${opts[@]}" lima-maxbrrr 'set -eu; umask 077; cd pilot02/pilot; tmp=$(mktemp); cat >"$tmp"; mv "$tmp" profile.py' <profile.py
+fi
 "$tmp/pilot" "$@"

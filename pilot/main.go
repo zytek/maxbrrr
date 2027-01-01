@@ -9,6 +9,12 @@ func main() {
 	switch os.Args[1] {
 	case "core", "smoke", "screen":
 		hosted(os.Args[1])
+	case "profile":
+		arg := ""
+		if len(os.Args) > 2 {
+			arg = os.Args[2]
+		}
+		profile(arg)
 	case "report":
 		path := ""
 		if len(os.Args) > 3 {
