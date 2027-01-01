@@ -20,6 +20,14 @@ func main() {
 		usageError()
 	}
 	if os.Args[1] == "review-run" {
+		if len(os.Args) == 4 {
+			result := bindCheck(pairReport(os.Args[2]), pairReport(os.Args[3]))
+			fmt.Println(string(encode(result)))
+			if !result.HardwareTimingEligible {
+				os.Exit(1)
+			}
+			return
+		}
 		if len(os.Args) != 3 {
 			usageError()
 		}

@@ -4,14 +4,15 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 usage() {
-  echo 'usage: ./brrr qualify | run simulate | run {check|screen|standard|standard5|capability|extended} CONFIG | run hosted-{screen|standard|standard5}-{low|high} | report RUN_ID' >&2
+  echo 'usage: ./brrr qualify | run simulate | run {check|screen|standard|standard5|capability|extended} CONFIG | run hosted-{screen|standard|standard5}-{low|high} | report RUN_ID [CHECK_ID]' >&2
   exit 2
 }
 case "${1:-}" in
   report)
-    [[ $# == 2 ]] || usage
+    [[ $# == 2 || $# == 3 ]] || usage
+    shift
     cd pilot
-    exec go run . review-run "$2"
+    exec go run . review-run "$@"
     ;;
   qualify)
     [[ $# == 1 ]] || usage

@@ -275,3 +275,17 @@ func parentsDone(root string, p dualPlan, i int) bool {
 	}
 	return true
 }
+
+// A synthetic run is never a hardware control. Joining a live check is
+// deliberate and matches both deployments in order, down to launch IDs.
+type checkedPair struct {
+	HardwareTimingEligible bool
+	Run, Check             pairSummary
+}
+
+func bindCheck(s, c pairSummary) checkedPair {
+	if s.Profile != "standard" && s.Profile != "standard5" || c.Profile != "check" || s.Version != c.Version || s.Build != c.Build || s.Worker != c.Worker || s.Deployments != c.Deployments || s.Effort != c.Effort || !reflect.DeepEqual(s.Tasks, c.Tasks) || !reflect.DeepEqual(s.Holdouts, c.Holdouts) {
+		panic("unmatched deployment control")
+	}
+	return checkedPair{s.TimingEligible && c.TimingEligible && c.Gate != nil && c.Gate.Eligible && c.Gate.WorkMatched, s, c}
+}

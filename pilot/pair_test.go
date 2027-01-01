@@ -234,3 +234,31 @@ func TestLocalReasoningAndLimits(t *testing.T) {
 		t.Fatal("budget guard")
 	}
 }
+func TestBindingAndSelectiveReplay(t *testing.T) {
+	a := pairSummary{Profile: "standard", TimingEligible: true}
+	b := pairSummary{Profile: "check", TimingEligible: true, Gate: &dualGate{Eligible: true, WorkMatched: true}}
+	if !bindCheck(a, b).HardwareTimingEligible {
+		t.Fatal("failed match")
+	}
+	b.Gate.WorkMatched = false
+	if bindCheck(a, b).HardwareTimingEligible {
+		t.Fatal("unmatched work qualified")
+	}
+	b.Worker = "other"
+	rejectPair(t, func() { bindCheck(a, b) })
+	q := load("parser")
+	h := holdout(q)
+	p := publicReport{Effort: "low", Limit: 24576}
+	r := publicRow{SourceFormat: "bare", RequestDigest: digest(payload(q, 301, p.Effort, p.Limit)), TaskDigest: q.ID, AuditDigest: h.ID}
+	if regradeAction(r, q, h, 301, p) != "unchanged" {
+		t.Fatal("unneeded rerun")
+	}
+	h.ID = "changed"
+	if regradeAction(r, q, h, 301, p) != "regrade" {
+		t.Fatal("missed holdout drift")
+	}
+	q.Prompt += " more"
+	if regradeAction(r, q, h, 301, p) != "prompt-changed" {
+		t.Fatal("silent prompt substitution")
+	}
+}

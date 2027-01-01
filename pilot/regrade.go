@@ -11,10 +11,11 @@ import (
 	"time"
 )
 
-// Regrade only direct-v3 or direct-v4 panels that the frozen reader already verified.
+// Regrade complete direct panels that the frozen reader already verified.
 // Cross-check each private submission, stream and exchange against that
 // run. Never patch the original evidence or send another model request.
 type recheck struct {
+	Action                                                             string
 	Seed, Width                                                        int
 	Task, Original, OriginalAudit, Now, Audit, TaskDigest, AuditDigest string
 	GradeSeconds, AuditSeconds                                         float64
@@ -25,7 +26,7 @@ func originalSource(root string, p publicReport, b publicBlock, r publicRow, t t
 	var a attempt
 	check(json.Unmarshal([]byte(read(prefix+".json")), &a))
 	want := payload(t, b.Seed, p.Effort, p.Limit)
-	if a.Version != p.Protocol || a.Width != b.Width || a.Seed != b.Seed || a.Name != t.Name || a.ID != r.TaskDigest || a.Request != r.RequestDigest || a.Request != digest(want) || read(prefix+".request") != string(want) || a.Grade.Status != r.Outcome || a.Grade.Passed != r.Passed || a.Grade.Total != r.Checks || a.Lane != r.Lane || a.Effort != p.Effort || a.End != r.Validated {
+	if a.AllowanceSeconds != r.AllowanceSeconds || a.Version != p.Protocol || a.Width != b.Width || a.Seed != b.Seed || a.Name != t.Name || a.ID != r.TaskDigest || a.Request != r.RequestDigest || a.Request != digest(want) || read(prefix+".request") != string(want) || a.Grade.Status != r.Outcome || a.Grade.Passed != r.Passed || a.Grade.Total != r.Checks || a.Lane != r.Lane || a.Effort != p.Effort || a.End != r.Validated {
 		panic("different source panel")
 	}
 	if r.SourceFormat == "absent" {
@@ -42,6 +43,21 @@ func originalSource(root string, p publicReport, b publicBlock, r publicRow, t t
 	}
 	return src, true
 }
+
+// Source prompts form part of the treatment. A task whose instructions
+// changed needs fresh inference. Never reinterpret its original answer.
+func regradeAction(r publicRow, t, h task, seed int, p publicReport) string {
+	if r.RequestDigest != digest(payload(t, seed, p.Effort, p.Limit)) {
+		return "prompt-changed"
+	}
+	if r.SourceFormat == "absent" {
+		return "absent"
+	}
+	if r.TaskDigest == t.ID && r.AuditDigest == h.ID {
+		return "unchanged"
+	}
+	return "regrade"
+}
 func regrade(root, projection string) {
 	if filepath.Base(root) != root || strings.HasPrefix(root, ".") {
 		panic("expected private run ID")
@@ -51,14 +67,17 @@ func regrade(root, projection string) {
 	check(json.Unmarshal(raw, &p))
 	parent := parsedID(raw)
 	plan := schedule(seriesMode(root))
-	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4"}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
+	if !slices.Contains([]string{"hosted-direct-v3", "hosted-direct-v4", "hosted-direct-v5", protocol}, p.Protocol) || p.Model != canonical || p.Route != "featherless/bf16" || p.Effort != plan.Effort || p.Limit != plan.Limit || len(p.Blocks) != len(plan.Orders)*len(plan.Orders[0]) {
 		panic("unsupported panel")
+	}
+	if file := stageRoot(root) + "summary"; exists(file) && parsedID([]byte(read(file))) != parent {
+		panic("different archived projection")
 	}
 	sources := map[[2]int]string{}
 	for i, b := range p.Blocks {
 		n := len(plan.Orders[0])
-		if p.Protocol == "hosted-direct-v4" && (b.Status != "completed" || b.Drain <= 0 || b.Drain < b.Seconds) {
-			panic("missing v4 receipt")
+		if p.Protocol != "hosted-direct-v3" && (b.Status != "completed" || b.Drain <= 0 || b.Drain < b.Seconds) {
+			panic("missing drain receipt")
 		}
 		if !b.Complete || b.Planned != len(plan.Names) || len(b.Attempts) != b.Planned || b.Seed != plan.First+i/n || b.Width != plan.Orders[i/n][i%n] {
 			panic("incomplete or unexpected block")
@@ -70,7 +89,20 @@ func regrade(root, projection string) {
 			if r.Lane < 0 || r.Lane >= b.Width {
 				panic("bad lane")
 			}
-			if src, ok := originalSource(root, p, b, r, load(r.Task)); ok {
+			t := load(r.Task)
+			if (p.Protocol == protocol || p.Protocol == "hosted-direct-v5") && r.AllowanceSeconds != int(plan.RequestTime/time.Second) {
+				panic("changed allowance")
+			}
+			if regradeAction(r, t, holdout(t), b.Seed, p) == "prompt-changed" {
+				base := fmt.Sprintf("%s%d-c%d-%s", stageRoot(root), b.Seed, b.Width, r.Task)
+				var a attempt
+				readRecord(base+".json", &a)
+				if a.Request != r.RequestDigest || a.Request != digest([]byte(read(base+".request"))) || a.ID != r.TaskDigest || a.Grade.Status != r.Outcome || a.Version != p.Protocol {
+					panic("different archived request")
+				}
+				continue
+			}
+			if src, ok := originalSource(root, p, b, r, t); ok {
 				sources[[2]int{i, j}] = src
 			}
 		}
@@ -87,7 +119,15 @@ func regrade(root, projection string) {
 			h := holdout(t)
 			name := fmt.Sprintf("%s/%d-c%d-%s", dst, b.Seed, b.Width, t.Name)
 			row := recheck{Seed: b.Seed, Width: b.Width, Task: r.Task, Original: r.Outcome, OriginalAudit: r.Audit, Now: "absent", Audit: "absent", TaskDigest: t.ID, AuditDigest: h.ID}
-			if src, ok := sources[[2]int{i, j}]; ok {
+			row.Action = regradeAction(r, t, h, b.Seed, p)
+			if row.Action == "unchanged" {
+				row.Now = r.Outcome
+				row.Audit = r.Audit
+			} else if row.Action == "regrade" {
+				src, ok := sources[[2]int{i, j}]
+				if !ok {
+					panic("missing verified source")
+				}
 				g := run(t, src, r.Lane, name)
 				atomicRecord(name+".primary", g)
 				if g.Status == "infra" {
@@ -106,7 +146,7 @@ func regrade(root, projection string) {
 			results = append(results, row)
 		}
 	}
-	out := map[string]any{"Protocol": "isolated-regrade-v1", "OriginalProjection": parent, "Worker": installedID(), "Rows": results}
+	out := map[string]any{"Protocol": "isolated-regrade-v2", "OriginalProjection": parent, "Worker": installedID(), "Rows": results}
 	atomicRecord(dst+"/summary", out)
 	fmt.Println(string(encode(out)))
 }
