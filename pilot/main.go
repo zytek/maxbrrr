@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maxbrrr/pilot/internal/routecheck"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -17,6 +18,15 @@ func main() {
 	started := time.Now()
 	if len(os.Args) < 2 || os.Args[1] == "report" && (len(os.Args) < 3 || len(os.Args) > 4) {
 		usageError()
+	}
+	if os.Args[1] == "bundle" {
+		if len(os.Args) != 4 {
+			usageError()
+		}
+		n, e := strconv.Atoi(os.Args[3])
+		check(e)
+		bundle(os.Args[2], n)
+		return
 	}
 	if os.Args[1] == "inspect" {
 		check(routecheck.Check(context.Background()))
@@ -54,6 +64,13 @@ func main() {
 			usageError()
 		}
 		summarize(os.Args[2:])
+	case "reference":
+		if len(os.Args) != 3 {
+			usageError()
+		}
+		if !reference(os.Args[2]) {
+			os.Exit(1)
+		}
 	case "regrade":
 		if len(os.Args) != 4 {
 			usageError()
