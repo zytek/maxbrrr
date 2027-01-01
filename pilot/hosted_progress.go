@@ -25,11 +25,11 @@ func profileName(mode string) string {
 		return ""
 	case routecheck.NanoZDR:
 		if mode == "standard" {
-			return "nano-zdr-default-v1"
+			return "nano-zdr-default-v2"
 		}
 	case routecheck.Nano:
 		if mode == "standard" {
-			return "nano-contributor-default-v1"
+			return "nano-contributor-default-v2"
 		}
 	case routecheck.CoreWeave:
 		if mode == "standard-low" {

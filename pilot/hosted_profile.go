@@ -52,7 +52,7 @@ func stageID() string {
 }
 func probeVersion() string {
 	if active.IsNano() {
-		return "nano-default-probes-v1"
+		return "nano-default-probes-v2"
 	}
 	return probes.Version
 }

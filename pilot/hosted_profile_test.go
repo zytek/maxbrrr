@@ -32,7 +32,7 @@ func TestNanoCampaignProfile(t *testing.T) {
 			}
 		}
 		provider := obj["provider"].(map[string]any)
-		if obj["model"] != routecheck.Nano.Model || obj["seed"] != float64(seed) || obj["top_p"] != .95 || provider["allow_fallbacks"] != false || provider["require_parameters"] != true || provider["data_collection"] != "allow" || string(encode(provider["only"])) != `["mistral/contributor"]` || provider["quantizations"] != nil {
+		if obj["model"] != routecheck.Nano.Model || obj["seed"] != float64(seed) || obj["top_p"] != nil || provider["allow_fallbacks"] != false || provider["require_parameters"] != true || provider["data_collection"] != "allow" || string(encode(provider["only"])) != `["mistral/contributor"]` || provider["quantizations"] != nil {
 			t.Fatal("wrong Nano routing")
 		}
 	}
@@ -90,7 +90,7 @@ func TestNanoZDR(t *testing.T) {
 		t.Fatal("Nano parameters drifted")
 	}
 	selectProfile([]string{"review-run", id})
-	if active != routecheck.NanoZDR || profileName("standard") != "nano-zdr-default-v1" {
+	if active != routecheck.NanoZDR || profileName("standard") != "nano-zdr-default-v2" {
 		t.Fatal("wrong replay")
 	}
 }

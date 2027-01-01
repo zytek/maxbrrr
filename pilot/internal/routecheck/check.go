@@ -166,7 +166,7 @@ func (p Profile) lookup(ctx context.Context, transport http.RoundTripper) (Windo
 				return 0, errParams
 			}
 			if p.IsNano() {
-				required = []string{"max_tokens", "top_p", "seed", "reasoning"}
+				required = []string{"max_tokens", "seed", "reasoning"}
 			}
 			required = append(required, "tools", "tool_choice")
 		}

@@ -15,14 +15,14 @@ var NanoZDR = Profile{Nano.Model, Nano.Canonical, "mistral/zdr", Nano.Provider, 
 func (p Profile) IsNano() bool { return p == Nano || p == NanoZDR }
 
 // Apply sets only parameters the pinned deployment advertises. Nano has
-// mandatory reasoning. Omit effort so that its checked default applies.
+// mandatory reasoning. Omit effort and top_p. The provider controls top_p via effort.
 func (p Profile) Apply(body map[string]any, effort string) {
 	opts := map[string]any{"only": []string{p.Tag}, "allow_fallbacks": false, "require_parameters": true}
 	body["model"] = p.Model
 	body["provider"] = opts
-	body["top_p"] = 0.95
 	switch p {
 	case Qwen, CoreWeave:
+		body["top_p"] = 0.95
 		opts["quantizations"] = []string{p.Quantization}
 		opts["data_collection"] = "deny"
 		body["temperature"] = 1.0
