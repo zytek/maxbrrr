@@ -30,6 +30,9 @@ func forecastPair(p, c publicReport) {
 	legacy := p.Protocol == "hosted-direct-v3" && c.Protocol == "direct-recovery-v2-static"
 	current := p.Protocol == "hosted-direct-v4" && c.Protocol == "direct-recovery-v3-static"
 	mode := "challenge5"
+	if current && len(p.Blocks) > 0 && p.Blocks[0].Planned == 6 {
+		mode = "standard5"
+	}
 	if p.Effort == "low" {
 		mode += "-low"
 	}
@@ -116,6 +119,9 @@ func forecastRows(p, c publicReport, rates map[int]float64) []forecastRow {
 			break
 		}
 		for _, tasks := range []int{8, 6} {
+			if tasks > p.Blocks[0].Planned {
+				continue
+			}
 			a := forecastBlocks(p.Blocks[:seeds*3], rates, p.Limit, tasks)
 			b := forecastBlocks(c.Blocks[:seeds*3], rates, p.Limit, tasks)
 			rows = append(rows, forecastRow{seeds, tasks, a, b, a.Unknown + b.Unknown, a.Over270 + b.Over270, a.Seconds + b.Seconds})

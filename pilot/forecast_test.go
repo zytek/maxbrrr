@@ -92,3 +92,33 @@ func TestForecastRejectsMismatches(t *testing.T) {
 		})
 	}
 }
+
+func TestStandardPanel(t *testing.T) {
+	for _, suffix := range []string{"", "-low", "5", "5-low"} {
+		name := "standard" + suffix
+		s, d := schedule(name), schedule("challenge"+suffix)
+		if !isPanel(name) || seriesMode("test-"+name) != name || len(s.Names) != 6 || len(d.Names) != 8 {
+			t.Fatal(name)
+		}
+		d.Names = []string{d.Names[0], d.Names[1], d.Names[4], d.Names[5], d.Names[6], d.Names[7]}
+		if string(encode(s)) != string(encode(d)) {
+			t.Fatal("unmatched subset")
+		}
+	}
+	p, c := syntheticForecast()
+	p.Protocol = protocol
+	c.Protocol = "direct-recovery-v3-static"
+	for i := range p.Blocks {
+		b, r := &p.Blocks[i], &c.Blocks[i]
+		b.Attempts = append(b.Attempts[:2], b.Attempts[4:]...)
+		b.Planned = 6
+		r.Attempts = r.Attempts[:1]
+		r.Planned = 1
+		b.Status, r.Status = "completed", "completed"
+		b.Drain, r.Drain = 1, 1
+	}
+	rows := forecastRows(p, c, map[int]float64{1: 60, 2: 45, 4: 30})
+	if len(rows) != 2 || rows[0].Direct.Requests != 54 || rows[1].Direct.Requests != 90 || rows[0].Tasks != 6 {
+		t.Fatal(rows)
+	}
+}

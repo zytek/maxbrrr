@@ -142,3 +142,18 @@ Provisional scores apply to these tasks as a benchmark design. Each criterion ra
 The original fixed challenge stays available for comparable measurements. For the next generation consider six core tasks, with window and envelope as a separate matched stress group. Together those two consumed 47.4% of summed request time. Real savings require a fresh, counterbalanced timing check with the shorter queue. Keep the eight-task panel for the immediate Go parity run. Never pick the best width on one seed. Compare three-seed vs five-seed direction, repeat discordance, actual time at width, first-pass losses in both directions, recovery and percent of the six-hour budget consumed.
 
 The additional task types beyond parsing, interoperability, algorithm cost and SQLite are asynchronous state simulation, repair of a flawed resumable receiver and a certificate-style optimizer with many legal outputs. The optimizer is scored by validating feasibility and proving the submitted number of bins is minimal. WASM remains optional until a sandboxed runtime and native twin can demonstrate extra information at low startup cost.
+
+### D12 · separate a routine panel from budget stress
+
+Freeze two prespecified choices under hosted-direct-v4. The **standard** panel keeps repair, packing, parser, simulation, ledger and lineage in that order. The **challenge** panel inserts envelope and window after packing. Use the same effort, first three seeds (301–303), width rotation, per-request limits and isolated grading. First run the complete eight-task panel under the new worker, then test the six-task schedule as a separate development series. A shorter queue changes overlap and cache opportunities. Never splice six-task timings into the eight-task series or call a subset reanalysis an observed speedup. Five seeds are available on either. Compare only identical panels. Keep the two stress tasks for diagnosing output ceilings, slow algorithms and interoperability.
+
+As a sizing check, replay the v3 token lengths and fixed revision cohort through the Go forecast at 60/45/30 completion tokens per second **per stream** at C1/C2/C4, adding 2 s per request and the recorded grade durations. Unknown output lengths use the maximum. All jobs run to their modeled length even if longer than 270 s. No startup, screen, offline audit, or host interference is included.
+
+| Effort | Seeds | Eight tasks | Six tasks | Over 270 s, eight / six |
+|---|---:|---:|---:|---:|
+| Low | 3 | 2.10 h | 1.11 h | 13 / 4 |
+| Low | 5 | 3.90 h | 1.99 h | 24 / 7 |
+| High | 3 | 4.12 h | 2.32 h | 37 / 18 |
+| High | 5 | 6.51 h | 3.71 h | 54 / 25 |
+
+The three-hour direct-stage limit can bind before the six-hour workflow deadline. Even the smaller panel can censor high-effort work. For a live deployment, first estimate per-stream rates and output lengths on that engine. Predeclare a common wall budget or a separate capability series with more time. Keep timed-out and missing submissions visible. Never select a longer limit only for whichever endpoint lost. A multi-hour local result still requires a matched trial. The lifted development time limit supersedes the earlier D10 work window.

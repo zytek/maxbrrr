@@ -54,8 +54,8 @@ func selected(b publicBlock) []publicRow {
 }
 
 func recoveryRoot(parent string) publicReport {
-	if filepath.Base(parent) != parent || !strings.HasPrefix(seriesMode(parent), "challenge") {
-		panic("requires a challenge run ID")
+	if filepath.Base(parent) != parent || !isPanel(seriesMode(parent)) {
+		panic("requires a standard or challenge run ID")
 	}
 	p := report(parent, "")
 	for _, b := range p.Blocks {

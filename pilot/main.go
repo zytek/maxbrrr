@@ -6,12 +6,12 @@ import (
 	"maxbrrr/pilot/internal/routecheck"
 	"os"
 	"strconv"
-	"strings"
+
 	"time"
 )
 
 func usageError() {
-	fmt.Fprintln(os.Stderr, "use forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign CHALLENGE_MODE, policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
+	fmt.Fprintln(os.Stderr, "use forecast ORIGINAL STATIC C1_RATE C2_RATE C4_RATE, bundle CONTROL_ID REPLICATE, reference CONTROL_ID, revision-bundle CONTROL_ID, reference-report CONTROL_ID [CONTROL_ID...], inspect, regrade RUN_ID PROJECTION, simple {low|high}, campaign {standard|challenge}[5][-low], policy CHILD_ID PARENT_AUDIT CHILD_AUDIT, recover RUN_ID, compare REPORT [REPEAT...], replay RUN_ID, validate, controls, load, paired, audit [RUN_ID...], profile [ATTEMPT], report RUN_ID [AUDIT] or hosted.sh {smoke|screen|core|low|lowrest|lowall|challenge|challenge-low|challenge5|challenge5-low}")
 	os.Exit(2)
 }
 func main() {
@@ -52,7 +52,7 @@ func main() {
 		preflight()
 	}
 	switch os.Args[1] {
-	case "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
+	case "standard", "standard-low", "standard5", "standard5-low", "core", "smoke", "screen", "screen-low", "low", "lowrest", "lowall", "challenge", "challenge-low", "challenge5", "challenge5-low":
 		hosted(context.Background(), os.Args[1])
 	case "simple":
 		if len(os.Args) != 3 || os.Args[2] != "low" && os.Args[2] != "high" {
@@ -60,7 +60,7 @@ func main() {
 		}
 		simple(context.Background(), started, os.Args[2])
 	case "campaign":
-		if len(os.Args) != 3 || !strings.HasPrefix(os.Args[2], "challenge") {
+		if len(os.Args) != 3 || !isPanel(os.Args[2]) {
 			usageError()
 		}
 		campaign(started, os.Args[2])
