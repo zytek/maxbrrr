@@ -23,6 +23,10 @@ Use `uv run brrr plan` to print a [staged qualification plan](docs/staged-benchm
 
 For the full local Qwen4 reference, `uv run brrr plan --stage baseline` emits the 139-run manifest for each machine, including both app modes, a hard repository C1 control and separate load trials. Verify numeric DRY zero on Infernix before scoring. See [the operating notes](docs/operations.md#local-qwen4-baseline) for evidence checks and model card amendments.
 
+## 0.2 development
+
+Work on quality and performance starts on `dev/0.2`. Both repositories have an annotated `v0.1.0` tag and a `release/0.1` maintenance branch. The tag pins the original snapshot even if fixes land on the branch. See the [version and results notes](docs/operations.md#comparing-01-and-02) before comparing measurements.
+
 ## Evaluate working applications and deployment cost
 
 Use [six offline browser tasks](docs/application-tasks.md) with one-shot replies or Pi. Compare several saved runs with the [configuration matrix](docs/matrix.md), check [serving-host memory and capacity](docs/deployment.md) and inspect failures in a [private gallery](docs/operations.md#review-a-run-privately).

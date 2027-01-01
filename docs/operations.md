@@ -4,6 +4,18 @@ For macOS, follow the [Lima operating workflow](benchmark-workflow.md) first. Th
 
 Run commands from the main checkout. With `uv run brrr --root DIR …` the selected directory supplies profiles and fixtures and receives all results. Use the same checkout to keep grading code pinned. The examples below use the console script from `uv sync --frozen` via `uv run`.
 
+## Comparing 0.1 and 0.2
+
+The `v0.1.0` tags pair evaluator `b0b4a9f757de4bc55a93ffea6c8b78de6af2d9c9` with results `b464686bfd74f27cf3a140943127a1fb54b60db0`. Keep fixes for that series on `release/0.1`. The two `dev/0.2` branches start from those tags. The package version identifies development builds. Each run still needs its own evaluator revision, fixture digest, grading and timing versions.
+
+Use the historical runs for performance estimates, case selection and grader calibration. A saved run can predate the final 0.1 evaluator. Check the original revision for replay. The project lock is part of the hard-task fixture digest, so even a package version bump can change that digest. Document any difference before interpreting a comparison.
+
+After the 0.2 release, benchmark both machines again and explicitly select fresh 0.2 baselines. Retain the original runs, including failures, for historical analysis. The results checkout contains the old data during development. To list only the records present at the freeze, run the following from the evaluator checkout.
+
+```sh
+git -C ../maxbrrr-results ls-tree -r --name-only v0.1.0 -- results/
+```
+
 ## Using a separate data checkout
 
 From `maxbrrr`, clone the private archive once. A new archive starts with no measurements or baselines. Reading history and comparing saved runs need no local inputs.
