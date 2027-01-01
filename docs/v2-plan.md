@@ -34,3 +34,7 @@ C1 is the anchor. At 60 s per answer, perfect packing would take 42 minutes for 
 - D1. Begin with single-file Go and SQLite. A Go-to-WASM guest requires a pinned runtime, ABI and startup calibration. Defer until a native twin demonstrates extra signal.
 - D2. Standalone semantic grading advances first. Keep raw protocol probes and real tool-use repairs as distinct tracks to catch engine problems. Compare 0.1 via a frozen overlap panel only.
 - D3. No new defaults for inference engines, new machine configuration, advertised speed claims or 0.2 release until reviewed.
+
+### D4 · hosted core freeze after screen
+
+The screen took 74 seconds for four calls, with the parser using 11,611 of 12,288 tokens. Freeze 24,576 per answer for the separate core, 270 s per request, three hours maximum, high effort, requested seeds 201–203, standard panel order and rotated widths above. Count all 72 attempts. A lane becomes available after validation. Grade the same retained responses on a disjoint audit set separately. The screen and one protocol smoke do not enter core statistics. Preserve client failures even when a diagnostic replay succeeds. Show provider-reported usage and cost separately from any account deltas.

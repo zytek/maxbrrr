@@ -120,7 +120,11 @@ func stream(body io.Reader, a *attempt, start time.Time) (string, string) {
 	return "", "incomplete"
 }
 func payload(t task, seed int) []byte {
-	return encode(map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": t.Prompt}}, "stream": true, "max_tokens": 12288, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed, "reasoning": map[string]string{"effort": "high"}, "provider": map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"}})
+	limit := 12288
+	if seed >= 201 {
+		limit = 24576
+	}
+	return encode(map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": t.Prompt}}, "stream": true, "max_tokens": limit, "temperature": 1.0, "top_p": 0.95, "top_k": 20, "seed": seed, "reasoning": map[string]string{"effort": "high"}, "provider": map[string]any{"only": []string{"featherless/bf16"}, "quantizations": []string{"bf16"}, "allow_fallbacks": false, "require_parameters": true, "data_collection": "deny"}})
 }
 func generate(ctx context.Context, t task, a *attempt, base string, zero time.Time) (string, string) {
 	data := payload(t, a.Seed)
@@ -146,7 +150,7 @@ func generate(ctx context.Context, t task, a *attempt, base string, zero time.Ti
 		_, _ = io.Copy(file, io.LimitReader(res.Body, 65536))
 		return "", "http"
 	}
-	return stream(io.TeeReader(io.LimitReader(res.Body, 16<<20), file), a, start)
+	return stream(io.TeeReader(io.LimitReader(res.Body, 32<<20), file), a, start)
 }
 func hosted(mode string) {
 	if os.Getenv("OPENROUTER_API_KEY") == "" || os.Getenv("PILOT_SOCKET") == "" {
@@ -168,7 +172,11 @@ func hosted(mode string) {
 		tasks = tasks[:1]
 		orders = [][]int{{1}}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Hour)
+	budget := 3 * time.Hour
+	if mode != "core" {
+		budget = 20 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
 	check(os.WriteFile(root+"/manifest", encode([]any{model, canonical, orders, tasks, read("hosted.go")}), 0600))
 	for j, widths := range orders {
